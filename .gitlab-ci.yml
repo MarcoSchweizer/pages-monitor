@@ -1,0 +1,56 @@
+stages:
+  - build
+  - deploy
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  PLATFORMIO_CACHE_DIR: "$CI_PROJECT_DIR/.cache/platformio"
+
+cache:
+  paths:
+    - .cache/pip
+    - .cache/platformio
+
+build_firmware:
+  stage: build
+  image: python:3.11-slim
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+  before_script:
+    - pip install -U platformio
+    - mkdir -p include
+    - |
+      cat << EOF > include/secrets.h
+      #pragma once
+      #define WIFI_SSID     "${WIFI_SSID}"
+      #define WIFI_PASSWORD "${WIFI_PASSWORD}"
+      #define GITLAB_HOST   "${CI_SERVER_HOST}"
+      #define PROJECT_ID    "${CI_PROJECT_ID}"
+      EOF
+  script:
+    - pio run
+    - VERSION=$(grep -oP '(?<=#define FIRMWARE_VERSION ")[^"]+' src/main.cpp)
+    - echo "$VERSION" > version.txt
+    - cp .pio/build/esp32c3/firmware.bin firmware.bin
+  artifacts:
+    paths:
+      - firmware.bin
+      - version.txt
+    expire_in: 1 hour
+
+publish_ota:
+  stage: deploy
+  image: curlimages/curl:latest
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+  needs:
+    - build_firmware
+  script:
+    - |
+      curl --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+           --upload-file version.txt \
+           "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/esp32-firmware/latest/version.txt"
+    - |
+      curl --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+           --upload-file firmware.bin \
+           "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/esp32-firmware/latest/firmware.bin"

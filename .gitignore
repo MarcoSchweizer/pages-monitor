@@ -1,0 +1,23 @@
+# Geheimnisse & Zugangsdaten (NIEMALS committen!)
+.env
+.env.*
+!.env.example
+include/secrets.h
+
+# PlatformIO Build-Artefakte & Cache
+.pio/
+*.bin
+*.elf
+version.txt
+
+# VS Code (persönliche Workspace-Einstellungen, nicht .devcontainer/)
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Python / OS / Temporäre Dateien
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db
+*~
