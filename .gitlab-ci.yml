@@ -26,6 +26,8 @@ build_firmware:
       #define WIFI_PASSWORD "${WIFI_PASSWORD}"
       #define GITLAB_HOST   "${CI_SERVER_HOST}"
       #define PROJECT_ID    "${CI_PROJECT_ID}"
+      #define DEPLOY_USER   "${DEPLOY_USER}"
+      #define DEPLOY_TOKEN  "${DEPLOY_TOKEN}"
       EOF
   script:
     - pio run

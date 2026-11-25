@@ -43,18 +43,38 @@ void NetworkManager::checkForOtaUpdate(DisplayManager& display) {
   HTTPClient http;
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
 
+  // 1. Remote-Version per Deploy Token (HTTP Basic Auth) prüfen
   if (http.begin(client, versionUrl)) {
-    if (http.GET() == HTTP_CODE_OK) {
+    http.setAuthorization(DEPLOY_USER, DEPLOY_TOKEN);
+    int httpCode = http.GET();
+
+    if (httpCode == HTTP_CODE_OK) {
       String remoteVer = http.getString();
       remoteVer.trim();
+      http.end();
 
       if (remoteVer.length() > 0 && remoteVer != String(FIRMWARE_VERSION)) {
         display.showStatus("OTA Update...", remoteVer);
 
-        httpUpdate.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-        httpUpdate.update(client, binUrl);
+        // 2. Neue HTTP-Session für den Binary-Download mit Deploy Token
+        HTTPClient httpBin;
+        httpBin.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+        if (httpBin.begin(client, binUrl)) {
+          httpBin.setAuthorization(DEPLOY_USER, DEPLOY_TOKEN);
+          httpUpdate.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+
+          t_httpUpdate_return ret = httpUpdate.update(httpBin);
+          if (ret == HTTP_UPDATE_FAILED) {
+            Serial.printf("OTA Fehler (%d): %s\n",
+                          httpUpdate.getLastError(),
+                          httpUpdate.getLastErrorString().c_str());
+          }
+          httpBin.end();
+        }
       }
+    } else {
+      Serial.printf("Version-Check fehlgeschlagen, HTTP-Code: %d\n", httpCode);
+      http.end();
     }
-    http.end();
   }
 }
