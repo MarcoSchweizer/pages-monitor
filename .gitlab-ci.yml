@@ -4,7 +4,7 @@ stages:
 
 variables:
   PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
-  PLATFORMIO_CACHE_DIR: "$CI_PROJECT_DIR/.cache/platformio"
+  PLATFORMIO_CORE_DIR: "$CI_PROJECT_DIR/.cache/platformio"
 
 cache:
   paths:
@@ -31,7 +31,8 @@ build_firmware:
       EOF
   script:
     - pio run
-    - VERSION=$(grep -oP '(?<=#define FIRMWARE_VERSION ")[^"]+' src/main.cpp)
+    - VERSION=$(sed -n 's/.*FIRMWARE_VERSION "\([^"]*\)".*/\1/p' include/config.h)
+    - test -n "$VERSION"
     - echo "$VERSION" > version.txt
     - cp .pio/build/esp32c3/firmware.bin firmware.bin
   artifacts:
@@ -48,11 +49,14 @@ publish_ota:
   needs:
     - build_firmware
   script:
+    # Deduplicate: false erlaubt das Überschreiben des "latest"-Pakets.
     - |
-      curl --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+      curl --fail --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+           --header "Deduplicate: false" \
            --upload-file version.txt \
            "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/esp32-firmware/latest/version.txt"
     - |
-      curl --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+      curl --fail --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+           --header "Deduplicate: false" \
            --upload-file firmware.bin \
            "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/esp32-firmware/latest/firmware.bin"

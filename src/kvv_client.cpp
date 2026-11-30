@@ -1,80 +1,226 @@
 #include "kvv_client.h"
 #include "config.h"
+
+#include <ArduinoJson.h>
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
-#include <ArduinoJson.h>
 #include <algorithm>
+#include <ctype.h>
+#include <stdio.h>
 #include <time.h>
 
-time_t KvvClient::parseIsoTime(const char* isoStr) {
-  if (!isoStr || strlen(isoStr) < 19) return 0;
-  struct tm tm = {0};
-  sscanf(isoStr, "%4d-%2d-%2dT%2d:%2d:%2d",
-         &tm.tm_year, &tm.tm_mon, &tm.tm_mday,
-         &tm.tm_hour, &tm.tm_min, &tm.tm_sec);
-  tm.tm_year -= 1900;
-  tm.tm_mon  -= 1;
-  return mktime(&tm);
+namespace {
+
+constexpr const char* EFA_DM_URL =
+    "https://projekte.kvv-efa.de/sl3-alone/XML_DM_REQUEST";
+
+// ---------------------------------------------------------------------
+// UTC-Zeit ohne Abhängigkeit von der lokalen Zeitzone parsen.
+// Die KVV-EFA-API liefert z. B. "2026-11-25T13:22:00Z".
+// ---------------------------------------------------------------------
+int64_t daysFromCivil(int y, unsigned m, unsigned d) {
+  // Howard Hinnants civil_from_days, days since 1970-01-01
+  y -= (m <= 2);
+  const int era = (y >= 0 ? y : y - 399) / 400;
+  const unsigned yoe = static_cast<unsigned>(y - era * 400);
+  const unsigned doy = (153u * (m + (m > 2 ? -3u : 9u)) + 2u) / 5u + d - 1u;
+  const unsigned doe = yoe * 365u + yoe / 4u - yoe / 100u + doy;
+  return static_cast<int64_t>(era) * 146097 + static_cast<int64_t>(doe) - 719468;
 }
 
-void KvvClient::fetchDepartures(std::vector<Departure>& outDepartures) {
-  outDepartures.clear();
+bool parseIsoUtc(const char* iso, time_t& out) {
+  if (!iso) return false;
 
-  time_t now;
-  time(&now);
-  if (now < 1700000000) return; // Warten bis NTP-Zeit synchronisiert ist
+  int year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0;
+  if (sscanf(iso, "%4d-%2d-%2dT%2d:%2d:%2d",
+             &year, &month, &day, &hour, &minute, &second) != 6) {
+    return false;
+  }
+  if (month < 1 || month > 12 || day < 1 || day > 31 ||
+      hour < 0 || hour > 23 || minute < 0 || minute > 59 ||
+      second < 0 || second > 60) {
+    return false;
+  }
+
+  int64_t epoch = daysFromCivil(year, static_cast<unsigned>(month),
+                                static_cast<unsigned>(day)) *
+                      86400LL +
+                  hour * 3600LL + minute * 60LL + second;
+
+  // Optionalen Offset ("+02:00", "-0500") berücksichtigen. Ein "Z" oder
+  // fehlender Suffix bedeutet UTC.
+  const char* p = iso + 19;
+  if (*p == '+' || *p == '-') {
+    int offHour = 0, offMinute = 0;
+    if (sscanf(p + 1, "%2d:%2d", &offHour, &offMinute) != 2 &&
+        sscanf(p + 1, "%2d%2d", &offHour, &offMinute) != 2) {
+      offHour = offMinute = 0;
+    }
+    const int64_t offset = offHour * 3600LL + offMinute * 60LL;
+    epoch += (*p == '+') ? -offset : offset;
+  }
+
+  out = static_cast<time_t>(epoch);
+  return true;
+}
+
+bool containsIgnoreCase(const String& haystack, const char* needle) {
+  if (!needle || !*needle) return true;
+  String h = haystack;
+  String n(needle);
+  h.toLowerCase();
+  n.toLowerCase();
+  return h.indexOf(n) >= 0;
+}
+
+bool lineMatches(const String& line, const char* filter) {
+  if (!filter || !*filter) return true;
+  String f(filter);
+  if (line.equalsIgnoreCase(f)) return true;
+
+  // "S" matcht S1..S9, "1" dagegen nur exakt Linie 1 (nicht 10).
+  if (f.length() == 1 && isalpha(static_cast<unsigned char>(f[0]))) {
+    return line.startsWith(f);
+  }
+  if (f.endsWith("*")) {
+    f.remove(f.length() - 1);
+    return line.startsWith(f);
+  }
+  return false;
+}
+
+} // namespace
+
+bool KvvClient::fetchStation(const StationConfig& station, time_t now,
+                             std::vector<Departure>& outDepartures) {
+  String url = EFA_DM_URL;
+  url += "?outputFormat=rapidJSON";
+  url += "&type_dm=stop";
+  url += "&mode=direct";
+  url += "&useRealtime=1";
+  url += "&limit=";
+  url += String(FETCH_LIMIT);
+  url += "&name_dm=";
+  url += station.stopId;
 
   WiFiClientSecure client;
-  client.setInsecure();
+  client.setInsecure(); // Hobby-Projekt; für Produktion CA-Pinning ergänzen.
 
-  // JSON-Filter verwirft nicht benötigte Felder direkt beim Streamen
+  HTTPClient http;
+  http.setConnectTimeout(6000);
+  http.setTimeout(9000);
+  http.setReuse(false);
+  http.setUserAgent("catch-it-esp32/1.1");
+
+  if (!http.begin(client, url)) {
+    _lastError = "HTTP begin fehlgeschlagen";
+    return false;
+  }
+
+  const int httpCode = http.GET();
+  if (httpCode != HTTP_CODE_OK) {
+    _lastError = "HTTP " + String(httpCode);
+    http.end();
+    return false;
+  }
+
+  // Nur die tatsächlich benötigten Felder deserialisieren. Das spart auf
+  // dem ESP32-C3 deutlich RAM und Zeit.
   JsonDocument filter;
-  filter["stopEvents"][0]["departureTimePlanned"]   = true;
+  filter["stopEvents"][0]["departureTimePlanned"] = true;
   filter["stopEvents"][0]["departureTimeEstimated"] = true;
+  filter["stopEvents"][0]["isRealtimeControlled"] = true;
   filter["stopEvents"][0]["transportation"]["number"] = true;
   filter["stopEvents"][0]["transportation"]["destination"]["name"] = true;
+  filter["stopEvents"][0]["location"]["properties"]["platformName"] = true;
 
-  for (int i = 0; i < NUM_STATIONS; i++) {
-    String url = "https://projekte.kvv-efa.de/sl3-alone/XML_DM_REQUEST?outputFormat=rapidJSON&type_dm=any&mode=direct&limit=4&name_dm=" + String(STATIONS[i].stopId);
-    if (strlen(STATIONS[i].directionId) > 0) {
-      url += "&direction_dm=" + String(STATIONS[i].directionId);
+  JsonDocument doc;
+  const DeserializationError err =
+      deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter));
+  http.end();
+
+  if (err) {
+    _lastError = String("JSON: ") + err.c_str();
+    return false;
+  }
+
+  JsonArray events = doc["stopEvents"].as<JsonArray>();
+  for (JsonObject event : events) {
+    const char* estimated = event["departureTimeEstimated"];
+    const char* planned = event["departureTimePlanned"];
+    const char* iso = (estimated && *estimated) ? estimated : planned;
+
+    time_t departure = 0;
+    if (!parseIsoUtc(iso, departure)) continue;
+
+    const long diffSeconds = static_cast<long>(departure - now);
+    if (diffSeconds < -30 || diffSeconds > MAX_MINUTES_AHEAD * 60L) continue;
+
+    String line = event["transportation"]["number"] | "?";
+    String destination = event["transportation"]["destination"]["name"] | "Unbekannt";
+    String platform = event["location"]["properties"]["platformName"] | "";
+    line.trim();
+    destination.trim();
+    platform.trim();
+
+    if (!lineMatches(line, station.lineFilter)) continue;
+    if (!containsIgnoreCase(destination, station.destinationContains)) continue;
+    if (station.platformFilter && *station.platformFilter &&
+        !platform.equalsIgnoreCase(station.platformFilter)) {
+      continue;
     }
 
-    HTTPClient http;
-    if (http.begin(client, url)) {
-      if (http.GET() == HTTP_CODE_OK) {
-        JsonDocument doc;
-        DeserializationError err = deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter));
+    destination.replace("Karlsruhe, ", "");
+    destination.replace("Karlsruhe ", "");
 
-        if (!err) {
-          JsonArray events = doc["stopEvents"].as<JsonArray>();
-          for (JsonObject ev : events) {
-            const char* estTime  = ev["departureTimeEstimated"];
-            const char* planTime = ev["departureTimePlanned"];
-            bool realtime = (estTime != nullptr);
-            time_t depTime = parseIsoTime(realtime ? estTime : planTime);
+    Departure departureEntry;
+    departureEntry.line = line;
+    departureEntry.destination = destination;
+    departureEntry.stationCode = station.shortCode;
+    departureEntry.platform = platform;
+    departureEntry.departureEpoch = departure;
+    departureEntry.isRealtime = (estimated && *estimated);
+    outDepartures.push_back(departureEntry);
+  }
 
-            int diffMin = (depTime - now) / 60;
-            if (diffMin >= 0 && diffMin <= 90) {
-              Departure d;
-              d.line         = ev["transportation"]["number"] | "?";
-              d.destination  = ev["transportation"]["destination"]["name"] | "Unbekannt";
-              d.stationCode  = STATIONS[i].shortCode;
-              d.minutesUntil = diffMin;
-              d.isRealtime   = realtime;
+  return true;
+}
 
-              d.destination.replace("Karlsruhe ", "");
-              d.destination.replace("Karlsruhe, ", "");
-              outDepartures.push_back(d);
-            }
-          }
-        }
-      }
-      http.end();
+bool KvvClient::fetchDepartures(std::vector<Departure>& outDepartures) {
+  outDepartures.clear();
+  _lastError = "";
+
+  time_t now = 0;
+  time(&now);
+  if (now < 1700000000) {
+    _lastError = "Systemzeit noch nicht synchron";
+    return false;
+  }
+
+  std::vector<Departure> all;
+  all.reserve(NUM_STATIONS * FETCH_LIMIT);
+
+  bool anyStationOk = false;
+  for (size_t i = 0; i < NUM_STATIONS; ++i) {
+    if (fetchStation(STATIONS[i], now, all)) {
+      anyStationOk = true;
+    } else {
+      Serial.printf("KVV %s: %s\n", STATIONS[i].shortCode, _lastError.c_str());
     }
   }
 
-  std::sort(outDepartures.begin(), outDepartures.end(), [](const Departure& a, const Departure& b) {
-    return a.minutesUntil < b.minutesUntil;
+  if (!anyStationOk) {
+    return false;
+  }
+
+  std::sort(all.begin(), all.end(), [](const Departure& a, const Departure& b) {
+    return a.departureEpoch < b.departureEpoch;
   });
+
+  if (all.size() > static_cast<size_t>(MAX_DEPARTURES)) {
+    all.resize(MAX_DEPARTURES);
+  }
+
+  outDepartures.swap(all);
+  return true;
 }

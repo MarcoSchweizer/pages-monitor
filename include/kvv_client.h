@@ -1,19 +1,27 @@
 #pragma once
 #include <Arduino.h>
 #include <vector>
+#include "config.h"
 
 struct Departure {
   String line;
   String destination;
   String stationCode;
-  int minutesUntil;
+  String platform;
+  time_t departureEpoch; // UTC
   bool isRealtime;
 };
 
 class KvvClient {
 public:
-  void fetchDepartures(std::vector<Departure>& outDepartures);
+  // Liefert true, wenn mindestens eine Haltestelle erfolgreich abgefragt wurde.
+  // outDepartures wird nur bei Erfolg gefüllt/sortiert.
+  bool fetchDepartures(std::vector<Departure>& outDepartures);
+
+  const String& lastError() const { return _lastError; }
 
 private:
-  time_t parseIsoTime(const char* isoStr);
+  bool fetchStation(const StationConfig& station, time_t now,
+                    std::vector<Departure>& outDepartures);
+  String _lastError;
 };

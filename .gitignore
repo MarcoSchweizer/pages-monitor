@@ -6,6 +6,7 @@ include/secrets.h
 
 # PlatformIO Build-Artefakte & Cache
 .pio/
+.cache/
 *.bin
 *.elf
 version.txt
