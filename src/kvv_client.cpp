@@ -89,6 +89,29 @@ bool lineMatches(const String& line, const char* filter) {
   return false;
 }
 
+// Reiner Schreibziel-Typ für HTTPClient::writeToStream(): sammelt den
+// HTTP-Body byteweise in einen Arduino String.
+class StringSink : public Stream {
+public:
+  size_t write(uint8_t b) override {
+    _data += (char)b;
+    return 1;
+  }
+  size_t write(const uint8_t* buf, size_t size) override {
+    for (size_t i = 0; i < size; ++i) _data += (char)buf[i];
+    return size;
+  }
+  int available() override { return 0; }
+  int read() override { return -1; }
+  int peek() override { return -1; }
+  void flush() override {}
+  const String& data() const { return _data; }
+  void clear() { _data = ""; }
+
+private:
+  String _data;
+};
+
 } // namespace
 
 bool KvvClient::fetchStation(const StationConfig& station, time_t now,
@@ -118,6 +141,8 @@ bool KvvClient::fetchStation(const StationConfig& station, time_t now,
   }
 
   const int httpCode = http.GET();
+  Serial.printf("[KVV] %s: HTTP %d, ContentLength=%d\n", station.shortCode,
+                httpCode, http.getSize());
   if (httpCode != HTTP_CODE_OK) {
     _lastError = "HTTP " + String(httpCode);
     http.end();
@@ -134,10 +159,22 @@ bool KvvClient::fetchStation(const StationConfig& station, time_t now,
   filter["stopEvents"][0]["transportation"]["destination"]["name"] = true;
   filter["stopEvents"][0]["location"]["properties"]["platformName"] = true;
 
+  // Den vollständigen Body über writeToStream() sammeln und dann parsen.
+  // Manuelles available()/connected()-Lesen sowie getString() brechen bei
+  // großen Antworten (GS liefert ~122 KB) über WiFiClientSecure verlässlich
+  // ab. writeToStream() handelt das TLS-Lesen intern korrekt ab.
+  StringSink sink;
+  http.writeToStream(&sink);
+  http.end();
+  const String& body = sink.data();
+  if (body.length() == 0) {
+    _lastError = "Leere Antwort";
+    return false;
+  }
+
   JsonDocument doc;
   const DeserializationError err =
-      deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter));
-  http.end();
+      deserializeJson(doc, body, DeserializationOption::Filter(filter));
 
   if (err) {
     _lastError = String("JSON: ") + err.c_str();
@@ -181,7 +218,15 @@ bool KvvClient::fetchStation(const StationConfig& station, time_t now,
     departureEntry.departureEpoch = departure;
     departureEntry.isRealtime = (estimated && *estimated);
     outDepartures.push_back(departureEntry);
+
+    Serial.printf("  [KVV] %-2s %s -> %-12s %lldmin %s\n",
+                  station.shortCode, line.c_str(), destination.c_str(),
+                  (long long)(departure - now) / 60,
+                  platform.length() > 0 ? platform.c_str() : "");
   }
+
+  Serial.printf("[KVV] %s: %d Abfahrten\n", station.shortCode,
+                static_cast<int>(outDepartures.size()));
 
   return true;
 }
@@ -222,5 +267,15 @@ bool KvvClient::fetchDepartures(std::vector<Departure>& outDepartures) {
   }
 
   outDepartures.swap(all);
+
+  Serial.println("[KVV] Abfahrten gesamt:");
+  for (const Departure& d : outDepartures) {
+    const long min = (d.departureEpoch - now) / 60;
+    Serial.printf("  %-2s Linie %s -> %s in %ldmin (%s)\n",
+                  d.stationCode.c_str(), d.line.c_str(),
+                  d.destination.c_str(), min,
+                  d.isRealtime ? "realtime" : "fahrplan");
+  }
+
   return true;
 }
