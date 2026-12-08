@@ -1,139 +1,176 @@
 #include <Arduino.h>
-#include <algorithm>
-#include <time.h>
-#include <vector>
 
 #include "config.h"
 #include "display_manager.h"
-#include "efa_client.h"
-#include "net_manager.h"
 
-#if defined(COMPONENT_HW) && COMPONENT_HW
-#include "button.h"
-#include "buzzer.h"
-#endif
+#include <LovyanGFX.hpp>
 
-DisplayManager display;
-NetManager network;
-EfaClient efa;
-std::vector<Departure> departures;
+// ---------------------------------------------------------------------
+// Display-Selbsttest (COMPONENT_ONLY_DISPLAY)
+//
+// Bringt das 1,9"-ST7789-Panel ohne Netz/API/HW in Betrieb und durchläuft
+// zyklisch Farben, Formen und Text. So lässt sich die TFT-Ansteuerung und
+// Fehlersuche (Orientation, Offset, Invert, RGB-Order) isoliert testen.
+// ---------------------------------------------------------------------
 
-#if defined(COMPONENT_HW) && COMPONENT_HW
-Button button;
-Buzzer buzzer;
-#endif
+// Panel-Bring-up identisch zur Produktion (siehe include/config.h).
+class LGFX : public lgfx::LGFX_Device {
+  lgfx::Panel_ST7789 _panel_instance;
+  lgfx::Bus_SPI _bus_instance;
 
-unsigned long lastFetchTime = 0;
-unsigned long lastRenderTime = 0;
-bool lastFetchOk = true;
-bool lastFetchPartialError = false;
-bool firstRender = true;
+public:
+  LGFX() {
+    {
+      auto cfg = _bus_instance.config();
+      cfg.spi_mode = TFT_SPI_MODE;
+      cfg.freq_write = TFT_SPI_FREQ_WRITE;
+      cfg.freq_read = 10000000;
+      cfg.pin_sclk = PIN_SCK;
+      cfg.pin_mosi = PIN_MOSI;
+      cfg.pin_miso = -1;
+      cfg.pin_dc = PIN_DC;
+      cfg.spi_3wire = false;
+      _bus_instance.config(cfg);
+      _panel_instance.setBus(&_bus_instance);
+    }
+    {
+      auto cfg = _panel_instance.config();
+      cfg.pin_cs = PIN_CS;
+      cfg.pin_rst = PIN_RST;
+      cfg.panel_width = 170;
+      cfg.panel_height = 320;
+      cfg.offset_x = TFT_OFFSET_X;
+      cfg.offset_y = TFT_OFFSET_Y;
+      cfg.invert = TFT_INVERT;
+      cfg.rgb_order = TFT_RGB_ORDER;
+      cfg.readable = false;
+      _panel_instance.config(cfg);
+    }
+    setPanel(&_panel_instance);
+  }
+};
 
-// Zeigt Statusmeldungen an, sofern die Display-Komponente aktiv ist.
-void showStatus(const char* title, const char* subtitle) {
-#if defined(COMPONENT_DISPLAY) && COMPONENT_DISPLAY
-  display.showStatus(String(title), String(subtitle));
-#else
-  (void)title;
-  (void)subtitle;
-#endif
+LGFX tft;
+
+namespace {
+
+constexpr uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b) {
+  return static_cast<uint16_t>(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
 }
+
+// Primärfarben / Graustufen zum Prüfen von Farbauflösung und Rändern.
+constexpr uint16_t COL_RED   = rgb565(255, 30, 30);
+constexpr uint16_t COL_GREEN = rgb565(30, 255, 30);
+constexpr uint16_t COL_BLUE  = rgb565(30, 30, 255);
+constexpr uint16_t COL_WHITE = rgb565(255, 255, 255);
+constexpr uint16_t COL_BLACK = rgb565(0, 0, 0);
+constexpr uint16_t COL_MAGENTA = rgb565(255, 30, 255);
+constexpr uint16_t COL_YELLOW  = rgb565(255, 255, 30);
+constexpr uint16_t COL_CYAN    = rgb565(30, 255, 255);
+
+String foldUmlauts(String text) {
+  text.replace("ä", "ae");
+  text.replace("ö", "oe");
+  text.replace("ü", "ue");
+  text.replace("Ä", "Ae");
+  text.replace("Ö", "Oe");
+  text.replace("Ü", "Ue");
+  text.replace("ß", "ss");
+  return text;
+}
+
+void testSolidColors() {
+  const uint16_t colors[] = {COL_RED, COL_GREEN, COL_BLUE,
+                             COL_YELLOW, COL_CYAN, COL_MAGENTA};
+  const int n = sizeof(colors) / sizeof(colors[0]);
+  const int w = TFT_WIDTH / n;
+
+  tft.fillScreen(COL_BLACK);
+  for (int i = 0; i < n; ++i) {
+    tft.fillRect(i * w, 0, w, TFT_HEIGHT, colors[i]);
+  }
+}
+
+void testShapes() {
+  tft.fillScreen(COL_BLACK);
+  const int cx = TFT_WIDTH / 2;
+  const int cy = TFT_HEIGHT / 2;
+
+  // Rahmen und Rasterlinien
+  tft.drawRect(4, 4, TFT_WIDTH - 8, TFT_HEIGHT - 8, COL_WHITE);
+  tft.drawFastHLine(0, cy, TFT_WIDTH, COL_GREEN);
+  tft.drawFastVLine(cx, 0, TFT_HEIGHT, COL_RED);
+
+  // Gefüllte Formen in den Quadranten
+  tft.fillCircle(50, cy / 2, 22, COL_CYAN);
+  tft.fillTriangle(TFT_WIDTH - 8, cy / 2, TFT_WIDTH - 8 - 34, cy / 2 - 34,
+                   TFT_WIDTH - 8 - 34, cy / 2 + 34, COL_MAGENTA);
+  tft.fillRoundRect(TFT_WIDTH / 2 - 40, cy + 40, 80, 40, 10, COL_YELLOW);
+
+  // Kontur-Diagonale zur Orientierungsprüfung
+  for (int i = 0; i < 6; ++i) {
+    tft.drawLine(6, cy + 6, cx - 30, TFT_HEIGHT - 6 - i * 20, COL_WHITE);
+  }
+}
+
+void testText() {
+  tft.fillScreen(COL_BLACK);
+  tft.setTextWrap(false);
+
+  tft.setTextDatum(lgfx::textdatum_t::middle_center);
+  tft.setFont(&lgfx::fonts::FreeSansBold24pt7b);
+  tft.setTextColor(COL_WHITE, COL_BLACK);
+  tft.drawString("123", TFT_WIDTH / 2, 30);
+
+  tft.setFont(&lgfx::fonts::FreeSansBold12pt7b);
+  tft.setTextColor(COL_GREEN, COL_BLACK);
+  tft.drawString(foldUmlauts("Abfahrten-Monitor"), TFT_WIDTH / 2, 68);
+
+  tft.setFont(&lgfx::fonts::FreeSans9pt7b);
+  tft.setTextColor(COL_YELLOW, COL_BLACK);
+  tft.drawString("Rot/Grün = Linien-Test", TFT_WIDTH / 2, 96);
+
+  tft.setFont(&lgfx::fonts::FreeSans9pt7b);
+  tft.setTextColor(COL_MAGENTA, COL_BLACK);
+  tft.drawString("170x320 ST7789 farbig OK", TFT_WIDTH / 2, 118);
+
+  // Farbstreifen-Leiste unten
+  const uint16_t bars[] = {COL_RED, COL_YELLOW, COL_GREEN, COL_CYAN,
+                           COL_BLUE, COL_MAGENTA, COL_WHITE};
+  const int n = sizeof(bars) / sizeof(bars[0]);
+  const int w = TFT_WIDTH / n;
+  for (int i = 0; i < n; ++i) {
+    tft.fillRect(i * w, 142, w, TFT_HEIGHT - 142, bars[i]);
+  }
+}
+
+} // namespace
 
 void setup() {
   Serial.begin(115200);
   delay(100);
   Serial.println();
-  Serial.println("catch-it Abfahrtsmonitor startet...");
+  Serial.println("catch-it Display-Selbsttest startet...");
 
-#if defined(COMPONENT_DISPLAY) && COMPONENT_DISPLAY
-  display.init();
-#endif
-#if defined(COMPONENT_HW) && COMPONENT_HW
-  button.init();
-  buzzer.init();
-#endif
+  pinMode(PIN_BL, OUTPUT);
+  digitalWrite(PIN_BL, HIGH);
 
-  network.begin(showStatus);
+  tft.init();
+  tft.setRotation(TFT_ROTATION);
+  tft.setColorDepth(16);
+  tft.fillScreen(COL_BLACK);
 
-#if defined(COMPONENT_DISPLAY) && COMPONENT_DISPLAY
-  if (network.isTimeSynced()) {
-    showStatus("catch-it", "Lade Abfahrten...");
-  }
-#endif
+  Serial.printf("Panel %dx%d, Rotation %d\n", tft.width(), tft.height(),
+                static_cast<int>(tft.getRotation()));
 }
 
 void loop() {
-  network.loop(showStatus);
+  testSolidColors();
+  delay(2500);
 
-  // ---- Komponente: Button & Buzzer (Level-1-Logik) ----
-#if defined(COMPONENT_HW) && COMPONENT_HW
-  if (button.pressed()) {
-    Serial.println("Taster gedrückt");
-    buzzer.some();
-  }
-#endif
+  testShapes();
+  delay(2500);
 
-  // ---- Komponente: Abfahrts-API ----
-#if defined(COMPONENT_API) && COMPONENT_API
-  if (!network.isTimeSynced()) {
-    delay(100);
-    return;
-  }
-
-  const unsigned long now = millis();
-  const unsigned long fetchInterval =
-      lastFetchOk ? FETCH_INTERVAL_MS : FETCH_RETRY_MS;
-  const bool fetchDue =
-      (lastFetchTime == 0) || ((now - lastFetchTime) >= fetchInterval);
-
-  bool fetched = false;
-  if (network.isConnected() && fetchDue) {
-    lastFetchTime = now;
-    fetched = true;
-
-    std::vector<Departure> freshDepartures;
-    if (efa.fetchDepartures(freshDepartures)) {
-      departures.swap(freshDepartures);
-      lastFetchOk = true;
-      lastFetchPartialError = efa.lastError().length() > 0;
-      if (lastFetchPartialError) {
-        Serial.printf("Teilweise fehlgeschlagen: %s\n", efa.lastError().c_str());
-      }
-    } else {
-      lastFetchOk = false;
-      lastFetchPartialError = true;
-      Serial.printf("Abfrage fehlgeschlagen: %s\n", efa.lastError().c_str());
-    }
-  }
-
-#if defined(COMPONENT_DISPLAY) && COMPONENT_DISPLAY
-  if (firstRender || fetched || ((now - lastRenderTime) >= RENDER_INTERVAL_MS)) {
-    lastRenderTime = now;
-    firstRender = false;
-
-    // Bereits abgefahrene Einträge entfernen.
-    time_t currentTime = 0;
-    time(&currentTime);
-    departures.erase(
-        std::remove_if(departures.begin(), departures.end(),
-                       [currentTime](const Departure& d) {
-                         return d.departureEpoch < (currentTime - 30);
-                       }),
-        departures.end());
-
-    const bool stale =
-        !network.isConnected() || (lastFetchTime == 0) || !lastFetchOk ||
-        lastFetchPartialError ||
-        ((millis() - lastFetchTime) > (FETCH_INTERVAL_MS * 2));
-
-    display.renderDepartures(departures, network.isConnected(), stale);
-  }
-#endif // COMPONENT_DISPLAY
-
-#else
-  // (API inaktiv) – nichts weiter
-  delay(50);
-#endif // COMPONENT_API
-
-  delay(10);
+  testText();
+  delay(2500);
 }
