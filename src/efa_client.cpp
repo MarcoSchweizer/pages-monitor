@@ -1,8 +1,8 @@
-#include "kvv_client.h"
+#include "efa_client.h"
 #include "config.h"
 
 #include <ArduinoJson.h>
-#include <HTTPClient.h>
+#include <ESP8266HTTPClient.h>
 #include <WiFiClientSecure.h>
 #include <algorithm>
 #include <ctype.h>
@@ -11,12 +11,9 @@
 
 namespace {
 
-constexpr const char* EFA_DM_URL =
-    "https://projekte.kvv-efa.de/sl3-alone/XML_DM_REQUEST";
-
 // ---------------------------------------------------------------------
 // UTC-Zeit ohne Abhängigkeit von der lokalen Zeitzone parsen.
-// Die KVV-EFA-API liefert z. B. "2026-11-25T13:22:00Z".
+// Die EFA-API liefert z. B. "2026-11-25T13:22:00Z".
 // ---------------------------------------------------------------------
 int64_t daysFromCivil(int y, unsigned m, unsigned d) {
   // Howard Hinnants civil_from_days, days since 1970-01-01
@@ -90,7 +87,8 @@ bool lineMatches(const String& line, const char* filter) {
 }
 
 // Reiner Schreibziel-Typ für HTTPClient::writeToStream(): sammelt den
-// HTTP-Body byteweise in einen Arduino String.
+// HTTP-Body byteweise in einen Arduino String. writeToStream() handlersch das
+// TLS-Lesen intern korrekt ab (robuster als manuelles available()/getString()).
 class StringSink : public Stream {
 public:
   size_t write(uint8_t b) override {
@@ -112,11 +110,17 @@ private:
   String _data;
 };
 
+// Präfix, den manche Verbünde in den Zielnamen einfügen (je nach Verbund).
+void stripDestinationPrefix(String& destination) {
+  destination.replace("Karlsruhe, ", "");
+  destination.replace("Karlsruhe ", "");
+}
+
 } // namespace
 
-bool KvvClient::fetchStation(const StationConfig& station, time_t now,
+bool EfaClient::fetchStation(const StationConfig& station, time_t now,
                              std::vector<Departure>& outDepartures) {
-  String url = EFA_DM_URL;
+  String url = String(EFA_BASE_URL);
   url += "?outputFormat=rapidJSON";
   url += "&type_dm=stop";
   url += "&mode=direct";
@@ -130,10 +134,9 @@ bool KvvClient::fetchStation(const StationConfig& station, time_t now,
   client.setInsecure(); // Hobby-Projekt; für Produktion CA-Pinning ergänzen.
 
   HTTPClient http;
-  http.setConnectTimeout(6000);
-  http.setTimeout(9000);
+  http.setTimeout(9000); // ESP8266-HTTPClient kennt kein separates Verbindungs-Timeout
   http.setReuse(false);
-  http.setUserAgent("catch-it-esp32/1.1");
+  http.setUserAgent("catch-it-esp8266/1.2");
 
   if (!http.begin(client, url)) {
     _lastError = "HTTP begin fehlgeschlagen";
@@ -141,7 +144,7 @@ bool KvvClient::fetchStation(const StationConfig& station, time_t now,
   }
 
   const int httpCode = http.GET();
-  Serial.printf("[KVV] %s: HTTP %d, ContentLength=%d\n", station.shortCode,
+  Serial.printf("[EFA] %s: HTTP %d, ContentLength=%d\n", station.shortCode,
                 httpCode, http.getSize());
   if (httpCode != HTTP_CODE_OK) {
     _lastError = "HTTP " + String(httpCode);
@@ -149,8 +152,7 @@ bool KvvClient::fetchStation(const StationConfig& station, time_t now,
     return false;
   }
 
-  // Nur die tatsächlich benötigten Felder deserialisieren. Das spart auf
-  // dem ESP32-C3 deutlich RAM und Zeit.
+  // Nur die tatsächlich benötigten Felder deserialisieren.
   JsonDocument filter;
   filter["stopEvents"][0]["departureTimePlanned"] = true;
   filter["stopEvents"][0]["departureTimeEstimated"] = true;
@@ -159,10 +161,7 @@ bool KvvClient::fetchStation(const StationConfig& station, time_t now,
   filter["stopEvents"][0]["transportation"]["destination"]["name"] = true;
   filter["stopEvents"][0]["location"]["properties"]["platformName"] = true;
 
-  // Den vollständigen Body über writeToStream() sammeln und dann parsen.
-  // Manuelles available()/connected()-Lesen sowie getString() brechen bei
-  // großen Antworten (GS liefert ~122 KB) über WiFiClientSecure verlässlich
-  // ab. writeToStream() handelt das TLS-Lesen intern korrekt ab.
+  // Vollständigen Body über writeToStream() sammeln und dann parsen.
   StringSink sink;
   http.writeToStream(&sink);
   http.end();
@@ -207,8 +206,7 @@ bool KvvClient::fetchStation(const StationConfig& station, time_t now,
       continue;
     }
 
-    destination.replace("Karlsruhe, ", "");
-    destination.replace("Karlsruhe ", "");
+    stripDestinationPrefix(destination);
 
     Departure departureEntry;
     departureEntry.line = line;
@@ -219,19 +217,19 @@ bool KvvClient::fetchStation(const StationConfig& station, time_t now,
     departureEntry.isRealtime = (estimated && *estimated);
     outDepartures.push_back(departureEntry);
 
-    Serial.printf("  [KVV] %-2s %s -> %-12s %lldmin %s\n",
+    Serial.printf("  [EFA] %-2s %s -> %-12s %lldmin %s\n",
                   station.shortCode, line.c_str(), destination.c_str(),
                   (long long)(departure - now) / 60,
                   platform.length() > 0 ? platform.c_str() : "");
   }
 
-  Serial.printf("[KVV] %s: %d Abfahrten\n", station.shortCode,
+  Serial.printf("[EFA] %s: %d Abfahrten\n", station.shortCode,
                 static_cast<int>(outDepartures.size()));
 
   return true;
 }
 
-bool KvvClient::fetchDepartures(std::vector<Departure>& outDepartures) {
+bool EfaClient::fetchDepartures(std::vector<Departure>& outDepartures) {
   outDepartures.clear();
   _lastError = "";
 
@@ -250,7 +248,7 @@ bool KvvClient::fetchDepartures(std::vector<Departure>& outDepartures) {
     if (fetchStation(STATIONS[i], now, all)) {
       anyStationOk = true;
     } else {
-      Serial.printf("KVV %s: %s\n", STATIONS[i].shortCode, _lastError.c_str());
+      Serial.printf("EFA %s: %s\n", STATIONS[i].shortCode, _lastError.c_str());
     }
   }
 
@@ -268,7 +266,7 @@ bool KvvClient::fetchDepartures(std::vector<Departure>& outDepartures) {
 
   outDepartures.swap(all);
 
-  Serial.println("[KVV] Abfahrten gesamt:");
+  Serial.println("[EFA] Abfahrten gesamt:");
   for (const Departure& d : outDepartures) {
     const long min = (d.departureEpoch - now) / 60;
     Serial.printf("  %-2s Linie %s -> %s in %ldmin (%s)\n",

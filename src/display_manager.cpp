@@ -1,5 +1,8 @@
-#include "display_manager.h"
 #include "config.h"
+
+#if defined(COMPONENT_DISPLAY) && COMPONENT_DISPLAY
+
+#include "display_manager.h"
 
 #include <LovyanGFX.hpp>
 #include <time.h>
@@ -29,16 +32,16 @@ constexpr int ROW_HEIGHT = (TFT_HEIGHT - ROW_TOP) / MAX_DEPARTURES;
 class LGFX : public lgfx::LGFX_Device {
   lgfx::Panel_ST7789 _panel_instance;
   lgfx::Bus_SPI _bus_instance;
-  lgfx::Light_PWM _light_instance;
 
 public:
   LGFX() {
     {
+      // ESP8266: feste HW-SPI-Pins SCK=14, MOSI=13. Es gibt kein spi_host
+      // und kein Light_PWM wie beim ESP32. DC frei belegbar.
       auto cfg = _bus_instance.config();
-      cfg.spi_host = SPI2_HOST;
-      cfg.spi_mode = 3;
+      cfg.spi_mode = TFT_SPI_MODE;
       cfg.freq_write = TFT_SPI_FREQ_WRITE;
-      cfg.freq_read = 16000000;
+      cfg.freq_read = 10000000;
       cfg.pin_sclk = PIN_SCK;
       cfg.pin_mosi = PIN_MOSI;
       cfg.pin_miso = -1;
@@ -59,15 +62,6 @@ public:
       cfg.rgb_order = TFT_RGB_ORDER;
       cfg.readable = false;
       _panel_instance.config(cfg);
-    }
-    {
-      auto cfg = _light_instance.config();
-      cfg.pin_bl = PIN_BLK;
-      cfg.invert = TFT_BL_INVERT;
-      cfg.freq = 12000;
-      cfg.pwm_channel = 0;
-      _light_instance.config(cfg);
-      _panel_instance.setLight(&_light_instance);
     }
     setPanel(&_panel_instance);
   }
@@ -123,10 +117,14 @@ String fitText(const String& text, int maxWidth) {
 } // namespace
 
 void DisplayManager::init() {
+  // ESP8266: Hintergrundbeleuchtung ist ein eigener GPIO (ON/OFF), da
+  // LovyanGFX auf ESP8266 kein Light_PWM bereitstellt.
+  pinMode(PIN_BL, OUTPUT);
+  digitalWrite(PIN_BL, HIGH);
+
   tft.init();
   tft.setRotation(TFT_ROTATION); // 320 x 170 Querformat
   tft.setColorDepth(16);
-  tft.setBrightness(TFT_BRIGHTNESS);
   tft.fillScreen(COL_BG);
   _initialized = true;
 }
@@ -165,7 +163,7 @@ void DisplayManager::drawHeader(bool online, bool stale) {
   tft.setFont(&lgfx::fonts::FreeSansBold9pt7b);
   tft.setTextDatum(lgfx::textdatum_t::middle_left);
   tft.setTextColor(COL_TEXT, COL_HEADER);
-  tft.drawString("KVV ABFAHRTEN", 24, 13);
+  tft.drawString("ABFAHRTEN", 24, 13);
 
   time_t now = 0;
   time(&now);
@@ -262,3 +260,5 @@ void DisplayManager::renderDepartures(const std::vector<Departure>& departures,
 
   tft.endWrite();
 }
+
+#endif // COMPONENT_DISPLAY

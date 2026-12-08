@@ -2,9 +2,10 @@
 #include "config.h"
 #include "secrets.h"
 
-#include <HTTPClient.h>
-#include <HTTPUpdate.h>
-#include <WiFi.h>
+#include <coredecls.h> // setTZ (ESP8266)
+#include <ESP8266HTTPClient.h>
+#include <ESP8266httpUpdate.h>
+#include <ESP8266WiFi.h>
 #include <WiFiClientSecure.h>
 #include <stdio.h>
 #include <time.h>
@@ -32,28 +33,32 @@ bool NetManager::isTimeSynced() const {
   return time(nullptr) > 1700000000;
 }
 
-void NetManager::begin(DisplayManager& display) {
+void NetManager::report(const StatusCb& onStatus, const char* title,
+                        const char* subtitle) {
+  if (onStatus) onStatus(title, subtitle);
+}
+
+void NetManager::begin(const StatusCb& onStatus) {
   WiFi.mode(WIFI_STA);
   WiFi.persistent(false);
-  WiFi.setSleep(false);
+  WiFi.setSleepMode(WIFI_NONE_SLEEP); // ESP8266: dauerhaft wach halten
   WiFi.setAutoReconnect(true);
 
-  // Der ESP32-C3 SuperMini hat eine sehr kompakte Antenne. 8,5 dBm sind ein
-  // guter Kompromiss aus Reichweite und Stabilität.
-  WiFi.setTxPower(WIFI_POWER_8_5dBm);
+  // Sanfter Sendeleistungs-Boost (ESP8266: dBm-Wert, kein enum wie beim ESP32).
+  WiFi.setOutputPower(8.5);
 
-  connectWifi(display, true);
+  connectWifi(onStatus, true);
   if (isConnected()) {
-    startTimeSync(display);
+    startTimeSync(onStatus);
   }
 }
 
-void NetManager::connectWifi(DisplayManager& display, bool showStatus) {
+void NetManager::connectWifi(const StatusCb& onStatus, bool showStatus) {
   if (isConnected()) return;
 
   _lastWifiAttempt = millis();
   if (showStatus) {
-    display.showStatus("WLAN verbinden", WIFI_SSID);
+    report(onStatus, "WLAN verbinden", WIFI_SSID);
   }
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 
@@ -64,22 +69,22 @@ void NetManager::connectWifi(DisplayManager& display, bool showStatus) {
 
   if (isConnected()) {
     Serial.printf("WLAN verbunden: %s\n", WiFi.localIP().toString().c_str());
-    startTimeSync(display);
+    startTimeSync(onStatus);
   } else {
     Serial.println("WLAN-Verbindung fehlgeschlagen");
     if (showStatus) {
-      display.showStatus("Kein WLAN", "Naechster Versuch folgt...");
+      report(onStatus, "Kein WLAN", "Naechster Versuch folgt...");
     }
   }
 }
 
-void NetManager::startTimeSync(DisplayManager& display) {
+void NetManager::startTimeSync(const StatusCb& onStatus) {
   if (_timeSyncStarted) return;
 
-  // Bei einem kurzen WLAN-Abbruch ist die Zeit oft noch gültig. SNTP trotzdem
-  // im Hintergrund starten, aber nicht blockierend darauf warten.
+  // Bei einem kurzen WLAN-Abbruch ist die Zeit oft noch gültig.
   if (time(nullptr) > 1700000000) {
-    configTzTime(TZ_INFO, NTP_SERVER_1, NTP_SERVER_2);
+    configTime(0, 0, NTP_SERVER_1, NTP_SERVER_2);
+    setTZ(TZ_INFO); // Posix-TZ-String (ESP8266)
     _timeSyncStarted = true;
     return;
   }
@@ -87,8 +92,9 @@ void NetManager::startTimeSync(DisplayManager& display) {
   _timeSyncStarted = true;
   _lastNtpAttempt = millis();
 
-  display.showStatus("Zeit synchronisieren", "NTP...");
-  configTzTime(TZ_INFO, NTP_SERVER_1, NTP_SERVER_2);
+  report(onStatus, "Zeit synchronisieren", "NTP...");
+  configTime(0, 0, NTP_SERVER_1, NTP_SERVER_2);
+  setTZ(TZ_INFO);
 
   const unsigned long start = millis();
   while (time(nullptr) < 1700000000 && (millis() - start) < NTP_TIMEOUT_MS) {
@@ -103,11 +109,11 @@ void NetManager::startTimeSync(DisplayManager& display) {
   }
 }
 
-void NetManager::loop(DisplayManager& display) {
+void NetManager::loop(const StatusCb& onStatus) {
   if (!isConnected()) {
     _timeSyncStarted = false;
     if ((millis() - _lastWifiAttempt) >= WIFI_RETRY_MS) {
-      connectWifi(display, false);
+      connectWifi(onStatus, false);
     }
     return;
   }
@@ -115,7 +121,7 @@ void NetManager::loop(DisplayManager& display) {
   if (!isTimeSynced()) {
     if ((millis() - _lastNtpAttempt) >= NTP_RETRY_MS) {
       _timeSyncStarted = false;
-      startTimeSync(display);
+      startTimeSync(onStatus);
     }
     return;
   }
@@ -124,16 +130,16 @@ void NetManager::loop(DisplayManager& display) {
   if (_lastOtaCheck == 0) {
     if (now >= OTA_INITIAL_DELAY_MS) {
       _lastOtaCheck = now;
-      checkForOtaUpdate(display);
+      checkForOtaUpdate(onStatus);
     }
   } else if ((now - _lastOtaCheck) >= OTA_INTERVAL_MS) {
     _lastOtaCheck = now;
-    checkForOtaUpdate(display);
+    checkForOtaUpdate(onStatus);
   }
 }
 
 bool NetManager::remoteVersionIsNewer(const String& remote,
-                                          const String& current) {
+                                      const String& current) {
   int remoteMajor = 0, remoteMinor = 0, remotePatch = 0;
   int currentMajor = 0, currentMinor = 0, currentPatch = 0;
 
@@ -145,7 +151,7 @@ bool NetManager::remoteVersionIsNewer(const String& remote,
   return remotePatch > currentPatch;
 }
 
-void NetManager::checkForOtaUpdate(DisplayManager& display) {
+void NetManager::checkForOtaUpdate(const StatusCb& onStatus) {
   if (!isTimeSynced()) return;
 
   const String baseUrl = "https://" + String(GITLAB_HOST) +
@@ -159,8 +165,7 @@ void NetManager::checkForOtaUpdate(DisplayManager& display) {
 
   HTTPClient http;
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-  http.setConnectTimeout(6000);
-  http.setTimeout(9000);
+  http.setTimeout(9000); // ESP8266-HTTPClient kennt kein separates Verbindungs-Timeout
 
   if (!http.begin(client, versionUrl)) return;
   http.setAuthorization(DEPLOY_USER, DEPLOY_TOKEN);
@@ -183,36 +188,33 @@ void NetManager::checkForOtaUpdate(DisplayManager& display) {
 
   Serial.printf("OTA-Update %s -> %s\n", FIRMWARE_VERSION,
                 remoteVersion.c_str());
-  display.showStatus("OTA Update", remoteVersion);
+  report(onStatus, "OTA Update", remoteVersion.c_str());
 
   WiFiClientSecure binClient;
   binClient.setInsecure();
 
   HTTPClient httpBin;
   httpBin.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-  httpBin.setConnectTimeout(6000);
   httpBin.setTimeout(30000);
 
   if (!httpBin.begin(binClient, binUrl)) {
-    display.showStatus("OTA Fehler", "Download nicht moeglich");
+    report(onStatus, "OTA Fehler", "Download nicht moeglich");
     delay(3000);
     return;
   }
 
   httpBin.setAuthorization(DEPLOY_USER, DEPLOY_TOKEN);
 
-  HTTPUpdate updater;
-  updater.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  ESP8266HTTPUpdate updater;
   updater.rebootOnUpdate(true);
 
-  const t_httpUpdate_return result = updater.update(httpBin);
+  const HTTPUpdateResult result = updater.update(httpBin);
   httpBin.end();
 
   if (result == HTTP_UPDATE_FAILED) {
     Serial.printf("OTA fehlgeschlagen (%d): %s\n", updater.getLastError(),
                   updater.getLastErrorString().c_str());
-    display.showStatus("OTA fehlgeschlagen",
-                       updater.getLastErrorString());
+    report(onStatus, "OTA fehlgeschlagen", updater.getLastErrorString().c_str());
     delay(3000);
   }
 }

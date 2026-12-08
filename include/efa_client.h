@@ -12,7 +12,11 @@ struct Departure {
   bool isRealtime;
 };
 
-class KvvClient {
+// Generischer EFA-Client (Verbund-unabhängig).
+// Liefert Live-Abfahrten mehrerer Haltestellen, optional gefiltert nach
+// Linie, Ziel und Gleis. Die Richtungslogik läuft lokal, da EFA die
+// direction_dm-Semantik nicht zuverlässig abbildet.
+class EfaClient {
 public:
   // Liefert true, wenn mindestens eine Haltestelle erfolgreich abgefragt wurde.
   // outDepartures wird nur bei Erfolg gefüllt/sortiert.

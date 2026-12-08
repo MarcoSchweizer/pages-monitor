@@ -1,7 +1,11 @@
 #pragma once
 #include <Arduino.h>
 #include <vector>
-#include "kvv_client.h"
+
+#include "config.h"
+#include "efa_client.h"
+
+#if defined(COMPONENT_DISPLAY) && COMPONENT_DISPLAY
 
 class DisplayManager {
 public:
@@ -16,3 +20,8 @@ private:
   void drawRow(int index, const Departure& departure, int minutes);
   bool _initialized = false;
 };
+
+#else
+// Komponente deaktiviert (z. B. im Abfahrt-/HW-Test-Branch).
+class DisplayManager {};
+#endif
