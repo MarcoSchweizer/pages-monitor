@@ -39,7 +39,7 @@ constexpr size_t NUM_STATIONS = sizeof(STATIONS) / sizeof(STATIONS[0]);
 // ANZEIGE
 // =====================================================================
 constexpr int MAX_DEPARTURES      = 5;   // sichtbare Zeilen
-constexpr int FETCH_LIMIT         = 40;  // pro Haltestelle abgefragte Abfahrten
+constexpr int FETCH_LIMIT         = 10;  // pro Haltestelle abgefragte Abfahrten (größere Antworten überlaufen den SRAM des S3 ohne PSRAM)
 constexpr int MAX_MINUTES_AHEAD   = 90;  // ältere/fernere Abfahrten ausblenden
 constexpr int TFT_WIDTH           = 320;
 constexpr int TFT_HEIGHT          = 170;

@@ -1,22 +1,40 @@
-# catch-it – KVV Mini-Abfahrtsanzeige (ESP32-C3)
+# catch-it – DIY-ÖPNV-Abfahrtsmonitor (ESP32-C3 / -S3)
 
-Kompakte Desktop-Haltestellenanzeige für Echtzeit-Abfahrten des Karlsruher
-Verkehrsverbunds (KVV) auf Basis eines **ESP32-C3 SuperMini** und eines
-**1,9" ST7789 SPI-Displays** (170×320 px, Querformat), inspiriert von
-*catch it*.
+Kompakter Desktop-Abfahrtsmonitor, der Echtzeit-Abfahrten einer Haltestelle
+direkt vom ÖPNV-Verbund auf einem **1,9" ST7789 SPI-Display** (170×320 px,
+Querformat) anzeigt – inspiriert vom kommerziellen *catch it*.
 
-> Die KVV-EFA-Schnittstelle ist eine inoffizielle, öffentlich erreichbare
+Catch-it ist zugleich ein **persönliches Lern- und Maker-Kit** (z. B. als
+Geschenk): Es läuft out-of-the-box, kann aber Schritt für Schritt per eigener
+Logik, UI- und Audio-Features erweitert werden. Verbund und Haltestelle sind
+**konfigurierbar** – im Prototyp läuft es mit dem **KVV** (Karlsruhe,
+Durlach), als Kit-Ziel ist der **VVS** (z. B. „Sielmingen, Kantstraße“)
+vorgesehen.
+
+> Die verwendete EFA-Schnittstelle ist eine inoffizielle, öffentlich erreichbare
 > Schnittstelle. Sie kann sich ohne Ankündigung ändern. Für den privaten
 > Gebrauch gedacht; bitte keine unnötig hohen Abfragefrequenzen erzeugen.
 
+## Bausatz & Lernpfad (kurz)
+
+Der Einstieg erfolgt in drei Phasen: **Out-of-the-Box** (zusammenstecken,
+einschalten – Startbildschirm + Live-Abfahrten), **Spielwiese**
+(`starter`-Branch mit gestuften Quests) und **Referenz** (`solution`-Branch
+als vollständige Lösung). Vom ersten Taster-Pieps bis zum „Catch-It“-Alarm,
+eigenem UI und smarten Extras ist alles in klar abgegrenzten Leveln
+aufgearbeitet.
+
+> Komponenten, Level-Details und Download-/Flash-Konventionen stehen in
+> **[AGENTS.md](AGENTS.md)**.
+
 ## Features
 
-- **Live-Abfahrten (KVV EFA API):** Abfrage mehrerer Haltestellen inklusive
-  Echtzeit-Schätzung (`useRealtime=1`).
-- **Richtungsfilter:** Die KVV-EFA-Schnittstelle ignoriert `direction_dm`.
+- **Live-Abfahrten (EFA API):** Abfrage mehrerer Haltestellen inklusive
+  Echtzeit-Schätzung (`useRealtime=1`); Verbund via Konfiguration (aktuell KVV).
+- **Richtungsfilter:** Die EFA-Schnittstelle ignoriert `direction_dm`.
   Deshalb filtert die Firmware lokal nach Linie, Ziel und optional Gleis.
-- **Kompaktes Layout:** Linien-Badge in KVV-Farbe, Ziel, Haltestellen-Kürzel,
-  Echtzeit-Punkt und Countdown in Minuten.
+- **Kompaktes Layout:** Linien-Badge, Ziel, Haltestellen-Kürzel, Echtzeit-Punkt
+  und Countdown in Minuten.
 - **Robuste Zeitanzeige:** UTC-Parsing ohne `mktime`-Zeitzonenfallen,
   NTP-Synchronisierung mit Retry.
 - **Offline-freundlich:** Bei einem fehlgeschlagenen Abruf bleiben die letzten
@@ -46,6 +64,17 @@ Verkehrsverbunds (KVV) auf Basis eines **ESP32-C3 SuperMini** und eines
 
 Die Pins lassen sich in `include/config.h` ändern. `GPIO 8` (Onboard-LED) und
 `GPIO 9` (BOOT) werden bewusst nicht verwendet.
+
+### Bausatz-Komponenten (Ausblick)
+
+Diese Teile gehören zum Kit, sind im Code aber **noch nicht** umgesetzt – sie
+kommen mit **Level 1** (siehe AGENTS.md) ins Projekt.
+
+| Komponente | Signal | ESP32-C3 SuperMini | Hinweis |
+| :--- | :--- | :--- | :--- |
+| **Taster** | `SIG` | `GPIO 0` | gegen `GND`, `INPUT_PULLUP` |
+| **Piezo-Buzzer** | `PWM` | `GPIO 2` | passiv, Frequenz via `tone()` |
+
 
 ## Konfiguration
 
