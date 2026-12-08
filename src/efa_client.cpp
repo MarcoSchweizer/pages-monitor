@@ -1,6 +1,8 @@
 #include "efa_client.h"
 #include "config.h"
 
+#if defined(COMPONENT_API) && COMPONENT_API
+
 #include <ArduinoJson.h>
 #include <ESP8266HTTPClient.h>
 #include <WiFiClientSecure.h>
@@ -277,3 +279,5 @@ bool EfaClient::fetchDepartures(std::vector<Departure>& outDepartures) {
 
   return true;
 }
+
+#endif // COMPONENT_API
