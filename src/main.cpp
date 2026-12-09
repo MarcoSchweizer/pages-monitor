@@ -1,87 +1,68 @@
 #include <Arduino.h>
-#include <SPI.h>
-#include <TFT_eSPI.h>
+#define LGFX_USE_V1
+#include <LovyanGFX.hpp>
 
-// ---------------------------------------------------------------------
-// Display-Test (TFT_eSPI): 1,9" ST7789 170x320 am ESP8266 NodeMCU.
-// Durchläuft zyklisch Farben, Formen und Text, um Orientation/Offset
-// und Farbreihenfolge des Panels isoliert zu prüfen (kein Netz/API/HW).
-// ---------------------------------------------------------------------
+class LGFX : public lgfx::LGFX_Device {
+  lgfx::Panel_ST7789 _panel_instance;
+  lgfx::Bus_SPI      _bus_instance;
 
-TFT_eSPI tft = TFT_eSPI();
+public:
+  LGFX(void) {
+    {
+      auto cfg = _bus_instance.config();
+      cfg.spi_mode   = 0;
+      cfg.spi_3wire  = false;
+      cfg.freq_write = 8000000;
+      cfg.freq_read  = 8000000;
+      cfg.pin_sclk   = 14; // D5
+      cfg.pin_mosi   = 13; // D7
+      cfg.pin_miso   = -1;
+      cfg.pin_dc     = 4; // D6 (Hardware-MISO beim ESP8266!)
+      _bus_instance.config(cfg);
+      _panel_instance.setBus(&_bus_instance);
+    }
 
-namespace {
-
-// Positionen auf Basis der tatsächlichen (rotierten) Panelgröße.
-const int P_W = 320; // nach setRotation(1): 320 Breite, 170 Höhe
-const int P_H = 170;
-
-void testColors() {
-  tft.fillScreen(TFT_BLACK);
-  const int w = P_W / 6;
-  const uint16_t cols[] = {TFT_RED, TFT_GREEN, TFT_BLUE,
-                           TFT_YELLOW, TFT_CYAN, TFT_MAGENTA};
-  for (int i = 0; i < 6; ++i) {
-    tft.fillRect(i * w, 0, w, P_H, cols[i]);
+    {
+      auto cfg = _panel_instance.config();
+      cfg.pin_cs           = 15; // D8
+      cfg.pin_rst          = 5;  // D1
+      cfg.pin_busy         = -1;
+      cfg.memory_width     = 240;
+      cfg.memory_height    = 320;
+      cfg.panel_width      = 170;
+      cfg.panel_height     = 320;
+      cfg.offset_x         = 35;
+      cfg.offset_y         = 0;
+      cfg.offset_rotation  = 0;
+      cfg.dummy_read_pixel = 8;
+      cfg.dummy_read_bits  = 1;
+      cfg.readable         = false;
+      cfg.invert           = true;
+      cfg.rgb_order        = false;
+      cfg.dlen_16bit       = false;
+      cfg.bus_shared       = false;
+      _panel_instance.config(cfg);
+    }
+    setPanel(&_panel_instance);
   }
-  Serial.println("Test: 6 Farbbalken gezeichnet");
-}
+};
 
-void testShapes() {
-  tft.fillScreen(TFT_BLACK);
-  const int cx = P_W / 2, cy = P_H / 2;
-
-  // Rahmen und Rasterlinien
-  tft.drawRect(4, 4, P_W - 8, P_H - 8, TFT_WHITE);
-  tft.drawFastHLine(0, cy, P_W, TFT_GREEN);
-  tft.drawFastVLine(cx, 0, P_H, TFT_RED);
-
-  // Gefüllte Formen in die Quadranten
-  tft.fillCircle(50, cy / 2, 22, TFT_CYAN);
-  tft.fillTriangle(P_W - 8, cy / 2, P_W - 42, cy / 2 - 34,
-                   P_W - 42, cy / 2 + 34, TFT_MAGENTA);
-  tft.fillRoundRect(cx - 40, cy + 40, 80, 40, 10, TFT_YELLOW);
-
-  Serial.println("Test: Formen + Raster gezeichnet");
-}
-
-void testText() {
-  tft.fillScreen(TFT_BLACK);
-  tft.setTextColor(TFT_WHITE, TFT_BLACK);
-
-  tft.setTextSize(2);
-  tft.setCursor(10, 10);
-  tft.println("170x320");
-
-  tft.setTextColor(TFT_GREEN, TFT_BLACK);
-  tft.setTextSize(1);
-  tft.println("ST7789 Display Test");
-
-  tft.setTextColor(TFT_YELLOW, TFT_BLACK);
-  tft.println("Rot/Gruen/Blau = OK");
-
-  Serial.println("Test: Text gezeichnet");
-}
-
-} // namespace
+LGFX tft;
 
 void setup() {
-  Serial.begin(115200);
-  delay(100);
-  Serial.println("\ncatch-it Display-Test (TFT_eSPI) startet...");
+  pinMode(16, OUTPUT);
+  digitalWrite(16, HIGH); // Backlight D0 an
 
   tft.init();
-  tft.setRotation(1);
-  tft.fillScreen(TFT_BLACK);
+  pinMode(12, OUTPUT);    // WICHTIG: Löst GPIO 12 (D6) nach SPI-Init wieder vom HW-MISO!
 
-  Serial.printf("Panel %dx%d\n", tft.width(), tft.height());
+  tft.setRotation(1);
+  tft.fillScreen(TFT_RED);
 }
 
 void loop() {
-  testColors();
-  delay(2500);
-  testShapes();
-  delay(2500);
-  testText();
-  delay(2500);
+  tft.fillScreen(TFT_RED);
+  delay(1000);
+  tft.fillScreen(TFT_GREEN);
+  delay(1000);
 }
