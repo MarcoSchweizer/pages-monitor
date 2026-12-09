@@ -3,7 +3,7 @@
 
 // Wird von .gitlab-ci.yml als Version für den OTA-Update-Check ausgelesen.
 // Bei jedem OTA-Release erhöhen!
-#define FIRMWARE_VERSION "1.2.0"
+#define FIRMWARE_VERSION "1.0.0"
 
 // =====================================================================
 // KOMPONENTEN-AUSWAHL
