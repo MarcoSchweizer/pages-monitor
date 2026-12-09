@@ -34,7 +34,7 @@ build_firmware:
     - VERSION=$(sed -n 's/.*FIRMWARE_VERSION "\([^"]*\)".*/\1/p' include/config.h)
     - test -n "$VERSION"
     - echo "$VERSION" > version.txt
-    - cp .pio/build/esp32c3/firmware.bin firmware.bin
+    - cp .pio/build/esp8266/firmware.bin firmware.bin
   artifacts:
     paths:
       - firmware.bin
@@ -54,9 +54,9 @@ publish_ota:
       curl --fail --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
            --header "Deduplicate: false" \
            --upload-file version.txt \
-           "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/esp32-firmware/latest/version.txt"
+           "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/esp8266-firmware/latest/version.txt"
     - |
       curl --fail --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
            --header "Deduplicate: false" \
            --upload-file firmware.bin \
-           "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/esp32-firmware/latest/firmware.bin"
+           "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/esp8266-firmware/latest/firmware.bin"

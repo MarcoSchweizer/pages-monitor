@@ -44,7 +44,7 @@ void NetManager::begin(const StatusCb& onStatus) {
   WiFi.setSleepMode(WIFI_NONE_SLEEP); // ESP8266: dauerhaft wach halten
   WiFi.setAutoReconnect(true);
 
-  // Sanfter Sendeleistungs-Boost (ESP8266: dBm-Wert, kein enum wie beim ESP32).
+  // Sanfter Sendeleistungs-Boost (ESP8266 setzt einen dBm-Wert).
   WiFi.setOutputPower(8.5);
 
   connectWifi(onStatus, true);
@@ -156,7 +156,7 @@ void NetManager::checkForOtaUpdate(const StatusCb& onStatus) {
 
   const String baseUrl = "https://" + String(GITLAB_HOST) +
                          "/api/v4/projects/" + String(PROJECT_ID) +
-                         "/packages/generic/esp32-firmware/latest";
+                         "/packages/generic/esp8266-firmware/latest";
   const String versionUrl = baseUrl + "/version.txt";
   const String binUrl = baseUrl + "/firmware.bin";
 

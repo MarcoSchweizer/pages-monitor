@@ -1,5 +1,5 @@
 {
-  "name": "ESP32 PlatformIO & OpenCode",
+  "name": "ESP8266 PlatformIO & OpenCode",
   "build": {
     "dockerfile": "Dockerfile"
   },

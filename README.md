@@ -1,4 +1,4 @@
-# catch-it – DIY-ÖPNV-Abfahrtsmonitor (ESP32-C3 / -S3)
+# catch-it – DIY-ÖPNV-Abfahrtsmonitor (ESP8266 NodeMCU v1.0)
 
 Kompakter Desktop-Abfahrtsmonitor, der Echtzeit-Abfahrten einer Haltestelle
 direkt vom ÖPNV-Verbund auf einem **1,9" ST7789 SPI-Display** (170×320 px,
@@ -45,35 +45,109 @@ aufgearbeitet.
 
 ## Hardware & Pinout
 
-| 1,9" ST7789 Pin | Bedeutung | ESP32-C3 SuperMini | Hinweis |
-| :--- | :--- | :--- | :--- |
-| `GND` | Masse | `GND` | – |
-| `VCC` | Stromversorgung | `3V3` | **Nur 3,3 V verwenden** |
-| `SCL` / `SCK` | SPI Clock | `GPIO 4` | – |
-| `SDA` / `MOSI` | SPI Daten | `GPIO 6` | – |
-| `RES` / `RST` | Reset | `GPIO 10` | – |
-| `DC` / `RS` | Data / Command | `GPIO 3` | – |
-| `CS` | Chip Select | `GPIO 7` | – |
-| `BLK` / `BL` | Hintergrundbeleuchtung | `GPIO 5` | PWM-gedimmt (~70 %) |
+Ziel-Hardware ist der **ESP8266 NodeMCU v1.0** (ESP-12E). Er nutzt festes
+HW-SPI (SCK=GPIO14, MOSI=GPIO13); CS/DC sind frei belegbar, der Display-Reset
+liegt auf der Board-Reset-Leitung (`PIN_RST = -1`).
+
+| 1,9" ST7789 Pin | Bedeutung | NodeMCU | GPIO | Hinweis |
+| :--- | :--- | :--- | :--- | :--- |
+| `GND` | Masse | `GND` | – | – |
+| `VCC` | Stromversorgung | `3V3` | – | **Nur 3,3 V verwenden** |
+| `SCL` / `SCK` | SPI Clock | `D5` | `14` | HW-SPI, fest |
+| `SDA` / `MOSI` | SPI Daten | `D7` | `13` | HW-SPI, fest |
+| `CS` | Chip Select | `D8` | `15` | – |
+| `DC` / `RS` | Data / Command | `D6` | `12` | frei belegbar |
+| `RES` / `RST` | Reset | `RST` | – | `PIN_RST = -1` (Board-Reset) |
+| `BLK` / `BL` | Hintergrundbeleuchtung | `D0` | `16` | On/Off (Onboard-LED parallel) |
 
 > **Wichtig:** Das Display und die Logikpegel des ST7789 werden mit 3,3 V
-> betrieben. Nicht an 5 V anschließen. Die Hintergrundbeleuchtung kann je nach
-> Modul 20–40 mA ziehen; der 3,3-V-LDO des SuperMini ist dafür ausreichend.
-> Falls `BLK` direkt über GPIO 5 deutlich mehr als ~20 mA zieht, besser einen
-> kleinen N-Kanal-MOSFET oder Transistor als Treiber verwenden.
+> betrieben, nicht mit 5 V. Die Hintergrundbeleuchtung kann je nach Modul
+> 20–40 mA ziehen — falls `BLK` direkt mehr als ~12 mA braucht (etwa bei Modulen
+> ohne Transistor), einen kleinen N-Kanal-MOSFET/Transistor als Treiber verwenden.
 
-Die Pins lassen sich in `include/config.h` ändern. `GPIO 8` (Onboard-LED) und
-`GPIO 9` (BOOT) werden bewusst nicht verwendet.
+Die Pins lassen sich in `include/config.h` ändern. Boot-kritische Pins werden
+nicht verwendet (`GPIO0`, `GPIO2`, `GPIO15` sind für Taster/Buzzer/CS reserviert
+bzw. speziell).
 
 ### Bausatz-Komponenten (Ausblick)
 
 Diese Teile gehören zum Kit, sind im Code aber **noch nicht** umgesetzt – sie
 kommen mit **Level 1** (siehe AGENTS.md) ins Projekt.
 
-| Komponente | Signal | ESP32-C3 SuperMini | Hinweis |
-| :--- | :--- | :--- | :--- |
-| **Taster** | `SIG` | `GPIO 0` | gegen `GND`, `INPUT_PULLUP` |
-| **Piezo-Buzzer** | `PWM` | `GPIO 2` | passiv, Frequenz via `tone()` |
+| Komponente | Signal | NodeMCU | GPIO | Hinweis |
+| :--- | :--- | :--- | :--- | :--- |
+| **Taster** | `SIG` | `D3` | `0` | gegen `GND`, `INPUT_PULLUP` |
+| **Piezo-Buzzer** | `PWM` | `D4` | `2` | passiv, Frequenz via `tone()` |
+
+### Spannungsversorgung
+
+Im normalen Betrieb (im Gehäuse) läuft das Kit über eine **externe USB-C-Buchse**
+(gehäusegebohrt) an `VIN`/`GND`. Die NodeMCU v1.0 hat eine Schottky-Diode
+zwischen Micro-USB-VBUS und `VIN` — dadurch können externe Buchse und Micro-USB
+parallel genutzt werden, ohne sich gegenseitig zu stören.
+
+| Gehäuse-Komponente | Anschluss | Hinweis |
+| :--- | :--- | :--- |
+| USB-C-Buchse `VBUS` (5 V) | NodeMCU `VIN` | – |
+| USB-C-Buchse `GND` | NodeMCU `GND` | – |
+| Micro-USB | NodeMCU `USB` | nur Flashen/Seriell, frei zugänglich |
+
+> **USB-C-Breakout-Tipp:** Für zuverlässige Stromversorgung per **USB-C auf
+> USB-C** braucht das Breakout **5,1-kΩ-Widerstände auf CC1/CC2** (Downstream-
+> Erkennung). Ohne diese liefern viele USB-C-Ladegeräte keinen Strom. Ein
+> Breakout **mit** diesen Widerständen liefert dann auch Daten (leider nicht
+> für Seriell, da der PC die eigene CDC-Schnittstelle des ESP8266 nicht kennt —
+> dafür bleibt der Micro-USB). Alternativ eignet sich eine **USB-C-auf-Micro-USB
+> Verlängerung** im Gehäuse: sie liefert Strom **und** Seriell/Flashen über
+> dieselbe Buchse.
+
+### Verdrahtung
+
+```
+ USB-C-Breakout (5,1 kΩ auf CC1/CC2)
+ ┌──────────┐
+ │ VBUS 5V  ├─────► NodeMCU VIN
+ │ GND      ├─────► NodeMCU GND
+ └──────────┘
+
+ NodeMCU v1.0                     ST7789 1,9" 170×320
+ ┌───────────┐                    ┌──────────┐
+ │ 3V3       ├───────────────────►│ VCC      │
+ │ GND       ├───────────────────►│ GND      │
+ │ D5 GPIO14 ├───────────────────►│ SCL/SCK  │
+ │ D7 GPIO13 ├───────────────────►│ SDA/MOSI │
+ │ D8 GPIO15 ├───────────────────►│ CS       │
+ │ D6 GPIO12 ├───────────────────►│ DC       │
+ │ RST       ├───────────────────►│ RES      │
+ │ D0 GPIO16 ├───────────────────►│ BLK      │
+ │           │                    └──────────┘
+ │ D3 GPIO0  ├────────o/ o────────┐  Taster (gegen GND)
+ │ D4 GPIO2  ├──[100Ω]──┤+ Piezo -├┤  Buzzer
+ │ GND       ├────────────────────┘
+ └───────────┘
+```
+
+> **Boot-Verhalten:** `GPIO0`, `GPIO2` und `GPIO15` sind boot-kritisch. Der
+> Taster (`GPIO0`) und der Buzzer (`GPIO2`) müssen beim Einschalten HIGH sein
+> (Pull-up bzw. passiver Piezo, der DC blockiert). Beim Flashen nicht den Taster
+> gedrückt halten, sonst startet das Board im Flash-Modus. `GPIO15` hat einen
+> Pull-down — beim Boot ist CS idle HIGH über den 3,3-V-Pull-up des Displays.
+
+### SPI-Leitungslänge
+
+SPI ist für kurze Leiterbahnen gedacht, nicht für Kabel. Mit ungeschirmten
+Jumper-Leitungen gilt:
+
+| Länge | Empfohlener Takt | Hinweis |
+| :--- | :--- | :--- |
+| **≤ 10 cm** | `TFT_SPI_FREQ_WRITE` (20 MHz) | **empfohlen** (im Gehäuse) |
+| 10–20 cm | ~20 MHz | meist ok |
+| 20–30 cm | ~10 MHz | Takt im `config.h` senken |
+| > 30 cm | – | unzuverlässig |
+
+Falls Pixel-Müll oder Flackern auftritt: SCK/MOSI-Serienwiderstand (33–100 Ω)
+am ESP-Ende einfügen, `GND` parallel neben SCK führen, Leitungen von der
+WiFi-Antenne (ESP-12E) fernhalten, `TFT_SPI_FREQ_WRITE` stufenweise senken.
 
 
 ## Konfiguration
@@ -190,7 +264,7 @@ In der GitLab CI wird `include/secrets.h` aus den CI/CD-Variablen
 
 1. `FIRMWARE_VERSION` in `include/config.h` erhöhen (z. B. `1.1.0` → `1.1.1`).
 2. Auf `main` pushen. Die CI baut `firmware.bin` und lädt sie zusammen mit
-   `version.txt` in das GitLab-Paket `esp32-firmware/latest`.
+   `version.txt` in das GitLab-Paket `esp8266-firmware/latest`.
 3. Das Gerät prüft 60 Sekunden nach dem Boot und danach alle 24 Stunden, ob
    eine neuere Version vorliegt.
 
@@ -206,7 +280,7 @@ Für das Überschreiben des `latest`-Pakets setzt die CI den Header
 
 ```
 include/config.h           Pins, Haltestellen, Intervalle, Version
-include/kvv_client.h       EFA-API-Client
+include/efa_client.h       EFA-API-Client
 include/display_manager.h  ST7789-Rendering
 include/net_manager.h      WLAN, NTP, OTA
 src/main.cpp               Ablaufsteuerung
@@ -216,15 +290,15 @@ src/main.cpp               Ablaufsteuerung
 
 | Problem | Ursache / Lösung |
 | :--- | :--- |
-| Display bleibt schwarz | `TFT_BRIGHTNESS`, `PIN_BLK`, 3,3-V-Versorgung prüfen. Bei 170×320-Modulen ist `TFT_OFFSET_X = 35` üblich. |
+| Display bleibt schwarz | `PIN_BL`, 3,3-V-Versorgung, Boot-Verhalten prüfen. Bei 170×320-Modulen ist `TFT_OFFSET_X = 35` üblich. |
 | Modul ohne CS-Pin | `PIN_CS = -1` in `include/config.h` setzen (CS ist dann fest verdrahtet). |
-| Bildfehler / Flackern | `TFT_SPI_FREQ_WRITE` in `include/config.h` reduzieren (z. B. 27 MHz) und Leitungen kurz halten. |
+| Bildfehler / Flackern | `TFT_SPI_FREQ_WRITE` in `include/config.h` reduzieren (z. B. 10 MHz) und Leitungen kurz halten (siehe Leitungslänge). |
 | Farben invertiert | `TFT_INVERT` in `include/config.h` umstellen. |
 | Backlight dunkel bei hoher Helligkeit | `TFT_BL_INVERT` in `include/config.h` umstellen. |
 | Rot/Blau vertauscht | `TFT_RGB_ORDER` in `include/config.h` umstellen. |
 | Keine Abfahrten | `stopId` prüfen; Filter (`lineFilter`, `destinationContains`) lockern. |
 | „Zeit nicht synchron“ | WLAN/DNS prüfen; NTP-Server in `net_manager.cpp`. |
-| OTA lädt nicht | Deploy-Token, `GITLAB_HOST`, `PROJECT_ID` und Paketpfad prüfen. |
+| OTA lädt nicht | Deploy-Token, `GITLAB_HOST`, `PROJECT_ID` und Paketpfad (`esp8266-firmware`) prüfen. |
 | WLAN instabil | `WiFi.setTxPower(...)` testweise erhöhen; Antenne frei halten. |
 
 ## Sicherheit

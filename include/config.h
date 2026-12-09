@@ -90,8 +90,8 @@ constexpr int TFT_SPI_MODE       = 3;
 constexpr int PIN_SCK  = 14;  // D5  (HW-SPI, fest)
 constexpr int PIN_MOSI = 13;  // D7  (HW-SPI, fest)
 constexpr int PIN_CS   = 15;  // D8
-constexpr int PIN_DC   = 5;   // D1
-constexpr int PIN_RST  = 4;   // D2
+constexpr int PIN_DC   = 12;  // D6  (frei, HW-SPI-MOSI nicht kollidierend)
+constexpr int PIN_RST  = -1;  // an Board-RST angeschlossen (software-reset)
 constexpr int PIN_BL   = 16;  // D0  (Backlight On/Off)
 #endif
 

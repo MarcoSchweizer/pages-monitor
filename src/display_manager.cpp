@@ -37,7 +37,7 @@ public:
   LGFX() {
     {
       // ESP8266: feste HW-SPI-Pins SCK=14, MOSI=13. Es gibt kein spi_host
-      // und kein Light_PWM wie beim ESP32. DC frei belegbar.
+      // und kein Light_PWM. CS/DC frei belegbar, RST liegt auf Board-RST (-1).
       auto cfg = _bus_instance.config();
       cfg.spi_mode = TFT_SPI_MODE;
       cfg.freq_write = TFT_SPI_FREQ_WRITE;
