@@ -34,6 +34,6 @@ public:
 
 private:
   void beginBacklight();
-  void releaseMisoPin();
+  void releaseGpio12();
   bool _initialized = false;
 };

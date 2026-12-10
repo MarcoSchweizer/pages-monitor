@@ -69,6 +69,9 @@ nicht).
 - Festes HW-SPI: SCK=GPIO14, MOSI=GPIO13. Es gibt **kein** `Ligh_PWM` und kein
   `spi_host` wie beim ESP32 — die Backlight-Steuerung läuft über einen eigenen
   GPIO (`PIN_BL`).
+- **GPIO12 (D6) ist frei:** Das ST7789 braucht kein MISO. GPIO12 wird nach
+  `tft.init()` wieder freigegeben (`PIN_GPIO12_FREE`) und bleibt als normaler
+  GPIO nutzbar. **Nicht** DC darauf legen (dafür ist GPIO4/D2).
 
 ## Lernpfad (Quests) – Roadmap für das Kit
 
@@ -98,13 +101,26 @@ ohne Protokoll-/Hardware-Hürden.
 
 - **MCU:** ESP8266 NodeMCU v1.0 (ESP-12E); Versorgung über externe USB-C-Buchse
   an `VIN`/`GND` (gehäusegebohrt), Micro-USB nur zum Flashen.
-- **Display:** 1,9" IPS-TFT (ST7789, 170×320, SPI)
-- **Interaktion:** taktiler Taster (GG gegen `GND`, `INPUT_PULLUP`)
-- **Feedback:** passiver Piezo-Buzzer (PWM/`tone()`)
+- **Display:** 1,9" IPS-TFT (ST7789, 170×320, SPI); RES am HW-RST
+  (`PIN_RST = -1`), BL auf GPIO16 (`PIN_BL`).
+- **Interaktion:** taktiler Taster (`GPIO0`, gegen `GND`, `INPUT_PULLUP`)
+- **Feedback:** passiver Piezo-Buzzer (`GPIO2`, PWM/`tone()`)
+- **Sensor (Level 3):** LDR an `A0` — einziger Analog-Input, misst nur
+  0–1,0 V (Spannungsteiler auf ~1 V Peak auslegen).
 - **Gehäuse:** 3D-Druck mit Aussparungen für Display, Taster, Schall und USB-C
 
 Taster (Button) und Buzzer sind **noch nicht** im Code angelegt — Lebenszeichen
 des Boards wird ab Level 1 eingebaut.
+
+### Pin-Entscheidungen (HW-Plan, Stand)
+
+- **Display-RES am HW-RST** (`PIN_RST = -1`), **nicht** auf GPIO5: Reset passiert
+  nur beim Boot, ein GPIO böte keinen Spielwert → **GPIO5 bleibt frei**.
+- **BL auf GPIO16** behalten (Software-Dimmen/Aus, Level 3/4); **nicht** an 3V3.
+- Alle GPIOs außer GPIO16 sind interruptfähig (`attachInterrupt`) — es gibt keine
+  separaten Interrupt-Pins.
+- Freie Pins für Erweiterungen: `A0` (LDR), `GPIO12/D6` und `GPIO5/D1` (digital).
+  `TX(1)`/`RX(3)` nur als Notfall, seriell belegt.
 
 ## Architektur-Hinweis
 

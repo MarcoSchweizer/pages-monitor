@@ -47,7 +47,9 @@ aufgearbeitet.
 
 Ziel-Hardware ist der **ESP8266 NodeMCU v1.0** (ESP-12E). Er nutzt festes
 HW-SPI (SCK=GPIO14, MOSI=GPIO13); CS/DC sind frei belegbar, der Display-Reset
-liegt auf der Board-Reset-Leitung (`PIN_RST = -1`).
+liegt auf der Board-Reset-Leitung (`PIN_RST = -1`). Weil das ST7789 kein MISO
+braucht, liegt GPIO12 (D6) real frei und wird nach `tft.init()` wieder als
+GPIO freigegeben (`PIN_GPIO12_FREE`).
 
 | 1,9" ST7789 Pin | Bedeutung | NodeMCU | GPIO | Hinweis |
 | :--- | :--- | :--- | :--- | :--- |
@@ -56,9 +58,18 @@ liegt auf der Board-Reset-Leitung (`PIN_RST = -1`).
 | `SCL` / `SCK` | SPI Clock | `D5` | `14` | HW-SPI, fest |
 | `SDA` / `MOSI` | SPI Daten | `D7` | `13` | HW-SPI, fest |
 | `CS` | Chip Select | `D8` | `15` | – |
-| `DC` / `RS` | Data / Command | `D6` | `12` | frei belegbar |
-| `RES` / `RST` | Reset | `RST` | – | `PIN_RST = -1` (Board-Reset) |
-| `BLK` / `BL` | Hintergrundbeleuchtung | `D0` | `16` | On/Off (Onboard-LED parallel) |
+| `DC` / `RS` | Data / Command | `D2` | `4` | frei belegbar (nicht GPIO12!) |
+| `RES` / `RST` | Reset | `RST` | – | `PIN_RST = -1` (Board-Reset, s.u.) |
+| `BLK` / `BL` | Hintergrundbeleuchtung | `D0` | `16` | Software-Dimming/Aus möglich |
+
+> **Display-Reset (RES):** Liegt am **Hardware-`RST`**-Pin, nicht an einem
+> GPIO (`PIN_RST = -1`). Der Reset passiert ohnehin einmal beim Boot – ein
+> eigener GPIO hätte keinen Spielwert und blockierte nur GPIO5.
+>
+> **Backlight (BL):** bleibt auf **GPIO16 (D0)**. Nur so sind Software-Dimmen
+> und Ausschalten möglich (Level 3 Nachtmodus, Level 4 Energiesparen). BL nicht
+> an 3V3 legen, sonst entfallen beide Levels. GPIO16 unterstützt keine
+> Interrupts – für die Backlight unerheblich.
 
 > **Wichtig:** Das Display und die Logikpegel des ST7789 werden mit 3,3 V
 > betrieben, nicht mit 5 V. Die Hintergrundbeleuchtung kann je nach Modul
@@ -72,12 +83,32 @@ bzw. speziell).
 ### Bausatz-Komponenten (Ausblick)
 
 Diese Teile gehören zum Kit, sind im Code aber **noch nicht** umgesetzt – sie
-kommen mit **Level 1** (siehe AGENTS.md) ins Projekt.
+kommen sukzessive mit den Lernpfad-Levels (siehe AGENTS.md) ins Projekt.
 
-| Komponente | Signal | NodeMCU | GPIO | Hinweis |
-| :--- | :--- | :--- | :--- | :--- |
-| **Taster** | `SIG` | `D3` | `0` | gegen `GND`, `INPUT_PULLUP` |
-| **Piezo-Buzzer** | `PWM` | `D4` | `2` | passiv, Frequenz via `tone()` |
+| Komponente | Signal | NodeMCU | GPIO | Level | Hinweis |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Taster** | `SIG` | `D3` | `0` | 1 | gegen `GND`, `INPUT_PULLUP`, interruptfähig |
+| **Piezo-Buzzer** | `PWM` | `D4` | `2` | 1 | passiv, Frequenz via `tone()` |
+| **LDR** (Lichtsensor) | analog | `A0` | `A0` | 3 | nur 0–1,0 V messbar → Teiler auf ~1 V Peak |
+
+> **A0 – LDR-Hinweis:** A0 ist der **einzige analoge Input** des ESP8266 und
+> misst nur **0–1,0 V** (nicht 3,3 V). Der LDR-Spannungsteiler muss den Peak
+> auf **~1 V** begrenzen, sonst ist ab ~1 V nur noch „voll" messbar.
+
+### Freie GPIOs für zukünftige Erweiterungen
+
+Nach Display + Taster/Buzzer bleiben folgende Pins frei & nutzbar:
+
+| Pin | GPIO | Geeignet für | Hinweis |
+| :--- | :--- | :--- | :--- |
+| `A0` | `A0` | **LDR** (analog) | einziger Analog-Input, 0–1 V |
+| `D6` | `12` | **digitaler Sensor** 2. Eingang | HW-MISO; wird nach `tft.init()` freigegeben |
+| `D1` | `5` | **digitaler Sensor** | frei, da RES am HW-RST hängt (`PIN_RST = -1`) |
+| `D9`/`D10` | `1`/`3` | nur Notfall | seriell TX/RX, nicht belegen |
+
+> Jeder GPIO des ESP8266 (außer `GPIO16`) ist interruptfähig via
+> `attachInterrupt()` – es gibt keine separaten Interrupt-Pins. `GPIO0` (Taster)
+> und `GPIO2` (Buzzer) bleiben dafür reserviert.
 
 ### Spannungsversorgung
 
@@ -117,7 +148,7 @@ parallel genutzt werden, ohne sich gegenseitig zu stören.
  │ D5 GPIO14 ├───────────────────►│ SCL/SCK  │
  │ D7 GPIO13 ├───────────────────►│ SDA/MOSI │
  │ D8 GPIO15 ├───────────────────►│ CS       │
- │ D6 GPIO12 ├───────────────────►│ DC       │
+ │ D2 GPIO4  ├───────────────────►│ DC       │
  │ RST       ├───────────────────►│ RES      │
  │ D0 GPIO16 ├───────────────────►│ BLK      │
  │           │                    └──────────┘

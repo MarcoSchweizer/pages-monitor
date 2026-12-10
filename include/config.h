@@ -4,27 +4,32 @@
 // =====================================================================
 // DISPLAY-PINOUT & PANEL (ESP8266 NodeMCU v1.0 -> 1,9" ST7789 170x320)
 // ---------------------------------------------------------------------
-// Achtung ESP8266: GPIO12 (D6) ist der Hardware-MISO-Pin des SPI. Er wird
-// von LovyanGFX nach tft.init() als SPI-MISO belegt und muss danach explizit
-// wieder als OUTPUT freigegeben werden, sonst bleibt das Panel schwarz
-// (siehe main.cpp: pinMode(PIN_DC_MISO_FREE, OUTPUT) nach tft.init()).
-//
-// Werte stammen aus dem verifizierten Testaufbau:
-//  - DC liegt an GPIO4 (D2) -- NICHT GPIO12, das als MISO gebraucht wird.
+// Ziel-Konfiguration (Stand HW-Plan):
+//  - RES haengt am HW-RST (PIN_RST = -1); NEVER auf GPIO5 legen, denn
+//    der Reset passiert eh nur einmal beim Boot -> kein Spielwert, GPIO5
+//    bleibt frei fuer zukuenftige Erweiterung.
+//  - BL bleibt auf GPIO16 (D0): einziger Pin mit Software-Dimming + Aus
+//    (Level 3 Nachtmodus, Level 4 Energiesparen). Nicht an 3V3 legen,
+//    sonst sind beide Levels unmoeglich.
+//  - GPIO12 (D6) = HW-MISO des ESP8266. Da das Display kein MISO braucht,
+//    wird er nach tft.init() explizit als INPUT freigegeben und bleibt
+//    damit als freier GPIO nutzbar.
+//  - DC liegt an GPIO4 (D2) -- NICHT GPIO12, das sonst frei bleibt.
 //  - Geschrieben wird mit 8 MHz (stabil fuer Dupont-Verdrahtung).
 // =====================================================================
 
 // SPI-Bus
 constexpr int PIN_SCK  = 14; // D5 (HW-SPI, fest)
 constexpr int PIN_MOSI = 13; // D7 (HW-SPI, fest)
-constexpr int PIN_MISO = -1; // nicht beschaltet
+constexpr int PIN_MISO = -1; // nicht beschaltet (kein MISO-Anschluss noetig)
 constexpr int PIN_DC   = 4;  // D2 (D/C-Leitung; GPIO4 = frei, nicht MISO)
 constexpr int PIN_CS   = 15; // D8
-constexpr int PIN_RST  = 5;  // D1
-constexpr int PIN_BL   = 16; // D0 (Backlight)
+constexpr int PIN_RST  = -1; // RES am HW-RST (kein eigener GPIO)
+constexpr int PIN_BL   = 16; // D0 (Backlight; Software-Dimming/Aus, s.o.)
 
-// Nach tft.init() von HW-MISO befreien (kritisch, s.o.)
-constexpr int PIN_DC_MISO_FREE = 12; // D6 (GPIO12, HW-MISO des ESP8266)
+// GPIO12 (D6, HW-MISO): nach tft.init() von HW-MISO befreien (kritisch, s.o.),
+// damit er als gewoehnlicher Input frei nutzbar bleibt.
+constexpr int PIN_GPIO12_FREE = 12; // D6 (GPIO12, HW-MISO des ESP8266)
 
 // SPI-Takt
 constexpr int TFT_SPI_FREQ     = 8000000; // 8 MHz: stabil fuer Dupont
@@ -47,6 +52,39 @@ constexpr int  TFT_DUMMY_READ_BITS  = 1;
 constexpr bool TFT_READABLE         = false;
 constexpr bool TFT_DLEN_16BIT       = false;
 constexpr bool TFT_BUS_SHARED       = false;
+
+// =====================================================================
+// INTERAKTION & SENSOREN (Zukunftspfad, ESP8266 NodeMCU v1.0)
+// ---------------------------------------------------------------------
+// Noch nicht verdrahtet. Diese Pins sind fuer die Lernpfad-Levels 1-4
+// vorgesehen (Taster, Buzzer ab Level 1; LDR-Dimming ab Level 3).
+// Alle Werte koennen sich noch aendern, Markierungen sind final.
+//
+// Boot-kritisch: GPIO0 (Taster) und GPIO2 (Buzzer) muessen beim Einschalten
+// HIGH sein. Beim Flashen den Taster NICHT gedrueckt halten (Flash-Modus).
+//
+// Jeder GPIO des ESP8266 (ausser GPIO16) ist interruptfaehig via
+// attachInterrupt() -- es gibt KEINE separaten Interrupt-Pins.
+// =====================================================================
+
+// Taster (ab Level 1; Interrupt + INPUT_PULLUP, gegen GND)
+constexpr int PIN_BUTTON = 0;   // D3 (boot-kritisch, GPIO0)
+
+// Piezo-Buzzer (ab Level 1; passiv, Frequenz via tone())
+constexpr int PIN_BUZZER = 2;   // D4 (boot-kritisch, GPIO2)
+
+// LDR-Lichtsensor (ab Level 3; analoges Dimmen)
+// Achtung: A0 ist der EINZIGE analoge Input und misst nur 0..1.0 V
+// (nicht 3.3 V). Spannungsteiler am LDR auf ~1 V Peak auslegen,
+// sonst ist ab ~1 V nur noch "voll" messbar.
+constexpr int PIN_LDR    = A0;  // A0 (analog, 0..1.0 V)
+
+// Frei verfuegbare GPIOs fuer weitere Erweiterungen:
+//  - GPIO12 (D6)  frei (Display braucht kein MISO; nach init freigegeben)
+//  - GPIO5  (D1)  frei (RES haengt am HW-RST, PIN_RST = -1)
+//  - GPIO1/3 (D9/D10 = TX/RX) nur als Notfall, seriell belegt.
+// Nicht fuer neue Signale nutzbar: GPIO13/14 (SPI), GPIO4/15/16 (Display),
+// GPIO0/2 (Taster/Buzzer).
 
 // =====================================================================
 // BASIS-FARBEN (RGB565, AdafruitGFX-kompatibel)

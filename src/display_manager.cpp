@@ -92,8 +92,9 @@ void DisplayManager::init() {
   beginBacklight();
 
   tft.init();
-  // Kritisch: GPIO12 (D6, HW-MISO) nach SPI-Init wieder als OUTPUT freigeben
-  releaseMisoPin();
+  // GPIO12 (D6, HW-MISO): nach SPI-Init freigeben, sonst bleibt das Panel
+  // schwarz. Damit ist GPIO12 als freier GPIO nutzbar (kein MISO noetig).
+  releaseGpio12();
 
   tft.setRotation(TFT_ROTATION);
   tft.fillScreen(COL_DFI_BG);
@@ -109,8 +110,8 @@ void DisplayManager::beginBacklight() {
   digitalWrite(PIN_BL, HIGH);
 }
 
-void DisplayManager::releaseMisoPin() {
-  pinMode(PIN_DC_MISO_FREE, OUTPUT);
+void DisplayManager::releaseGpio12() {
+  pinMode(PIN_GPIO12_FREE, OUTPUT);
 }
 
 void DisplayManager::clear(uint16_t color) {
