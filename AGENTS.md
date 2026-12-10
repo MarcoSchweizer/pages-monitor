@@ -104,7 +104,8 @@ ohne Protokoll-/Hardware-Hürden.
 - **Display:** 1,9" IPS-TFT (ST7789, 170×320, SPI); RES am HW-RST
   (`PIN_RST = -1`), BL auf GPIO16 (`PIN_BL`).
 - **Interaktion:** taktiler Taster (`GPIO0`, gegen `GND`, `INPUT_PULLUP`)
-- **Feedback:** passiver Piezo-Buzzer (`GPIO2`, PWM/`tone()`)
+- **Feedback:** passiver Piezo-Buzzer (`GPIO5`, PWM/`tone()`) — auf GPIO5 statt
+  GPIO2, damit die Onboard-LED an GPIO2 nicht mitblinkt.
 - **Sensor (Level 3):** LDR an `A0` — einziger Analog-Input, misst nur
   0–1,0 V (Spannungsteiler auf ~1 V Peak auslegen).
 - **Gehäuse:** 3D-Druck mit Aussparungen für Display, Taster, Schall und USB-C
@@ -119,8 +120,9 @@ des Boards wird ab Level 1 eingebaut.
 - **BL auf GPIO16** behalten (Software-Dimmen/Aus, Level 3/4); **nicht** an 3V3.
 - Alle GPIOs außer GPIO16 sind interruptfähig (`attachInterrupt`) — es gibt keine
   separaten Interrupt-Pins.
-- Freie Pins für Erweiterungen: `A0` (LDR), `GPIO12/D6` und `GPIO5/D1` (digital).
-  `TX(1)`/`RX(3)` nur als Notfall, seriell belegt.
+- Freie Pins für Erweiterungen: `A0` (LDR), `GPIO12/D6` und `GPIO2/D4` (digital).
+  `TX(1)`/`RX(3)` nur als Notfall, seriell belegt. `GPIO5/D1` ist für den Buzzer
+  fest belegt.
 
 ## Architektur-Hinweis
 

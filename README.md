@@ -88,7 +88,7 @@ kommen sukzessive mit den Lernpfad-Levels (siehe AGENTS.md) ins Projekt.
 | Komponente | Signal | NodeMCU | GPIO | Level | Hinweis |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Taster** | `SIG` | `D3` | `0` | 1 | gegen `GND`, `INPUT_PULLUP`, interruptfähig |
-| **Piezo-Buzzer** | `PWM` | `D4` | `2` | 1 | passiv, Frequenz via `tone()` |
+| **Piezo-Buzzer** | `PWM` | `D1` | `5` | 1 | passiv, Frequenz via `tone()`; unkritisch |
 | **LDR** (Lichtsensor) | analog | `A0` | `A0` | 3 | nur 0–1,0 V messbar → Teiler auf ~1 V Peak |
 
 > **A0 – LDR-Hinweis:** A0 ist der **einzige analoge Input** des ESP8266 und
@@ -103,12 +103,13 @@ Nach Display + Taster/Buzzer bleiben folgende Pins frei & nutzbar:
 | :--- | :--- | :--- | :--- |
 | `A0` | `A0` | **LDR** (analog) | einziger Analog-Input, 0–1 V |
 | `D6` | `12` | **digitaler Sensor** 2. Eingang | HW-MISO; wird nach `tft.init()` freigegeben |
-| `D1` | `5` | **digitaler Sensor** | frei, da RES am HW-RST hängt (`PIN_RST = -1`) |
+| `D4` | `2` | **digitaler Output** 2 (LED) | Onboard-LED; nicht für Buzzer (blinkt mit) |
 | `D9`/`D10` | `1`/`3` | nur Notfall | seriell TX/RX, nicht belegen |
 
 > Jeder GPIO des ESP8266 (außer `GPIO16`) ist interruptfähig via
-> `attachInterrupt()` – es gibt keine separaten Interrupt-Pins. `GPIO0` (Taster)
-> und `GPIO2` (Buzzer) bleiben dafür reserviert.
+> `attachInterrupt()` – es gibt keine separaten Interrupt-Pins.
+> `GPIO0` (Taster) und `GPIO5` (Buzzer) bleiben fest belegt; der Buzzer liegt
+> auf `GPIO5/D1` statt `GPIO2`, damit die Onboard-LED an `GPIO2` nicht mitblinkt.
 
 ### Spannungsversorgung
 
@@ -153,16 +154,17 @@ parallel genutzt werden, ohne sich gegenseitig zu stören.
  │ D0 GPIO16 ├───────────────────►│ BLK      │
  │           │                    └──────────┘
  │ D3 GPIO0  ├────────o/ o────────┐  Taster (gegen GND)
- │ D4 GPIO2  ├──[100Ω]──┤+ Piezo -├┤  Buzzer
+ │ D1 GPIO5  ├──[100Ω]──┤+ Piezo -├┤  Buzzer
  │ GND       ├────────────────────┘
  └───────────┘
 ```
 
-> **Boot-Verhalten:** `GPIO0`, `GPIO2` und `GPIO15` sind boot-kritisch. Der
-> Taster (`GPIO0`) und der Buzzer (`GPIO2`) müssen beim Einschalten HIGH sein
-> (Pull-up bzw. passiver Piezo, der DC blockiert). Beim Flashen nicht den Taster
-> gedrückt halten, sonst startet das Board im Flash-Modus. `GPIO15` hat einen
-> Pull-down — beim Boot ist CS idle HIGH über den 3,3-V-Pull-up des Displays.
+> **Boot-Verhalten:** `GPIO0` und `GPIO15` sind boot-kritisch. Der Taster
+> (`GPIO0`) muss beim Einschalten HIGH sein (Pull-up); beim Flashen nicht den
+> Taster gedrückt halten, sonst startet das Board im Flash-Modus. `GPIO15` hat
+> einen Pull-down — beim Boot ist CS idle HIGH über den 3,3-V-Pull-up des
+> Displays. Der Buzzer liegt auf dem unkritischen `GPIO5` (D1); `GPIO2` (D4)
+> bleibt frei und steuert nur noch die Onboard-LED.
 
 ### SPI-Leitungslänge
 

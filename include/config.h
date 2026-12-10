@@ -60,8 +60,8 @@ constexpr bool TFT_BUS_SHARED       = false;
 // vorgesehen (Taster, Buzzer ab Level 1; LDR-Dimming ab Level 3).
 // Alle Werte koennen sich noch aendern, Markierungen sind final.
 //
-// Boot-kritisch: GPIO0 (Taster) und GPIO2 (Buzzer) muessen beim Einschalten
-// HIGH sein. Beim Flashen den Taster NICHT gedrueckt halten (Flash-Modus).
+// Boot-kritisch: GPIO0 (Taster) muss beim Einschalten HIGH sein. Beim Flashen
+// den Taster NICHT gedrueckt halten (Flash-Modus).
 //
 // Jeder GPIO des ESP8266 (ausser GPIO16) ist interruptfaehig via
 // attachInterrupt() -- es gibt KEINE separaten Interrupt-Pins.
@@ -71,7 +71,9 @@ constexpr bool TFT_BUS_SHARED       = false;
 constexpr int PIN_BUTTON = 0;   // D3 (boot-kritisch, GPIO0)
 
 // Piezo-Buzzer (ab Level 1; passiv, Frequenz via tone())
-constexpr int PIN_BUZZER = 2;   // D4 (boot-kritisch, GPIO2)
+// Auf GPIO5 (D1) statt GPIO2: GPIO2 treibt die Onboard-LED, die beim Tonen
+// sonst sichtbar mitblinkt. GPIO2 bleibt damit frei/fuer andere Zwecke.
+constexpr int PIN_BUZZER = 5;   // D1 (unkritisch; GPIO2 nur fuer LED)
 
 // LDR-Lichtsensor (ab Level 3; analoges Dimmen)
 // Achtung: A0 ist der EINZIGE analoge Input und misst nur 0..1.0 V
@@ -81,10 +83,10 @@ constexpr int PIN_LDR    = A0;  // A0 (analog, 0..1.0 V)
 
 // Frei verfuegbare GPIOs fuer weitere Erweiterungen:
 //  - GPIO12 (D6)  frei (Display braucht kein MISO; nach init freigegeben)
-//  - GPIO5  (D1)  frei (RES haengt am HW-RST, PIN_RST = -1)
+//  - GPIO2  (D4)  frei (Onboard-LED; nicht mehr Buzzer, da LED mitblinkt)
 //  - GPIO1/3 (D9/D10 = TX/RX) nur als Notfall, seriell belegt.
 // Nicht fuer neue Signale nutzbar: GPIO13/14 (SPI), GPIO4/15/16 (Display),
-// GPIO0/2 (Taster/Buzzer).
+// GPIO0 (Taster), GPIO5 (Buzzer).
 
 // =====================================================================
 // BASIS-FARBEN (RGB565, AdafruitGFX-kompatibel)
