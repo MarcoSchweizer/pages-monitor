@@ -106,48 +106,40 @@ constexpr uint16_t COL_MAGENTA = 0xF81F;
 
 // =====================================================================
 // EFA-API (Verbund) & Haltestellen (VVS)
-// ---------------------------------------------------------------------
-// Der EFA-Client ist Verbund-unabhängig. Verbund-Basis + Haltestellen liegen
-// hier. Aktuell: VVS (Stuttgart-Fils), Haltestelle Sielmingen, Kantstraße.
-// Siehe docs/adr/adr001_vvs-anbindung.md.
 // =====================================================================
-
-// VVS-EFA-Endpunkt (Abfahrten). Stopfinder liegt z. B. unter
-// https://www3.vvs.de/mngvvs/XML_STOPFINDER_REQUEST
 constexpr const char* EFA_BASE_URL =
     "https://www3.vvs.de/mngvvs/XML_DM_REQUEST";
 
-// Jede Haltestelle: stopId + Anzeige-Kürzel + optionaler Linien-/Ziel-Filter.
-// destinationAny = nullptr-terminierte Liste von Ziel-Teilstrings: eine Abfahrt
-// wird angezeigt, wenn ihr Ziel EINEN der Einträge enthält. Leere/nur-null-Liste
-// = alle Richtungen. So lässt sich die gewünschte Richtung (z. B. nach
-// Bernhausen/Degerloch) festlegen.
 struct StationConfig {
-  const char* stopId;             // EFA-Haltestellen-ID, z. B. "5002033"
-  const char* shortCode;          // Kürzel auf dem Display, z. B. "SI"
-  const char* lineFilter;         // "74", "S*", "" = alle Linien
-  const char* const* destinationAny; // siehe oben (nullptr-terminiert)
-  const char* platformFilter;     // "Gleis 1" oder "" = alle
+  const char* stopId;                // EFA-Haltestellen-ID
+  const char* shortCode;             // Kürzel auf dem Display
+  const char* lineFilter;            // "74", "S2", "S*", "" = alle Linien
+  const char* const* destinationAny; // nullptr-terminierte Ziel-Teilstrings
+  const char* platformFilter;        // "Gleis 1" oder "" = alle
 };
 
-// Richtung Sielmingen -> Bernhausen Bahnhof / Degerloch ZOB (gleiche Fahrt).
-// Nürtingen ZOB (Gegenrichtung) bleibt dadurch ausgeblendet.
-const char* const DIR_DEGERLOCH[] = { "Bernhausen", "Degerloch", nullptr };
+// 1. Sielmingen Kantstraße -> Bernhausen Bahnhof / Degerloch ZOB (Linie 74)
+const char* const DIR_DEGERLOCH[]  = { "Bernhausen", "Degerloch", nullptr };
+
+// 2. Bernhausen Bahnhof -> Richtung Stuttgart / Waiblingen / Schorndorf (S2)
+const char* const DIR_SCHORNDORF[] = {
+  "Schorndorf",
+  "Waiblingen",
+  "Endersbach",
+  nullptr
+};
 
 const StationConfig STATIONS[] = {
-  // stopId     Kurz  Linie  Ziel(e)             Plattform
-  { "5002033", "SI", "74", DIR_DEGERLOCH, "" },  // Sielmingen, Kantstraße
+  // stopId           Kurz  Linie  Ziel(e)          Plattform
+  { "5002033",       "SI", "74", DIR_DEGERLOCH,  "" }, // Sielmingen, Kantstraße
+  { "de:08116:2006", "BH", "S2", DIR_SCHORNDORF, "" }, // Bernhausen, Bahnhof
 };
 
 constexpr size_t NUM_STATIONS = sizeof(STATIONS) / sizeof(STATIONS[0]);
 
 // Anzeige & Abfrage-Parameter
-constexpr int  MAX_DEPARTURES    = 3;   // sichtbare Zeilen
-// FETCH_LIMIT klein halten: Jede VVS-stopEvent ist ~3,5 KB. Real bricht der
-// TLS-Stream (WiFiClientSecure) hier schon bei ~17-18 KB ab (read<want bei
-// connected=0 -> IncompleteInput). limit=3 -> ~9 KB (empirisch stabil, siehe
-// AGENTS.md). Entspricht 1:1 der Anzeige (MAX_DEPARTURES=3).
-constexpr int  FETCH_LIMIT       = 3;   // pro Haltestelle abgefragte Abfahrten
-constexpr int  MAX_MINUTES_AHEAD = 90;  // Abfahrten weiter als 90 min ausblenden
-constexpr unsigned long FETCH_INTERVAL_MS   = 45UL * 1000UL; // normale Aktualisierung
-constexpr unsigned long FETCH_RETRY_MS      = 30UL * 1000UL; // Retry nach Fehler
+constexpr int  MAX_DEPARTURES    = 4;   // 2x Bus 74 (SI) + 2x S2 (BH)
+constexpr int  FETCH_LIMIT       = 8;   // genug Puffer für beide Richtungen
+constexpr int  MAX_MINUTES_AHEAD = 90;
+constexpr unsigned long FETCH_INTERVAL_MS   = 45UL * 1000UL;
+constexpr unsigned long FETCH_RETRY_MS      = 30UL * 1000UL;
