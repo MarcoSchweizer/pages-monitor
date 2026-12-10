@@ -103,3 +103,47 @@ constexpr uint16_t COL_BLUE  = 0x001F;
 constexpr uint16_t COL_YELLOW = 0xFFE0;
 constexpr uint16_t COL_CYAN   = 0x07FF;
 constexpr uint16_t COL_MAGENTA = 0xF81F;
+
+// =====================================================================
+// EFA-API (Verbund) & Haltestellen (VVS)
+// ---------------------------------------------------------------------
+// Der EFA-Client ist Verbund-unabhängig. Verbund-Basis + Haltestellen liegen
+// hier. Aktuell: VVS (Stuttgart-Fils), Haltestelle Sielmingen, Kantstraße.
+// Siehe docs/adr/adr001_vvs-anbindung.md.
+// =====================================================================
+
+// VVS-EFA-Endpunkt (Abfahrten). Stopfinder liegt z. B. unter
+// https://www3.vvs.de/mngvvs/XML_STOPFINDER_REQUEST
+constexpr const char* EFA_BASE_URL =
+    "https://www3.vvs.de/mngvvs/XML_DM_REQUEST";
+
+// Jede Haltestelle: stopId + Anzeige-Kürzel + optionaler Linien-/Ziel-Filter.
+// destinationAny = nullptr-terminierte Liste von Ziel-Teilstrings: eine Abfahrt
+// wird angezeigt, wenn ihr Ziel EINEN der Einträge enthält. Leere/nur-null-Liste
+// = alle Richtungen. So lässt sich die gewünschte Richtung (z. B. nach
+// Bernhausen/Degerloch) festlegen.
+struct StationConfig {
+  const char* stopId;             // EFA-Haltestellen-ID, z. B. "5002033"
+  const char* shortCode;          // Kürzel auf dem Display, z. B. "SI"
+  const char* lineFilter;         // "74", "S*", "" = alle Linien
+  const char* const* destinationAny; // siehe oben (nullptr-terminiert)
+  const char* platformFilter;     // "Gleis 1" oder "" = alle
+};
+
+// Richtung Sielmingen -> Bernhausen Bahnhof / Degerloch ZOB (gleiche Fahrt).
+// Nürtingen ZOB (Gegenrichtung) bleibt dadurch ausgeblendet.
+const char* const DIR_DEGERLOCH[] = { "Bernhausen", "Degerloch", nullptr };
+
+const StationConfig STATIONS[] = {
+  // stopId     Kurz  Linie  Ziel(e)             Plattform
+  { "5002033", "SI", "74", DIR_DEGERLOCH, "" },  // Sielmingen, Kantstraße
+};
+
+constexpr size_t NUM_STATIONS = sizeof(STATIONS) / sizeof(STATIONS[0]);
+
+// Anzeige & Abfrage-Parameter
+constexpr int  MAX_DEPARTURES    = 5;   // sichtbare Zeilen
+constexpr int  FETCH_LIMIT       = 10;  // pro Haltestelle abgefragte Abfahrten
+constexpr int  MAX_MINUTES_AHEAD = 90;  // Abfahrten weiter als 90 min ausblenden
+constexpr unsigned long FETCH_INTERVAL_MS   = 45UL * 1000UL; // normale Aktualisierung
+constexpr unsigned long FETCH_RETRY_MS      = 30UL * 1000UL; // Retry nach Fehler

@@ -189,62 +189,53 @@ WiFi-Antenne (ESP-12E) fernhalten, `TFT_SPI_FREQ_WRITE` stufenweise senken.
 Alle wesentlichen Einstellungen stehen in `include/config.h`.
 
 ```cpp
+const char* const DIR_DEGERLOCH[] = { "Bernhausen", "Degerloch", nullptr };
+
 const StationConfig STATIONS[] = {
-  { "7000016", "FS", "1", "Heide",     "" }, // Durlach Friedrichschule
-  { "7004499", "GS", "2", "Knielingen", "" }, // Durlach Gritznerstraße
+  // stopId     Kurz  Linie  Ziel(e)                      Plattform
+  { "5002033", "SI", "74", DIR_DEGERLOCH, "" }, // Sielmingen, Kantstraße
 };
 ```
 
 | Feld | Bedeutung |
 | :--- | :--- |
-| `stopId` | KVV-Haltestellen-ID, z. B. `7000016` |
-| `shortCode` | Kürzel auf dem Display, z. B. `FS` |
-| `lineFilter` | optional: `"1"`, `"S5"`, `"S*"` oder `""` für alle |
-| `destinationContains` | optional: Teilstring des Ziels, z. B. `"Heide"` |
+| `stopId` | EFA-Haltestellen-ID, z. B. `5002033` (Sielmingen, Kantstraße) |
+| `shortCode` | Kürzel auf dem Display, z. B. `SI` |
+| `lineFilter` | optional: `"74"`, `"S5"`, `"S*"` oder `""` für alle |
+| `destinationAny` | `nullptr`-terminierte Liste von Ziel-Teilstrings: eine Abfahrt wird gezeigt, wenn ihr **Ziel einen der Einträge enthält**. `{ nullptr }` = alle Richtungen. |
 | `platformFilter` | optional: `"Gleis 1"` oder `""` für alle |
+
+> Ab hier: **VVS** (Stuttgart-Fils). Die Haltestellen-/Richtungs-Entscheidung
+> ist in [ADR001](docs/adr/adr001_vvs-anbindung.md) dokumentiert. Da die
+> EFA-Schnittstelle `direction_dm` ignoriert, filtert die Firmware lokal nach
+> Linie und Ziel(en).
 
 ### Haltestellen-ID ermitteln
 
-Die KVV-EFA-API liefert die IDs über den Stopfinder:
+Der VVS-EFA-Stopfinder liefert die ID:
 
 ```bash
-curl -s 'https://projekte.kvv-efa.de/sl3-alone/XML_STOPFINDER_REQUEST?outputFormat=rapidJSON&type_sf=any&name_sf=Durlach%20Friedrichschule' \
+curl -s 'https://www3.vvs.de/mngvvs/XML_STOPFINDER_REQUEST?outputFormat=rapidJSON&type_sf=any&name_sf=Kantstra%C3%9Fe%20Sielmingen' \
   | python3 -m json.tool | grep -E '"id"|"name"|stopId'
 ```
 
-Für die Beispielkonfiguration:
-
-| Haltestelle | EFA-ID | KVV-ID (`stopId`) |
+| Haltestelle | EFA-ID (DHID) | `stopId` |
 | :--- | :--- | :--- |
-| Durlach Friedrichschule | `de:08212:16` | `7000016` |
-| Durlach Gritznerstraße | `de:08212:4499` | `7004499` |
-| Durlach Untermühlstraße | `de:08212:10` | `7000010` |
+| Sielmingen, Kantstraße | `de:08116:2033` | `5002033` |
 
 ### Richtung ermitteln
 
-Die EFA-Schnittstelle ignoriert den Parameter `direction_dm`. Um die richtige
-Richtung zu finden, kann man eine Verbindung zwischen Quell- und Zielhaltestelle
-abfragen:
-
-```bash
-DATE=$(date +%Y%m%d)
-TIME=$(date +%H%M)
-curl -s "https://projekte.kvv-efa.de/efa/XML_TRIP_REQUEST2?outputFormat=rapidJSON&type_origin=stop&name_origin=7000016&type_destination=stop&name_destination=7000010&itdDate=$DATE&itdTime=$TIME&calcNumberOfTrips=2" \
-  | python3 -m json.tool | grep -E '"number"|"name"'
-```
-
-Für die Beispielkonfiguration ergibt sich:
-
-- Friedrichschule → Untermühlstraße: **Linie 1 Richtung Heide**
-- Gritznerstraße → Untermühlstraße: **Linie 2 Richtung Knielingen**
-
-Deshalb stehen in der Konfiguration `lineFilter = "1"` / `"2"` und
-`destinationContains = "Heide"` / `"Knielingen"`.
+Die EFA-Schnittstelle ignoriert den Parameter `direction_dm`. Die Firmware
+filtert die Abfahrten deshalb **lokal nach Linie und Ziel** (`destinationAny`).
+An „Sielmingen, Kantstraße" fährt nur Linie **74**; die Ziele in der
+Wunschrichtung sind **Bernhausen** und **Degerloch ZOB** (gleiche Fahrt),
+die Gegenrichtung ist **Nürtingen ZOB** (ausgeblendet). Siehe
+[ADR001](docs/adr/adr001_vvs-anbindung.md).
 
 ### Anzeige
 
 - `MAX_DEPARTURES`: sichtbare Zeilen (Standard 5)
-- `FETCH_LIMIT`: abgefragte Abfahrten pro Haltestelle (Standard 40)
+- `FETCH_LIMIT`: abgefragte Abfahrten pro Haltestelle (Standard 10)
 - `MAX_MINUTES_AHEAD`: Ausblenden nach 90 Minuten
 - `TFT_BRIGHTNESS`: Helligkeit 0–255 (Standard 180)
 - `FETCH_INTERVAL_MS`: normales Aktualisierungsintervall (45 s)

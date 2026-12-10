@@ -55,7 +55,6 @@ Die `XML_DM_REQUEST`-Abfrage liefert an dieser Haltestelle nur drei Ziele:
 - **Einfach haltbar:** Da nur Linie 74 fährt, lässt sich die Auswahl über den
   Ziel-Filter realisieren (das Kit filtert lokal, weil die EFA-Schnittstelle
   `direction_dm` ignoriert).
-- **To-do:** `config.h` (Haltestellen/`stopId`/`lineFilter`/`destinationContains`)
-  und der EFA-Client (`efa_client.*`) müssen noch gemäß dieser Entscheidung
-  umgesetzt werden; dieser Punkt wird über einen separaten Eintrag/ADR-Ausbau
-  geführt.
+- **Status:** In `config.h` (Haltestelle/`stopId`=`5002033`, `lineFilter`=`74`,
+  `destinationAny`=Bernhausen/Degerloch) und im EFA-Client (`efa_client.*`;
+  Ansatz B, `FETCH_LIMIT` klein) umgesetzt.
