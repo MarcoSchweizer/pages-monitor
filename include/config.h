@@ -142,8 +142,12 @@ const StationConfig STATIONS[] = {
 constexpr size_t NUM_STATIONS = sizeof(STATIONS) / sizeof(STATIONS[0]);
 
 // Anzeige & Abfrage-Parameter
-constexpr int  MAX_DEPARTURES    = 5;   // sichtbare Zeilen
-constexpr int  FETCH_LIMIT       = 10;  // pro Haltestelle abgefragte Abfahrten
+constexpr int  MAX_DEPARTURES    = 3;   // sichtbare Zeilen
+// FETCH_LIMIT klein halten: Jede VVS-stopEvent ist ~3,5 KB. Real bricht der
+// TLS-Stream (WiFiClientSecure) hier schon bei ~17-18 KB ab (read<want bei
+// connected=0 -> IncompleteInput). limit=3 -> ~9 KB (empirisch stabil, siehe
+// AGENTS.md). Entspricht 1:1 der Anzeige (MAX_DEPARTURES=3).
+constexpr int  FETCH_LIMIT       = 3;   // pro Haltestelle abgefragte Abfahrten
 constexpr int  MAX_MINUTES_AHEAD = 90;  // Abfahrten weiter als 90 min ausblenden
 constexpr unsigned long FETCH_INTERVAL_MS   = 45UL * 1000UL; // normale Aktualisierung
 constexpr unsigned long FETCH_RETRY_MS      = 30UL * 1000UL; // Retry nach Fehler

@@ -97,30 +97,6 @@ bool lineMatches(const String& line, const char* filter) {
   return false;
 }
 
-// Reiner Schreibziel-Typ für HTTPClient::writeToStream(): sammelt den
-// HTTP-Body byteweise in einen Arduino String. writeToStream() handlersch das
-// TLS-Lesen intern korrekt ab (robuster als manuelles available()/getString()).
-class StringSink : public Stream {
-public:
-  size_t write(uint8_t b) override {
-    _data += (char)b;
-    return 1;
-  }
-  size_t write(const uint8_t* buf, size_t size) override {
-    for (size_t i = 0; i < size; ++i) _data += (char)buf[i];
-    return size;
-  }
-  int available() override { return 0; }
-  int read() override { return -1; }
-  int peek() override { return -1; }
-  void flush() override {}
-  const String& data() const { return _data; }
-  void clear() { _data = ""; }
-
-private:
-  String _data;
-};
-
 } // namespace
 
 bool EfaClient::fetchStation(const StationConfig& station, time_t now,
@@ -166,11 +142,35 @@ bool EfaClient::fetchStation(const StationConfig& station, time_t now,
   filter["stopEvents"][0]["transportation"]["destination"]["name"] = true;
   filter["stopEvents"][0]["location"]["properties"]["platformName"] = true;
 
-  // Vollständigen Body über writeToStream() sammeln und dann parsen.
-  StringSink sink;
-  http.writeToStream(&sink);
+  // Body manuell über den TLS-Stream lesen (getStream()) und dabei die
+  // gelesenen Bytes zählen. getString()/writeToStream lieferten trotz korrektem
+  // ContentLength leeren Body - Diagnose, ob überhaupt TLS-Bytes ankommen.
+  String body;
+  body.reserve(http.getSize() > 0 ? http.getSize() : 2048);
+  {
+    Stream& stream = http.getStream();
+    const uint32_t deadline = millis() + 15000UL;
+    const int want = (int)http.getSize();
+    while (millis() < deadline) {
+      while (stream.available()) {
+        body += (char)stream.read();
+      }
+      if (want > 0 && (int)body.length() >= want) break;
+      yield();
+    }
+    // BearSSL puffert auch nach connected=0 evtl. noch Bytes. Falls vor want
+    // abgebrochen, einmal kurz nachziehen.
+    if (want > 0 && (int)body.length() < want) {
+      const uint32_t extra = millis() + 2000UL;
+      while (millis() < extra && (int)body.length() < want) {
+        while (stream.available()) body += (char)stream.read();
+        yield();
+      }
+    }
+    Serial.printf("  [EFA-DBG] read=%d want=%d connected=%d\n",
+                  (int)body.length(), want, (int)client.connected());
+  }
   http.end();
-  const String& body = sink.data();
   if (body.length() == 0) {
     _lastError = "Leere Antwort";
     return false;
