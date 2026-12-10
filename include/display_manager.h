@@ -8,6 +8,14 @@
 // Kapselt das ST7789-Panel am ESP8266 und stellt eine schlanke
 // Zeichen-API bereit. Konfiguration (Pins/Geometrie) kommt aus config.h.
 // Enthält den kritischen GPIO12-Freigabe-Schritt nach tft.init().
+struct DepartureItem {
+  const char* line;        // z. B. "74", "73", "S2"
+  const char* destination; // z. B. "Filderstadt Bf", "Schorndorf"
+  int         minutes;     // Abfahrt in Minuten
+  bool        isLive;      // Echtzeit-Wellen anzeigen
+  bool        isSBahn;     // Rotes S-Bahn-Badge statt blauem Bus-Badge
+};
+
 class DisplayManager {
 public:
   void init();
@@ -19,6 +27,10 @@ public:
 
   int width() const;
   int height() const;
+
+  // VVS-Abfahrtsanzeige (3 Zeilen)
+  void drawDepartureRow(uint8_t rowIdx, const DepartureItem& item);
+  void renderBoard(const DepartureItem* items, uint8_t count);
 
 private:
   void beginBacklight();

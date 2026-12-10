@@ -7,14 +7,15 @@ DisplayManager display;
 
 void setup() {
   display.init();
-  display.clear(COL_RED);
+
+  const DepartureItem departures[3] = {
+    {"74", "Filderstadt Bf",  3, true,  false},
+    {"73", "Neuhausen",      11, false, false},
+    {"S2", "Schorndorf",      8, true,  true}
+  };
+
+  display.renderBoard(departures, 3);
 }
 
 void loop() {
-  display.fill(COL_RED);
-  delay(1000);
-  display.fill(COL_GREEN);
-  delay(1000);
-  display.fill(COL_BLUE);
-  delay(1000);
 }

@@ -8,7 +8,20 @@
 namespace {
 
 // ---------------------------------------------------------------------
-// LGFX-Panelklasse (ST7789 170x320) – Konfiguration aus config.h.
+// DFI-Farbpalette (RGB565)
+// ---------------------------------------------------------------------
+constexpr uint16_t COL_DFI_BG   = 0x18EB; // Tiefes DFI-Dunkelblau
+constexpr uint16_t COL_DIVIDER  = 0x5B33; // Trennlinie
+constexpr uint16_t COL_BUS_BLUE = 0x03B9; // VVS Bus-Blau
+constexpr uint16_t COL_S2_RED   = 0xE8E4; // VVS S2-Rot
+//constexpr uint16_t COL_WHITE    = 0xFFFF;
+constexpr uint16_t COL_LIVE_GRN = 0x6F53; // Echtzeit-Grün (< 5 Min)
+
+constexpr int ROW_WIDTH  = 320;
+constexpr int ROW_HEIGHT = 56;
+
+// ---------------------------------------------------------------------
+// LGFX-Panelklasse (ST7789 170x320) – Konfiguration aus config.h
 // ---------------------------------------------------------------------
 class LGFX : public lgfx::LGFX_Device {
   lgfx::Panel_ST7789 _panel_instance;
@@ -55,7 +68,23 @@ public:
   }
 };
 
-LGFX tft;
+LGFX        tft;
+LGFX_Sprite rowSpr(&tft);
+
+void drawMiniBusIcon(LGFX_Sprite& spr, int x, int y, uint16_t bgCol) {
+  spr.fillRoundRect(x, y, 13, 14, 2, COL_WHITE);
+  spr.fillRect(x + 2, y + 3, 9, 5, bgCol);
+  spr.fillCircle(x + 3, y + 11, 1, bgCol);
+  spr.fillCircle(x + 9, y + 11, 1, bgCol);
+  spr.fillRect(x + 2, y + 14, 2, 2, COL_WHITE);
+  spr.fillRect(x + 9, y + 14, 2, 2, COL_WHITE);
+}
+
+void drawLiveWaves(LGFX_Sprite& spr, int cx, int cy, uint16_t col) {
+  spr.drawArc(cx, cy, 4,  5,  180, 270, col);
+  spr.drawArc(cx, cy, 8,  9,  180, 270, col);
+  spr.drawArc(cx, cy, 12, 13, 180, 270, col);
+}
 
 } // namespace
 
@@ -63,11 +92,15 @@ void DisplayManager::init() {
   beginBacklight();
 
   tft.init();
-  // Kritisch: GPIO12 (D6, HW-MISO) nach SPI-Init wieder als OUTPUT freigeben,
-  // sonst bleibt das Panel schwarz.
+  // Kritisch: GPIO12 (D6, HW-MISO) nach SPI-Init wieder als OUTPUT freigeben
   releaseMisoPin();
 
   tft.setRotation(TFT_ROTATION);
+  tft.fillScreen(COL_DFI_BG);
+
+  rowSpr.setColorDepth(16);
+  rowSpr.createSprite(ROW_WIDTH, ROW_HEIGHT);
+
   _initialized = true;
 }
 
@@ -109,4 +142,71 @@ int DisplayManager::width() const {
 
 int DisplayManager::height() const {
   return tft.height();
+}
+
+void DisplayManager::drawDepartureRow(uint8_t rowIdx, const DepartureItem& item) {
+  if (!_initialized || rowIdx >= 3) return;
+
+  rowSpr.fillSprite(COL_DFI_BG);
+
+  // 1. Linien-Badge links
+  const int bx = 8, by = 10, bw = 58, bh = 36;
+  const uint16_t badgeCol = item.isSBahn ? COL_S2_RED : COL_BUS_BLUE;
+  rowSpr.fillRoundRect(bx, by, bw, bh, 7, badgeCol);
+  rowSpr.setTextColor(COL_WHITE);
+
+  if (item.isSBahn) {
+    rowSpr.setTextDatum(lgfx::textdatum_t::middle_center);
+    rowSpr.setFont(&fonts::FreeSansBold12pt7b);
+    rowSpr.drawString(item.line, bx + bw / 2, by + bh / 2);
+  } else {
+    rowSpr.setTextDatum(lgfx::textdatum_t::middle_left);
+    rowSpr.setFont(&fonts::FreeSansBold12pt7b);
+    rowSpr.drawString(item.line, bx + 6, by + bh / 2);
+    drawMiniBusIcon(rowSpr, bx + bw - 18, by + 10, badgeCol);
+  }
+
+  // 2. Zielhaltestelle (inkl. ä, ö, ü, ß)
+  rowSpr.setTextDatum(lgfx::textdatum_t::middle_left);
+  rowSpr.setFont(&fonts::DejaVu18);
+  rowSpr.setTextColor(COL_WHITE);
+  rowSpr.drawString(item.destination, 76, ROW_HEIGHT / 2);
+
+  // 3. Abfahrtszeit rechts (überdeckt zu lange Haltestellennamen sauber)
+  const int rightAreaX = 225;
+  rowSpr.fillRect(rightAreaX, 0, ROW_WIDTH - rightAreaX, ROW_HEIGHT, COL_DFI_BG);
+
+  const bool highlightSoon = item.isLive && item.minutes <= 5;
+  const uint16_t timeCol   = highlightSoon ? COL_LIVE_GRN : COL_WHITE;
+  rowSpr.setTextColor(timeCol);
+
+  rowSpr.setTextDatum(lgfx::textdatum_t::bottom_right);
+  rowSpr.setFont(&fonts::FreeSans9pt7b);
+  rowSpr.drawString("min", ROW_WIDTH - 8, ROW_HEIGHT / 2 + 11);
+
+  char minBuf[8];
+  snprintf(minBuf, sizeof(minBuf), "%d", item.minutes);
+  rowSpr.setFont(&fonts::FreeSansBold12pt7b);
+  const int numRightX = ROW_WIDTH - 42;
+  rowSpr.drawString(minBuf, numRightX, ROW_HEIGHT / 2 + 12);
+
+  if (item.isLive) {
+    const int numWidth = rowSpr.textWidth(minBuf);
+    drawLiveWaves(rowSpr, numRightX - numWidth - 2, ROW_HEIGHT / 2 - 2, timeCol);
+  }
+
+  // 4. Trennlinie unten (für Zeile 0 und 1)
+  if (rowIdx < 2) {
+    rowSpr.drawFastHLine(0, ROW_HEIGHT - 1, ROW_WIDTH, COL_DIVIDER);
+  }
+
+  rowSpr.pushSprite(0, rowIdx * ROW_HEIGHT + 1);
+}
+
+void DisplayManager::renderBoard(const DepartureItem* items, uint8_t count) {
+  if (!_initialized || items == nullptr) return;
+  const uint8_t rows = count > 3 ? 3 : count;
+  for (uint8_t i = 0; i < rows; ++i) {
+    drawDepartureRow(i, items[i]);
+  }
 }
