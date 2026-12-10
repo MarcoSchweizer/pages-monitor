@@ -58,13 +58,13 @@ GPIO freigegeben (`PIN_GPIO12_FREE`).
 | `SCL` / `SCK` | SPI Clock | `D5` | `14` | HW-SPI, fest |
 | `SDA` / `MOSI` | SPI Daten | `D7` | `13` | HW-SPI, fest |
 | `CS` | Chip Select | `D8` | `15` | – |
-| `DC` / `RS` | Data / Command | `D2` | `4` | frei belegbar (nicht GPIO12!) |
+| `DC` / `RS` | Data / Command | `D1` | `5` | Display-Pin: nebeneinander zu D0/BL |
 | `RES` / `RST` | Reset | `RST` | – | `PIN_RST = -1` (Board-Reset, s.u.) |
 | `BLK` / `BL` | Hintergrundbeleuchtung | `D0` | `16` | Software-Dimming/Aus möglich |
 
 > **Display-Reset (RES):** Liegt am **Hardware-`RST`**-Pin, nicht an einem
 > GPIO (`PIN_RST = -1`). Der Reset passiert ohnehin einmal beim Boot – ein
-> eigener GPIO hätte keinen Spielwert und blockierte nur GPIO5.
+> eigener GPIO hätte keinen Spielwert.
 >
 > **Backlight (BL):** bleibt auf **GPIO16 (D0)**. Nur so sind Software-Dimmen
 > und Ausschalten möglich (Level 3 Nachtmodus, Level 4 Energiesparen). BL nicht
@@ -88,7 +88,7 @@ kommen sukzessive mit den Lernpfad-Levels (siehe AGENTS.md) ins Projekt.
 | Komponente | Signal | NodeMCU | GPIO | Level | Hinweis |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Taster** | `SIG` | `D3` | `0` | 1 | gegen `GND`, `INPUT_PULLUP`, interruptfähig |
-| **Piezo-Buzzer** | `PWM` | `D1` | `5` | 1 | passiv, Frequenz via `tone()`; unkritisch |
+| **Piezo-Buzzer** | `PWM` | `D2` | `4` | 1 | passiv, Frequenz via `tone()`; unkritisch |
 | **LDR** (Lichtsensor) | analog | `A0` | `A0` | 3 | nur 0–1,0 V messbar → Teiler auf ~1 V Peak |
 
 > **A0 – LDR-Hinweis:** A0 ist der **einzige analoge Input** des ESP8266 und
@@ -108,8 +108,9 @@ Nach Display + Taster/Buzzer bleiben folgende Pins frei & nutzbar:
 
 > Jeder GPIO des ESP8266 (außer `GPIO16`) ist interruptfähig via
 > `attachInterrupt()` – es gibt keine separaten Interrupt-Pins.
-> `GPIO0` (Taster) und `GPIO5` (Buzzer) bleiben fest belegt; der Buzzer liegt
-> auf `GPIO5/D1` statt `GPIO2`, damit die Onboard-LED an `GPIO2` nicht mitblinkt.
+> `GPIO0` (Taster), `GPIO4` (Buzzer) und `GPIO5` (Display-DC) bleiben fest
+> belegt. Der Buzzer liegt auf `GPIO4/D2` statt `GPIO2`, damit die Onboard-LED
+> an `GPIO2` nicht mitblinkt.
 
 ### Spannungsversorgung
 
@@ -149,12 +150,12 @@ parallel genutzt werden, ohne sich gegenseitig zu stören.
  │ D5 GPIO14 ├───────────────────►│ SCL/SCK  │
  │ D7 GPIO13 ├───────────────────►│ SDA/MOSI │
  │ D8 GPIO15 ├───────────────────►│ CS       │
- │ D2 GPIO4  ├───────────────────►│ DC       │
+ │ D1 GPIO5  ├───────────────────►│ DC       │   <- Display: D0+D1 nebenan
  │ RST       ├───────────────────►│ RES      │
  │ D0 GPIO16 ├───────────────────►│ BLK      │
  │           │                    └──────────┘
- │ D3 GPIO0  ├────────o/ o────────┐  Taster (gegen GND)
- │ D1 GPIO5  ├──[100Ω]──┤+ Piezo -├┤  Buzzer
+ │ D2 GPIO4  ├──[100Ω]──┤+ Piezo -├┐  Buzzer
+ │ D3 GPIO0  ├────────o/ o────────┤  Taster  <- Peripherie: D2+D3 nebenan
  │ GND       ├────────────────────┘
  └───────────┘
 ```
@@ -163,7 +164,7 @@ parallel genutzt werden, ohne sich gegenseitig zu stören.
 > (`GPIO0`) muss beim Einschalten HIGH sein (Pull-up); beim Flashen nicht den
 > Taster gedrückt halten, sonst startet das Board im Flash-Modus. `GPIO15` hat
 > einen Pull-down — beim Boot ist CS idle HIGH über den 3,3-V-Pull-up des
-> Displays. Der Buzzer liegt auf dem unkritischen `GPIO5` (D1); `GPIO2` (D4)
+> Displays. Der Buzzer liegt auf dem unkritischen `GPIO4` (D2); `GPIO2` (D4)
 > bleibt frei und steuert nur noch die Onboard-LED.
 
 ### SPI-Leitungslänge

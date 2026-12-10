@@ -71,7 +71,7 @@ nicht).
   GPIO (`PIN_BL`).
 - **GPIO12 (D6) ist frei:** Das ST7789 braucht kein MISO. GPIO12 wird nach
   `tft.init()` wieder freigegeben (`PIN_GPIO12_FREE`) und bleibt als normaler
-  GPIO nutzbar. **Nicht** DC darauf legen (dafür ist GPIO4/D2).
+  GPIO nutzbar. **Nicht** DC darauf legen (dafür ist GPIO5/D1).
 
 ## Lernpfad (Quests) – Roadmap für das Kit
 
@@ -104,7 +104,7 @@ ohne Protokoll-/Hardware-Hürden.
 - **Display:** 1,9" IPS-TFT (ST7789, 170×320, SPI); RES am HW-RST
   (`PIN_RST = -1`), BL auf GPIO16 (`PIN_BL`).
 - **Interaktion:** taktiler Taster (`GPIO0`, gegen `GND`, `INPUT_PULLUP`)
-- **Feedback:** passiver Piezo-Buzzer (`GPIO5`, PWM/`tone()`) — auf GPIO5 statt
+- **Feedback:** passiver Piezo-Buzzer (`GPIO4`, PWM/`tone()`) — auf GPIO4 statt
   GPIO2, damit die Onboard-LED an GPIO2 nicht mitblinkt.
 - **Sensor (Level 3):** LDR an `A0` — einziger Analog-Input, misst nur
   0–1,0 V (Spannungsteiler auf ~1 V Peak auslegen).
@@ -115,14 +115,16 @@ des Boards wird ab Level 1 eingebaut.
 
 ### Pin-Entscheidungen (HW-Plan, Stand)
 
-- **Display-RES am HW-RST** (`PIN_RST = -1`), **nicht** auf GPIO5: Reset passiert
-  nur beim Boot, ein GPIO böte keinen Spielwert → **GPIO5 bleibt frei**.
+- **Display-RES am HW-RST** (`PIN_RST = -1`): Reset passiert nur beim Boot,
+  ein GPIO böte keinen Spielwert.
+- **Layout:** Display-Pins `D0`(BL)+`D1`(DC) nebeneinander, Peripherie-Pins
+  `D2`(Buzzer)+`D3`(Taster) nebeneinander — keine Kreuzung.
 - **BL auf GPIO16** behalten (Software-Dimmen/Aus, Level 3/4); **nicht** an 3V3.
 - Alle GPIOs außer GPIO16 sind interruptfähig (`attachInterrupt`) — es gibt keine
   separaten Interrupt-Pins.
 - Freie Pins für Erweiterungen: `A0` (LDR), `GPIO12/D6` und `GPIO2/D4` (digital).
-  `TX(1)`/`RX(3)` nur als Notfall, seriell belegt. `GPIO5/D1` ist für den Buzzer
-  fest belegt.
+  `TX(1)`/`RX(3)` nur als Notfall, seriell belegt. Fest belegt: `GPIO0` (Taster),
+  `GPIO4` (Buzzer), `GPIO5` (Display-DC).
 
 ## Architektur-Hinweis
 

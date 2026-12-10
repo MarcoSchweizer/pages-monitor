@@ -1,5 +1,5 @@
 // =====================================================================
-// Kombinierter HW-Test: Display + Taster (GPIO0) + Piezo-Buzzer (GPIO5)
+// Kombinierter HW-Test: Display + Taster (GPIO0) + Piezo-Buzzer (GPIO4)
 // ---------------------------------------------------------------------
 // Baut Display-Anzeige UND Interaktion zusammen (Ziel-Layout Level 1).
 //   pio run -e display_hw_test
@@ -10,7 +10,8 @@
 //  - Taster (D3/GPIO0) druecken -> Pieps (880 Hz) + kurzer Aufschlag auf
 //    dem Display (Countdown-Einblendung).
 //  - Taster gedrueckt halten (> 1 s): aufsteigende Tonfolge.
-//  - Buzzer an GPIO5 (D1, unkritisch), Taster an GPIO0 (D3, boot-kritisch).
+//  - Buzzer an GPIO4 (D2, unkritisch), Taster an GPIO0 (D3, boot-kritisch),
+//    Display-DC an GPIO5 (D1). Layout: Display-Pins D0+D1, Peripherie D2+D3.
 // =====================================================================
 
 #include <Arduino.h>

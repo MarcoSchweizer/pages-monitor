@@ -5,16 +5,16 @@
 // DISPLAY-PINOUT & PANEL (ESP8266 NodeMCU v1.0 -> 1,9" ST7789 170x320)
 // ---------------------------------------------------------------------
 // Ziel-Konfiguration (Stand HW-Plan):
-//  - RES haengt am HW-RST (PIN_RST = -1); NEVER auf GPIO5 legen, denn
-//    der Reset passiert eh nur einmal beim Boot -> kein Spielwert, GPIO5
-//    bleibt frei fuer zukuenftige Erweiterung.
+//  - RES haengt am HW-RST (PIN_RST = -1); nicht auf einen GPIO legen, denn
+//    der Reset passiert eh nur einmal beim Boot -> kein Spielwert.
 //  - BL bleibt auf GPIO16 (D0): einziger Pin mit Software-Dimming + Aus
 //    (Level 3 Nachtmodus, Level 4 Energiesparen). Nicht an 3V3 legen,
 //    sonst sind beide Levels unmoeglich.
 //  - GPIO12 (D6) = HW-MISO des ESP8266. Da das Display kein MISO braucht,
 //    wird er nach tft.init() explizit als INPUT freigegeben und bleibt
 //    damit als freier GPIO nutzbar.
-//  - DC liegt an GPIO4 (D2) -- NICHT GPIO12, das sonst frei bleibt.
+//  - DC liegt an GPIO5 (D1) -- NICHT GPIO12, das sonst frei bleibt.
+//    (Layout: Display-Pins D0+D1 nebeneinander, Peripherie D2+D3 nebeneinander.)
 //  - Geschrieben wird mit 8 MHz (stabil fuer Dupont-Verdrahtung).
 // =====================================================================
 
@@ -22,7 +22,7 @@
 constexpr int PIN_SCK  = 14; // D5 (HW-SPI, fest)
 constexpr int PIN_MOSI = 13; // D7 (HW-SPI, fest)
 constexpr int PIN_MISO = -1; // nicht beschaltet (kein MISO-Anschluss noetig)
-constexpr int PIN_DC   = 4;  // D2 (D/C-Leitung; GPIO4 = frei, nicht MISO)
+constexpr int PIN_DC   = 5;  // D1 (D/C-Leitung; GPIO5, nicht MISO)
 constexpr int PIN_CS   = 15; // D8
 constexpr int PIN_RST  = -1; // RES am HW-RST (kein eigener GPIO)
 constexpr int PIN_BL   = 16; // D0 (Backlight; Software-Dimming/Aus, s.o.)
@@ -71,9 +71,10 @@ constexpr bool TFT_BUS_SHARED       = false;
 constexpr int PIN_BUTTON = 0;   // D3 (boot-kritisch, GPIO0)
 
 // Piezo-Buzzer (ab Level 1; passiv, Frequenz via tone())
-// Auf GPIO5 (D1) statt GPIO2: GPIO2 treibt die Onboard-LED, die beim Tonen
+// Auf GPIO4 (D2) statt GPIO2: GPIO2 treibt die Onboard-LED, die beim Tonen
 // sonst sichtbar mitblinkt. GPIO2 bleibt damit frei/fuer andere Zwecke.
-constexpr int PIN_BUZZER = 5;   // D1 (unkritisch; GPIO2 nur fuer LED)
+// Layout: Peripherie-Pins D2+D3 nebeneinander.
+constexpr int PIN_BUZZER = 4;   // D2 (unkritisch; GPIO2 nur fuer LED)
 
 // LDR-Lichtsensor (ab Level 3; analoges Dimmen)
 // Achtung: A0 ist der EINZIGE analoge Input und misst nur 0..1.0 V
@@ -83,10 +84,10 @@ constexpr int PIN_LDR    = A0;  // A0 (analog, 0..1.0 V)
 
 // Frei verfuegbare GPIOs fuer weitere Erweiterungen:
 //  - GPIO12 (D6)  frei (Display braucht kein MISO; nach init freigegeben)
-//  - GPIO2  (D4)  frei (Onboard-LED; nicht mehr Buzzer, da LED mitblinkt)
+//  - GPIO2  (D4)  frei (Onboard-LED; nicht fuer Buzzer/DC belegt)
 //  - GPIO1/3 (D9/D10 = TX/RX) nur als Notfall, seriell belegt.
-// Nicht fuer neue Signale nutzbar: GPIO13/14 (SPI), GPIO4/15/16 (Display),
-// GPIO0 (Taster), GPIO5 (Buzzer).
+// Nicht fuer neue Signale nutzbar: GPIO13/14 (SPI), GPIO15/16 (Display,
+// CS/BL), GPIO4 (Buzzer), GPIO5 (DC), GPIO0 (Taster).
 
 // =====================================================================
 // BASIS-FARBEN (RGB565, AdafruitGFX-kompatibel)

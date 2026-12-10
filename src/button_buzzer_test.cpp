@@ -1,5 +1,5 @@
 // =====================================================================
-// HW-Selbsttest: Taster (GPIO0/D3) + Piezo-Buzzer (GPIO5/D1)
+// HW-Selbsttest: Taster (GPIO0/D3) + Piezo-Buzzer (GPIO4/D2)
 // ---------------------------------------------------------------------
 // Baut ausschliesslich das Loeschen, um Display/Netz auszublenden:
 //   pio run -e button_buzzer_test
@@ -14,7 +14,7 @@
 //  - Seriell: 'b' = Buzzer-Kurztest, 'B' = 1 s Summen (fuer Messung).
 //
 // Hinweis: GPIO0 (Taster) ist boot-kritisch und muss beim Einschalten HIGH
-// sein (beim Flashen nicht halten). Der Buzzer liegt auf GPIO5 (D1) unkritisch.
+// sein (beim Flashen nicht halten). Der Buzzer liegt auf GPIO4 (D2) unkritisch.
 // =====================================================================
 
 #include <Arduino.h>
