@@ -1,15 +1,16 @@
 # catch-it – DIY-ÖPNV-Abfahrtsmonitor (ESP8266 NodeMCU v1.0)
 
-Kompakter Desktop-Abfahrtsmonitor, der Echtzeit-Abfahrten einer Haltestelle
-direkt vom ÖPNV-Verbund auf einem **1,9" ST7789 SPI-Display** (170×320 px,
-Querformat) anzeigt – inspiriert vom kommerziellen *catch it*.
+DIY-Projekt für einen kompakten Desktop-Abfahrtsmonitor mit einem
+**1,9" ST7789 SPI-Display** (170×320 px, Querformat), inspiriert vom
+kommerziellen *catch it*. Der aktuelle Standard-Build zeigt Demo-Abfahrten;
+Live-Abfragen sind in der kombinierten Test-Firmware enthalten.
 
 Catch-it ist zugleich ein **persönliches Lern- und Maker-Kit** (z. B. als
 Geschenk): Es läuft out-of-the-box, kann aber Schritt für Schritt per eigener
 Logik, UI- und Audio-Features erweitert werden. Verbund und Haltestelle sind
-**konfigurierbar** – im Prototyp läuft es mit dem **KVV** (Karlsruhe,
-Durlach), als Kit-Ziel ist der **VVS** (z. B. „Sielmingen, Kantstraße“)
-vorgesehen.
+**konfigurierbar**. Die aktuelle Beispielkonfiguration in `include/config.h`
+verwendet den **VVS** mit den Haltestellen Sielmingen, Kantstraße und
+Bernhausen Bahnhof.
 
 > Die verwendete EFA-Schnittstelle ist eine inoffizielle, öffentlich erreichbare
 > Schnittstelle. Sie kann sich ohne Ankündigung ändern. Für den privaten
@@ -17,8 +18,8 @@ vorgesehen.
 
 ## Bausatz & Lernpfad (kurz)
 
-Der Einstieg erfolgt in drei Phasen: **Out-of-the-Box** (zusammenstecken,
-einschalten – Startbildschirm + Live-Abfahrten), **Spielwiese**
+Der geplante Einstieg erfolgt in drei Phasen: **Out-of-the-Box**
+(zusammenstecken, einschalten), **Spielwiese**
 (`starter`-Branch mit gestuften Quests) und **Referenz** (`solution`-Branch
 als vollständige Lösung). Vom ersten Taster-Pieps bis zum „Catch-It“-Alarm,
 eigenem UI und smarten Extras ist alles in klar abgegrenzten Leveln
@@ -29,27 +30,31 @@ aufgearbeitet.
 
 ## Features
 
-- **Live-Abfahrten (EFA API):** Abfrage mehrerer Haltestellen inklusive
-  Echtzeit-Schätzung (`useRealtime=1`); Verbund via Konfiguration (aktuell KVV).
+- **Display:** ST7789-Rendering mit Linien-Badge, Ziel und Countdown.
+- **EFA-Client:** Die zusätzlichen `mixed_test`- und `efa_api_test`-Firmware
+  enthalten den Client für VVS-Abfragen mit Echtzeit-Schätzung
+  (`useRealtime=1`); `mixed_test` synchronisiert dafür die Systemzeit per NTP.
 - **Richtungsfilter:** Die EFA-Schnittstelle ignoriert `direction_dm`.
   Deshalb filtert die Firmware lokal nach Linie, Ziel und optional Gleis.
-- **Kompaktes Layout:** Linien-Badge, Ziel, Haltestellen-Kürzel, Echtzeit-Punkt
-  und Countdown in Minuten.
-- **Robuste Zeitanzeige:** UTC-Parsing ohne `mktime`-Zeitzonenfallen,
-  NTP-Synchronisierung mit Retry.
-- **Offline-freundlich:** Bei einem fehlgeschlagenen Abruf bleiben die letzten
-  Daten sichtbar; der Status wird in der Kopfzeile angezeigt.
-- **OTA:** Automatischer Firmware-Build über GitLab CI und täglicher
-  Update-Check über die GitLab Generic Package Registry.
+- **OTA-Test:** `mixed_test` und `ota_test` enthalten den OTA-Client für die
+  GitLab Generic Package Registry.
 - **DevContainer:** PlatformIO CLI und OpenCode sind vorkonfiguriert.
+
+> **Build-Status:** Das Standard-Environment `esp8266` baut derzeit nur
+> `main.cpp` und `display_manager.cpp`: Es zeigt statische Demo-Abfahrten und
+> enthält weder EFA-Abfrage noch OTA. `mixed_test` baut Display, EFA, Taster,
+> Buzzer und OTA zusammen. Die aktuelle GitLab-CI baut auf `main` das
+> Standard-Environment `esp8266`; deshalb ist dessen veröffentlichtes
+> `firmware.bin` keine kombinierte Live-Abfahrts-Firmware.
 
 ## Hardware & Pinout
 
 Ziel-Hardware ist der **ESP8266 NodeMCU v1.0** (ESP-12E). Er nutzt festes
 HW-SPI (SCK=GPIO14, MOSI=GPIO13); CS/DC sind frei belegbar, der Display-Reset
 liegt auf der Board-Reset-Leitung (`PIN_RST = -1`). Weil das ST7789 kein MISO
-braucht, liegt GPIO12 (D6) real frei und wird nach `tft.init()` wieder als
-GPIO freigegeben (`PIN_GPIO12_FREE`).
+braucht, kann GPIO12 (D6) anderweitig verwendet werden. Aktuell konfiguriert
+die Firmware ihn nach `tft.init()` als OUTPUT; vor einer anderen Nutzung muss
+der Pin passend umkonfiguriert werden (`PIN_GPIO12_FREE`).
 
 | 1,9" ST7789 Pin | Bedeutung | NodeMCU | GPIO | Hinweis |
 | :--- | :--- | :--- | :--- | :--- |
@@ -76,9 +81,8 @@ GPIO freigegeben (`PIN_GPIO12_FREE`).
 > 20–40 mA ziehen — falls `BLK` direkt mehr als ~12 mA braucht (etwa bei Modulen
 > ohne Transistor), einen kleinen N-Kanal-MOSFET/Transistor als Treiber verwenden.
 
-Die Pins lassen sich in `include/config.h` ändern. Boot-kritische Pins werden
-nicht verwendet (`GPIO0`, `GPIO2`, `GPIO15` sind für Taster/Buzzer/CS reserviert
-bzw. speziell).
+Die Pins lassen sich in `include/config.h` ändern. `GPIO0` ist für den Taster
+vorgesehen und boot-kritisch; `GPIO15` wird als Display-CS verwendet.
 
 ### Bausatz-Komponenten (Ausblick)
 
@@ -102,7 +106,7 @@ Nach Display + Taster/Buzzer bleiben folgende Pins frei & nutzbar:
 | Pin | GPIO | Geeignet für | Hinweis |
 | :--- | :--- | :--- | :--- |
 | `A0` | `A0` | **LDR** (analog) | einziger Analog-Input, 0–1 V |
-| `D6` | `12` | **digitaler Sensor** 2. Eingang | HW-MISO; wird nach `tft.init()` freigegeben |
+| `D6` | `12` | **digitaler Eingang** | Display braucht kein MISO; vor Nutzung als Eingang `pinMode` passend setzen |
 | `D4` | `2` | **digitaler Output** 2 (LED) | Onboard-LED; nicht für Buzzer (blinkt mit) |
 | `D9`/`D10` | `1`/`3` | nur Notfall | seriell TX/RX, nicht belegen |
 
@@ -154,7 +158,7 @@ parallel genutzt werden, ohne sich gegenseitig zu stören.
  │ RST       ├───────────────────►│ RES      │
  │ D0 GPIO16 ├───────────────────►│ BLK      │
  │           │                    └──────────┘
- │ D2 GPIO4  ├──[100Ω]──┤+ Piezo -├┐  Buzzer
+ │ D2 GPIO4  ├──[100Ω]─┤+ Piezo -├┐  Buzzer
  │ D3 GPIO0  ├────────o/ o────────┤  Taster  <- Peripherie: D2+D3 nebenan
  │ GND       ├────────────────────┘
  └───────────┘
@@ -234,24 +238,33 @@ die Gegenrichtung ist **Nürtingen ZOB** (ausgeblendet). Siehe
 
 ### Anzeige
 
-- `MAX_DEPARTURES`: sichtbare Zeilen (Standard 5)
-- `FETCH_LIMIT`: abgefragte Abfahrten pro Haltestelle (Standard 10)
+- `MAX_DEPARTURES`: maximale Zahl übernommener Abfahrten (Standard 4; das Display rendert bis zu 3 Zeilen)
+- `FETCH_LIMIT`: angefragte Abfahrten pro Haltestelle (Standard 6)
 - `MAX_MINUTES_AHEAD`: Ausblenden nach 90 Minuten
-- `TFT_BRIGHTNESS`: Helligkeit 0–255 (Standard 180)
 - `FETCH_INTERVAL_MS`: normales Aktualisierungsintervall (45 s)
-- `FETCH_RETRY_MS`: Retry nach Fehler (30 s)
+- `FETCH_RETRY_MS`: definierter Retry-Wert (30 s)
+- `OTA_INITIAL_DELAY_MS`: erster OTA-Check nach 60 s
+- `OTA_CHECK_INTERVAL_MS`: vorgesehenes tägliches Intervall (24 h)
+- `OTA_RETRY_MS`: Retry-Wert nach 5 min; die aktuellen OTA-Test-Loops verwenden diesen Wert für Folgechecks
 
 ## Build & Flash
 
 ### PlatformIO CLI
 
 ```bash
-# Einmalig: secrets.h anlegen (siehe unten)
+# Das Standard-Environment baut das Display-Demo und benötigt keine secrets.h.
+pio run
+pio run -t upload
+
+# EFA-/OTA-Umgebungen benötigen include/secrets.h:
 cp include/secrets.example.h include/secrets.h
 $EDITOR include/secrets.h
 
-pio run
-pio run -t upload
+# Kombinierte Firmware (Display + EFA + Taster/Buzzer + OTA):
+pio run -e mixed_test
+pio run -e mixed_test -t upload
+
+# Serieller Monitor:
 pio device monitor
 ```
 
@@ -268,7 +281,9 @@ pio run -t upload
 
 ### `include/secrets.h`
 
-Diese Datei ist **nicht** im Repository und wird für den Build benötigt:
+Diese Datei ist **nicht** im Repository und nur für Umgebungen mit WLAN/EFA
+oder OTA erforderlich. Sie ist per `.gitignore` ausgeschlossen. Der
+Standard-Build `pio run` benötigt sie nicht:
 
 ```cpp
 #pragma once
@@ -287,11 +302,16 @@ In der GitLab CI wird `include/secrets.h` aus den CI/CD-Variablen
 
 ## OTA-Update
 
-1. `FIRMWARE_VERSION` in `include/config.h` erhöhen (z. B. `1.1.0` → `1.1.1`).
-2. Auf `main` pushen. Die CI baut `firmware.bin` und lädt sie zusammen mit
-   `version.txt` in das GitLab-Paket `esp8266-firmware/latest`.
-3. Das Gerät prüft 60 Sekunden nach dem Boot und danach alle 24 Stunden, ob
-   eine neuere Version vorliegt.
+1. `FIRMWARE_VERSION` in `include/config.h` erhöhen.
+2. Die CI baut und veröffentlicht `firmware.bin` und `version.txt` im
+   GitLab-Paket `esp8266-firmware/latest`.
+3. Ein Gerät mit OTA-Code prüft nach dem Boot auf eine neuere Version.
+
+> **Wichtig:** Derzeit baut die CI auf `main` das `esp8266`-Environment, das
+> nur das statische Display-Demo enthält. OTA ist in der `mixed_test`- und
+> `ota_test`-Firmware vorhanden; der CI-Build auf `main` erzeugt daher aktuell
+> kein passendes Live-/OTA-Image. Außerdem prüfen die aktuellen OTA-Test-Loops
+> nach dem ersten Check alle 5 Minuten, nicht täglich.
 
 Die Version wird als Semver verglichen; ein Downgrade findet nicht statt.
 Für das Überschreiben des `latest`-Pakets setzt die CI den Header
@@ -306,9 +326,10 @@ Für das Überschreiben des `latest`-Pakets setzt die CI den Header
 ```
 include/config.h           Pins, Haltestellen, Intervalle, Version
 include/efa_client.h       EFA-API-Client
+include/ota_manager.h      WLAN-Verbindung und OTA-Client
 include/display_manager.h  ST7789-Rendering
-include/net_manager.h      WLAN, NTP, OTA
-src/main.cpp               Ablaufsteuerung
+src/main.cpp               statisches Display-Demo
+src/main_mixed_test.cpp    kombinierter EFA-/Display-/OTA-Test
 ```
 
 ## Troubleshooting
@@ -321,8 +342,8 @@ src/main.cpp               Ablaufsteuerung
 | Farben invertiert | `TFT_INVERT` in `include/config.h` umstellen. |
 | Backlight dunkel bei hoher Helligkeit | `TFT_BL_INVERT` in `include/config.h` umstellen. |
 | Rot/Blau vertauscht | `TFT_RGB_ORDER` in `include/config.h` umstellen. |
-| Keine Abfahrten | `stopId` prüfen; Filter (`lineFilter`, `destinationContains`) lockern. |
-| „Zeit nicht synchron“ | WLAN/DNS prüfen; NTP-Server in `net_manager.cpp`. |
+| Keine Abfahrten | `stopId` prüfen; Filter (`lineFilter`, `destinationAny`) lockern. |
+| „Zeit nicht synchron“ | WLAN/DNS und NTP-Synchronisierung prüfen. |
 | OTA lädt nicht | Deploy-Token, `GITLAB_HOST`, `PROJECT_ID` und Paketpfad (`esp8266-firmware`) prüfen. |
 | WLAN instabil | `WiFi.setTxPower(...)` testweise erhöhen; Antenne frei halten. |
 

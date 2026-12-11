@@ -70,3 +70,15 @@ publish_ota:
            --header "Deduplicate: false" \
            --upload-file firmware.bin \
            "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${OTA_PKG}/latest/firmware.bin"
+
+pages:
+  stage: deploy
+  image: alpine:latest
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+  script:
+    - mkdir -p public
+    - cp -r docs/* public/
+  artifacts:
+    paths:
+      - public
