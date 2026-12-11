@@ -139,7 +139,10 @@ constexpr size_t NUM_STATIONS = sizeof(STATIONS) / sizeof(STATIONS[0]);
 
 // Anzeige & Abfrage-Parameter
 constexpr int  MAX_DEPARTURES    = 4;   // 2x Bus 74 (SI) + 2x S2 (BH)
-constexpr int  FETCH_LIMIT       = 4;   // klein halten (ESP8266-Heap; 2 je Station)
+// 6 statt 4: EFA sortiert nach Zeit (linie_dm wird ignoriert); an BH
+// taucht das erste S2 -> Schorndorf erst an Position ~6 auf (gemessen
+// 2026-12-11). 8 waere auch ok, aber die Antwort waechst auf ~27 KB.
+constexpr int  FETCH_LIMIT       = 6;
 constexpr int  MAX_MINUTES_AHEAD = 90;
 constexpr unsigned long FETCH_INTERVAL_MS   = 45UL * 1000UL;
 constexpr unsigned long FETCH_RETRY_MS      = 30UL * 1000UL;
