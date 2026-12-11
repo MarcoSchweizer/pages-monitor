@@ -143,3 +143,19 @@ constexpr int  FETCH_LIMIT       = 8;   // genug Puffer für beide Richtungen
 constexpr int  MAX_MINUTES_AHEAD = 90;
 constexpr unsigned long FETCH_INTERVAL_MS   = 45UL * 1000UL;
 constexpr unsigned long FETCH_RETRY_MS      = 30UL * 1000UL;
+
+// =====================================================================
+// OTA (GitLab Generic Package Registry)
+// ---------------------------------------------------------------------
+// Die CI (main) baut firmware.bin + version.txt und publiziert beide
+// unter …/packages/generic/<OTA_PACKAGE>/latest. Das Gerät vergleicht
+// die Remote-Version (Semver) mit FIRMWARE_VERSION und aktualisiert
+// ggf. per ESP8266HTTPUpdate. Zugangsdaten (Deploy-Token, nur Lesen)
+// stehen in secrets.h; GITLAB_HOST/PROJECT_ID setzt die CI automatisch.
+// =====================================================================
+#define FIRMWARE_VERSION "1.0.0"
+
+constexpr const char* OTA_PACKAGE            = "esp8266-firmware";
+constexpr unsigned long OTA_INITIAL_DELAY_MS = 60UL * 1000UL; // erster Check nach Boot
+constexpr unsigned long OTA_CHECK_INTERVAL_MS = 24UL * 60UL * 60UL * 1000UL; // danach täglich
+constexpr unsigned long OTA_RETRY_MS         = 5UL * 60UL * 1000UL; // nach Fehlversuch

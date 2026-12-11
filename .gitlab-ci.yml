@@ -16,6 +16,7 @@ build_firmware:
   image: python:3.11-slim
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
+    - if: $CI_COMMIT_BRANCH == "feature/ota-test"
   before_script:
     - pip install -U platformio
     - mkdir -p include
@@ -30,11 +31,14 @@ build_firmware:
       #define DEPLOY_TOKEN  "${DEPLOY_TOKEN}"
       EOF
   script:
-    - pio run
+    # main baut die Standard-Firmware, der OTA-Testbranch das ota_test-Env.
+    - if [ "$CI_COMMIT_BRANCH" = "feature/ota-test" ]; then PIO_ENV=ota_test; else PIO_ENV=esp8266; fi
+    - echo "pio run -e $PIO_ENV"
+    - pio run -e "$PIO_ENV"
     - VERSION=$(sed -n 's/.*FIRMWARE_VERSION "\([^"]*\)".*/\1/p' include/config.h)
     - test -n "$VERSION"
     - echo "$VERSION" > version.txt
-    - cp .pio/build/esp8266/firmware.bin firmware.bin
+    - cp ".pio/build/$PIO_ENV/firmware.bin" firmware.bin
   artifacts:
     paths:
       - firmware.bin
@@ -46,6 +50,8 @@ publish_ota:
   image: curlimages/curl:latest
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
+    - if: $CI_COMMIT_BRANCH == "feature/ota-test"
+      when: manual  # kontrolliertes Publizieren im Testbranch (Pipeline-UI)
   needs:
     - build_firmware
   script:
