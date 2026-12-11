@@ -16,6 +16,15 @@ String registryUrl(const char* file) {
   return url;
 }
 
+// Kleine TLS-Puffer (2048/512) sparten auf dem ESP8266 ~14 KB Heap —
+// funktionieren aber nur, wenn der Server MFLN (RFC 6066) unterstuetzt.
+void configureTls(WiFiClientSecure& client) {
+  if (client.probeMaxFragmentLength(GITLAB_HOST, 443, 2048)) {
+    client.setBufferSizes(2048, 512);
+  }
+  client.setInsecure(); // Hobby-Projekt; CA-Pinning spaeter ergänzen.
+}
+
 bool parseSemver(const String& version, int& major, int& minor, int& patch) {
   major = minor = patch = 0;
   return sscanf(version.c_str(), "%d.%d.%d", &major, &minor, &patch) >= 1;
@@ -61,7 +70,7 @@ bool OtaManager::remoteVersionIsNewer(const String& remote,
 
 String OtaManager::fetchRemoteVersion() {
   WiFiClientSecure client;
-  client.setInsecure(); // Hobby-Projekt; CA-Pinning spaeter ergänzen.
+  configureTls(client);
 
   HTTPClient http;
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
@@ -110,7 +119,7 @@ bool OtaManager::checkAndApply() {
                 remoteVersion.c_str());
 
   WiFiClientSecure binClient;
-  binClient.setInsecure();
+  configureTls(binClient);
 
   HTTPClient httpBin;
   httpBin.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);

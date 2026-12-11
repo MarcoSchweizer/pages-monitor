@@ -70,6 +70,7 @@ public:
 
 LGFX        tft;
 LGFX_Sprite rowSpr(&tft);
+bool        rowSprCreated = false;
 
 void drawMiniBusIcon(LGFX_Sprite& spr, int x, int y, uint16_t bgCol) {
   spr.fillRoundRect(x, y, 13, 14, 2, COL_WHITE);
@@ -99,8 +100,9 @@ void DisplayManager::init() {
   tft.setRotation(TFT_ROTATION);
   tft.fillScreen(COL_DFI_BG);
 
-  rowSpr.setColorDepth(16);
-  rowSpr.createSprite(ROW_WIDTH, ROW_HEIGHT);
+  // Das Zeilen-Sprite wird LAZY in renderBoard() erzeugt und danach wieder
+  // freigegeben (8-bit). Ein dauerhaftes 16-bit-Sprite (320x56 = 36 KB)
+  // wuerde dem EFA-/OTA-TLS-Verkehr den Heap nehmen (ESP8266: ~40 KB).
 
   _initialized = true;
 }
@@ -146,7 +148,7 @@ int DisplayManager::height() const {
 }
 
 void DisplayManager::drawDepartureRow(uint8_t rowIdx, const DepartureItem& item) {
-  if (!_initialized || rowIdx >= 3) return;
+  if (!_initialized || rowIdx >= 3 || !rowSprCreated) return;
 
   rowSpr.fillSprite(COL_DFI_BG);
 
@@ -207,7 +209,16 @@ void DisplayManager::drawDepartureRow(uint8_t rowIdx, const DepartureItem& item)
 void DisplayManager::renderBoard(const DepartureItem* items, uint8_t count) {
   if (!_initialized || items == nullptr) return;
   const uint8_t rows = count > 3 ? 3 : count;
+  if (rows == 0) return;
+
+  // Lazy: Sprite nur fuer die Dauer des Renderings belegen. 8-bit spart
+  // weitere 18 KB ggueber 16-bit; Farben werden leicht quantisiert.
+  rowSpr.setColorDepth(8);
+  rowSpr.createSprite(ROW_WIDTH, ROW_HEIGHT);
+  rowSprCreated = true;
   for (uint8_t i = 0; i < rows; ++i) {
     drawDepartureRow(i, items[i]);
   }
+  rowSpr.deleteSprite();
+  rowSprCreated = false;
 }
