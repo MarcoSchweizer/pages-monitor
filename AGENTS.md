@@ -9,10 +9,10 @@ kommerziellen *catch it* inspirierten Bausteinen baut der Besitzer einen
 Desktop-Abfahrtsmonitor für eine Haltestelle. Es läuft out-of-the-box, kann aber
 Schritt für Schritt per eigener Logik, UI- und Audio-Features erweitert werden.
 
-Der Verbund und die Haltestelle sind **konfigurierbar**, so dass derselbe
-Code für verschiedene Nutzer umgesetzt wird. Im Prototyp läuft es mit dem
-KVV (Karlsruhe); das Kit-Ziel ist der VVS (Stuttgart-Fils), z. B.
-„Sielmingen, Kantstraße“.
+Trägerplatine ist ein **ESP8266 NodeMCU v1.0** (ESP-12E). Verbund und
+Haltestelle sind **konfigurierbar**, so dass derselbe Code für verschiedene
+Nutzer umgesetzt wird. Im Prototyp läuft es mit dem **KVV** (Karlsruhe); das
+Kit-Ziel ist der **VVS** (Stuttgart-Fils), z. B. „Sielmingen, Kantstraße“.
 
 ## Arbeitsregeln für opencode-Agenten
 
@@ -23,41 +23,55 @@ KVV (Karlsruhe); das Kit-Ziel ist der VVS (Stuttgart-Fils), z. B.
   erläutern, warum die gewählte Lösung gewählt wurde.
 - **Niemals `include/secrets.h` oder `.env` committen.** Diese enthalten reale
   Zugangsdaten (WLAN, GitLab-Deploy-Token) und sind per `.gitignore` geschützt.
-  Werte nur duch die Vorlage `include/secrets.example.h` anlegen.
-- **Beide Environments beachten:** `[env:esp32c3]` (Ziel/Produktion) und
-  `[env:esp32s3]` (aktueller Test bis der C3 da ist). Anpassungen müssen auf
-  beiden bauen.
+  Werte nur über die Vorlage `include/secrets.example.h` anlegen.
+- **Ziel-Hardware ist der ESP8266 NodeMCU v1.0.** Nicht mit dem früher
+  dokumentierten ESP32-C3/S3 vermischen; die Firmware ist ein reiner
+  ESP8266-Port (siehe `platformio.ini`).
 - **Verbund wird über Konfiguration abgebildet**, nicht über fest verdrahtete
   Haltestellen im Code. KVV-Referenz siehe `include/config.h` — hier sind die
-  Haltestellen/Linien/Richtungen als Daten hinterlegt (nicht hart gecoded).
+  Haltestellen/Linien/Richtungen als Daten hinterlegt (nicht hart gecodet).
 
 ### Build / Flash / Monitor
 
 PlatformIO CLI im DevContainer:
+
 ```bash
 cp include/secrets.example.h include/secrets.h   # einmalig, Werte eintragen
-pio run                                          # Standard (C3)
-pio run -e esp32s3 -t upload --upload-port /dev/ttyUSB0   # S3-Test
-pio device monitor -e esp32s3 --port /dev/ttyUSB0
+pio run                                          # Standard (ESP8266)
+pio run -t upload                                # über Micro-USB
+pio device monitor --baud 115200
 ```
 
-Wichtig am S3-DevKitC-1: `ARDUINO_USB_CDC_ON_BOOT=0` (Serial läuft über UART /
-`ttyUSB0`, nicht über nativen USB-CDC). Falls der Upload scheitert: laufenden
-Monitor schließen, der Port darf nicht belegt sein.
+Wichtig am NodeMCU v1.0:
+- Der Button hängt an `GPIO0` (bootet in den Flash-Modus, wenn er beim
+  Einschalten gehalten wird). Zum Flashen ggf. den Taster loslassen bzw. den
+  FLASH-Taster des Boards nutzen (der schaltet `GPIO0` parallel).
+- Der piezoelektrische Buzzer hängt an `GPIO2`, das beim Boot HIGH sein muss.
+  Ein passiver Piezo kann das nicht auf LOW ziehen, ist also unkritisch.
+
+Hinweis zur Spannungsversorgung: Im normalen Betrieb (also im Gehäuse) läuft das
+Kit über eine **externe USB-C-Buchse** an `VIN`/`GND` — siehe README „Hardware &
+Pinout“. Der Micro-USB ist nur zum Flashen/Seriell gedacht und bleibt frei
+zugänglich (beide Versorgungen stören sich dank der Schottky-Diode auf dem Board
+nicht).
 
 ### Fehlerbilder, die schon gelöst wurden (nicht erneut einführen)
 
 - `IncompleteInput` / „Leere Antwort“ bei großen HTTP-Antworten:
-  `WiFiClientSecure` + `getString()`/`getStream()` brechen ab. Lösung:
-  `writeToStream()` über einen eigenen `StringSink-Stream` (siehe
-  `kvv_client.cpp`) und `FETCH_LIMIT` klein halten (S3-N8 hat kein PSRAM;
-  ~122-KB-Antworten überlaufen den SRAM → `limit` so wählen, dass die Antwort
-  deutlich unter ~64 KB bleibt).
+  `WiFiClientSecure` + `getString()`/`getStream()` brechen auf dem ESP8266 ab
+  (kein chunked body über TLS). Lösung: `writeToStream()` über einen eigenen
+  `StringSink`-Stream (siehe `efa_client.cpp`) und `FETCH_LIMIT` klein halten —
+  das ESP8266 hat nur ~40 KB nutzbaren SRAM, Antworten unter ~30 KB halten.
 - `LoadProhibited`-Panic bei `Serial.printf`: `int64_t` nie mit `%ld` ausgeben
   (ABI-Inkompatibilität). `%lld` mit `(long long)` cast verwenden.
-- Namenskonflikt `NetworkManager` mit der Arduino-Core-Library im C3/Core-3+
-  → im Code wurde die eigene Klasse in `NetManager` umbenannt. Diese Konvention
-  beibehalten.
+- Namenskonflikt `NetworkManager` mit der Arduino-Core-Library des ESP8266-Cores
+  → die eigene Klasse heißt `NetManager`. Diese Konvention beibehalten.
+- Festes HW-SPI: SCK=GPIO14, MOSI=GPIO13. Es gibt **kein** `Ligh_PWM` und kein
+  `spi_host` wie beim ESP32 — die Backlight-Steuerung läuft über einen eigenen
+  GPIO (`PIN_BL`).
+- **GPIO12 (D6) ist frei:** Das ST7789 braucht kein MISO. GPIO12 wird nach
+  `tft.init()` wieder freigegeben (`PIN_GPIO12_FREE`) und bleibt als normaler
+  GPIO nutzbar. **Nicht** DC darauf legen (dafür ist GPIO5/D1).
 
 ## Lernpfad (Quests) – Roadmap für das Kit
 
@@ -85,18 +99,35 @@ ohne Protokoll-/Hardware-Hürden.
 
 ## Hardware (Bausatz-Komponenten)
 
-- **MCU:** ESP32-C3 SuperMini *(aktuell getestet: ESP32-S3-DevKitC-1)*
-- **Display:** 1,9" IPS-TFT (ST7789, 170×320, SPI)
-- **Interaktion:** taktiler Taster (GG gegen `GND`, `INPUT_PULLUP`)
-- **Feedback:** passiver Piezo-Buzzer (PWM/`tone()`)
+- **MCU:** ESP8266 NodeMCU v1.0 (ESP-12E); Versorgung über externe USB-C-Buchse
+  an `VIN`/`GND` (gehäusegebohrt), Micro-USB nur zum Flashen.
+- **Display:** 1,9" IPS-TFT (ST7789, 170×320, SPI); RES am HW-RST
+  (`PIN_RST = -1`), BL auf GPIO16 (`PIN_BL`).
+- **Interaktion:** taktiler Taster (`GPIO0`, gegen `GND`, `INPUT_PULLUP`)
+- **Feedback:** passiver Piezo-Buzzer (`GPIO4`, PWM/`tone()`) — auf GPIO4 statt
+  GPIO2, damit die Onboard-LED an GPIO2 nicht mitblinkt.
+- **Sensor (Level 3):** LDR an `A0` — einziger Analog-Input, misst nur
+  0–1,0 V (Spannungsteiler auf ~1 V Peak auslegen).
 - **Gehäuse:** 3D-Druck mit Aussparungen für Display, Taster, Schall und USB-C
 
-Soll das Kit gebaut/geflasht werden, sind Taster (Button) und Buzzer noch nicht
-im Code angelegt – Lebenszeichen von Level 1, sobald mehr Module dazukommen.
+Taster (Button) und Buzzer sind **noch nicht** im Code angelegt — Lebenszeichen
+des Boards wird ab Level 1 eingebaut.
+
+### Pin-Entscheidungen (HW-Plan, Stand)
+
+- **Display-RES am HW-RST** (`PIN_RST = -1`): Reset passiert nur beim Boot,
+  ein GPIO böte keinen Spielwert.
+- **Layout:** Display-Pins `D0`(BL)+`D1`(DC) nebeneinander, Peripherie-Pins
+  `D2`(Buzzer)+`D3`(Taster) nebeneinander — keine Kreuzung.
+- **BL auf GPIO16** behalten (Software-Dimmen/Aus, Level 3/4); **nicht** an 3V3.
+- Alle GPIOs außer GPIO16 sind interruptfähig (`attachInterrupt`) — es gibt keine
+  separaten Interrupt-Pins.
+- Freie Pins für Erweiterungen: `A0` (LDR), `GPIO12/D6` und `GPIO2/D4` (digital).
+  `TX(1)`/`RX(3)` nur als Notfall, seriell belegt. Fest belegt: `GPIO0` (Taster),
+  `GPIO4` (Buzzer), `GPIO5` (Display-DC).
 
 ## Architektur-Hinweis
 
-Der EFA-API-Client heißt aktuell `kvv_client.*`; für die universelle Nutzung
-(VVS + KVV) ist ein verallgemeinerter Name (z. B. `efa_client`) konsistenter.
-Beim Hinzufügen des VVS-Bausteins `kvv_client.*` nach `efa_client.*`
-umbenennen und Haltestellen/Linien über `config.h` (Template-Daten) halten.
+Der EFA-API-Client heißt aktuell `efa_client.*` (verallgemeinert, nicht an einen
+Verbund gebunden). Für die universelle Nutzung (VVS + KVV) bleiben
+Haltestellen/Linien über `config.h` (Template-Daten) konfigurierbar.

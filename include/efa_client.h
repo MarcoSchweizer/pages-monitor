@@ -14,7 +14,7 @@ struct Departure {
 
 // Generischer EFA-Client (Verbund-unabhängig).
 // Liefert Live-Abfahrten mehrerer Haltestellen, optional gefiltert nach
-// Linie, Ziel und Gleis. Die Richtungslogik läuft lokal, da EFA die
+// Linie, Ziel(en) und Gleis. Die Richtungslogik läuft lokal, da EFA die
 // direction_dm-Semantik nicht zuverlässig abbildet.
 class EfaClient {
 public:

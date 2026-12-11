@@ -1,264 +1,224 @@
-#include "config.h"
-
-#if defined(COMPONENT_DISPLAY) && COMPONENT_DISPLAY
-
-#include "display_manager.h"
-
+#include <Arduino.h>
+#define LGFX_USE_V1
 #include <LovyanGFX.hpp>
-#include <time.h>
+
+#include "config.h"
+#include "display_manager.h"
 
 namespace {
 
 // ---------------------------------------------------------------------
-// Farbpalette (RGB565)
+// DFI-Farbpalette (RGB565)
 // ---------------------------------------------------------------------
-constexpr uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b) {
-  return static_cast<uint16_t>(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
-}
+constexpr uint16_t COL_DFI_BG   = 0x18EB; // Tiefes DFI-Dunkelblau
+constexpr uint16_t COL_DIVIDER  = 0x5B33; // Trennlinie
+constexpr uint16_t COL_BUS_BLUE = 0x03B9; // VVS Bus-Blau
+constexpr uint16_t COL_S2_RED   = 0xE8E4; // VVS S2-Rot
+//constexpr uint16_t COL_WHITE    = 0xFFFF;
+constexpr uint16_t COL_LIVE_GRN = 0x6F53; // Echtzeit-Grün (< 5 Min)
 
-constexpr uint16_t COL_BG        = rgb565(8, 12, 18);
-constexpr uint16_t COL_ROW_ALT   = rgb565(14, 20, 30);
-constexpr uint16_t COL_HEADER    = rgb565(18, 26, 38);
-constexpr uint16_t COL_TEXT      = rgb565(235, 238, 242);
-constexpr uint16_t COL_MUTED     = rgb565(145, 155, 170);
-constexpr uint16_t COL_ACCENT    = rgb565(255, 150, 0);
-constexpr uint16_t COL_GREEN     = rgb565(0, 210, 120);
-constexpr uint16_t COL_RED       = rgb565(235, 55, 70);
-constexpr uint16_t COL_SEP       = rgb565(40, 50, 65);
+constexpr int ROW_WIDTH  = 320;
+constexpr int ROW_HEIGHT = 56;
 
-constexpr int ROW_TOP    = 28;
-constexpr int ROW_HEIGHT = (TFT_HEIGHT - ROW_TOP) / MAX_DEPARTURES;
-
+// ---------------------------------------------------------------------
+// LGFX-Panelklasse (ST7789 170x320) – Konfiguration aus config.h
+// ---------------------------------------------------------------------
 class LGFX : public lgfx::LGFX_Device {
   lgfx::Panel_ST7789 _panel_instance;
-  lgfx::Bus_SPI _bus_instance;
+  lgfx::Bus_SPI      _bus_instance;
 
 public:
-  LGFX() {
+  LGFX(void) {
     {
-      // ESP8266: feste HW-SPI-Pins SCK=14, MOSI=13. Es gibt kein spi_host
-      // und kein Light_PWM wie beim ESP32. DC frei belegbar.
       auto cfg = _bus_instance.config();
-      cfg.spi_mode = TFT_SPI_MODE;
-      cfg.freq_write = TFT_SPI_FREQ_WRITE;
-      cfg.freq_read = 10000000;
-      cfg.pin_sclk = PIN_SCK;
-      cfg.pin_mosi = PIN_MOSI;
-      cfg.pin_miso = -1;
-      cfg.pin_dc = PIN_DC;
-      cfg.spi_3wire = false;
+      cfg.spi_mode   = TFT_SPI_MODE;
+      cfg.spi_3wire  = false;
+      cfg.freq_write = TFT_SPI_FREQ;
+      cfg.freq_read  = TFT_SPI_FREQ;
+      cfg.pin_sclk   = PIN_SCK;
+      cfg.pin_mosi   = PIN_MOSI;
+      cfg.pin_miso   = PIN_MISO;
+      cfg.pin_dc     = PIN_DC;
       _bus_instance.config(cfg);
       _panel_instance.setBus(&_bus_instance);
     }
+
     {
       auto cfg = _panel_instance.config();
-      cfg.pin_cs = PIN_CS;
-      cfg.pin_rst = PIN_RST;
-      cfg.panel_width = 170;
-      cfg.panel_height = 320;
-      cfg.offset_x = TFT_OFFSET_X;
-      cfg.offset_y = TFT_OFFSET_Y;
-      cfg.invert = TFT_INVERT;
-      cfg.rgb_order = TFT_RGB_ORDER;
-      cfg.readable = false;
+      cfg.pin_cs           = PIN_CS;
+      cfg.pin_rst          = PIN_RST;
+      cfg.pin_busy         = -1;
+      cfg.memory_width     = TFT_MEM_WIDTH;
+      cfg.memory_height    = TFT_MEM_HEIGHT;
+      cfg.panel_width      = TFT_WIDTH;
+      cfg.panel_height     = TFT_HEIGHT;
+      cfg.offset_x         = TFT_OFFSET_X;
+      cfg.offset_y         = TFT_OFFSET_Y;
+      cfg.offset_rotation  = 0;
+      cfg.dummy_read_pixel = TFT_DUMMY_READ_PIXEL;
+      cfg.dummy_read_bits  = TFT_DUMMY_READ_BITS;
+      cfg.readable         = TFT_READABLE;
+      cfg.invert           = TFT_INVERT;
+      cfg.rgb_order        = TFT_RGB_ORDER;
+      cfg.dlen_16bit       = TFT_DLEN_16BIT;
+      cfg.bus_shared       = TFT_BUS_SHARED;
       _panel_instance.config(cfg);
     }
     setPanel(&_panel_instance);
   }
 };
 
-LGFX tft;
+LGFX        tft;
+LGFX_Sprite rowSpr(&tft);
+bool        rowSprCreated = false;
 
-uint16_t lineColor(const String& line) {
-  if (line.startsWith("S")) return rgb565(0, 150, 80); // S-Bahn
-  switch (line.toInt()) {
-    case 1:  return rgb565(220, 30, 45);
-    case 2:  return rgb565(0, 100, 190);
-    case 3:  return rgb565(130, 60, 150);
-    case 4:  return rgb565(240, 150, 0);
-    case 5:  return rgb565(150, 85, 40);
-    case 6:  return rgb565(0, 150, 160);
-    case 7:  return rgb565(200, 80, 0);
-    case 8:  return rgb565(110, 115, 125);
-    case 9:  return rgb565(100, 60, 140);
-    default: return rgb565(70, 80, 95);
-  }
+void drawMiniBusIcon(LGFX_Sprite& spr, int x, int y, uint16_t bgCol) {
+  spr.fillRoundRect(x, y, 13, 14, 2, COL_WHITE);
+  spr.fillRect(x + 2, y + 3, 9, 5, bgCol);
+  spr.fillCircle(x + 3, y + 11, 1, bgCol);
+  spr.fillCircle(x + 9, y + 11, 1, bgCol);
+  spr.fillRect(x + 2, y + 14, 2, 2, COL_WHITE);
+  spr.fillRect(x + 9, y + 14, 2, 2, COL_WHITE);
 }
 
-uint16_t contrastText(uint16_t background) {
-  const int r = (background >> 11) & 0x1F;
-  const int g = (background >> 5) & 0x3F;
-  const int b = background & 0x1F;
-  return (r * 3 + g * 6 + b) > 260 ? COL_BG : TFT_WHITE;
-}
-
-String foldUmlauts(String text) {
-  text.replace("ä", "ae");
-  text.replace("ö", "oe");
-  text.replace("ü", "ue");
-  text.replace("Ä", "Ae");
-  text.replace("Ö", "Oe");
-  text.replace("Ü", "Ue");
-  text.replace("ß", "ss");
-  return text;
-}
-
-String fitText(const String& text, int maxWidth) {
-  if (tft.textWidth(text.c_str()) <= maxWidth) return text;
-
-  String cut = text;
-  const char* dots = "...";
-  while (cut.length() > 0 && tft.textWidth((cut + dots).c_str()) > maxWidth) {
-    cut.remove(cut.length() - 1);
-  }
-  return cut + dots;
+void drawLiveWaves(LGFX_Sprite& spr, int cx, int cy, uint16_t col) {
+  spr.drawArc(cx, cy, 4,  5,  180, 270, col);
+  spr.drawArc(cx, cy, 8,  9,  180, 270, col);
+  spr.drawArc(cx, cy, 12, 13, 180, 270, col);
 }
 
 } // namespace
 
 void DisplayManager::init() {
-  // ESP8266: Hintergrundbeleuchtung ist ein eigener GPIO (ON/OFF), da
-  // LovyanGFX auf ESP8266 kein Light_PWM bereitstellt.
-  pinMode(PIN_BL, OUTPUT);
-  digitalWrite(PIN_BL, HIGH);
+  beginBacklight();
 
   tft.init();
-  tft.setRotation(TFT_ROTATION); // 320 x 170 Querformat
-  tft.setColorDepth(16);
-  tft.fillScreen(COL_BG);
+  // GPIO12 (D6, HW-MISO): nach SPI-Init freigeben, sonst bleibt das Panel
+  // schwarz. Damit ist GPIO12 als freier GPIO nutzbar (kein MISO noetig).
+  releaseGpio12();
+
+  tft.setRotation(TFT_ROTATION);
+  tft.fillScreen(COL_DFI_BG);
+
+  // Das Zeilen-Sprite wird LAZY in renderBoard() erzeugt und danach wieder
+  // freigegeben (8-bit). Ein dauerhaftes 16-bit-Sprite (320x56 = 36 KB)
+  // wuerde dem EFA-/OTA-TLS-Verkehr den Heap nehmen (ESP8266: ~40 KB).
+
   _initialized = true;
 }
 
-void DisplayManager::showStatus(const String& title, const String& subtitle,
-                                uint16_t accent) {
+void DisplayManager::beginBacklight() {
+  pinMode(PIN_BL, OUTPUT);
+  digitalWrite(PIN_BL, HIGH);
+}
+
+void DisplayManager::releaseGpio12() {
+  pinMode(PIN_GPIO12_FREE, OUTPUT);
+}
+
+void DisplayManager::clear(uint16_t color) {
   if (!_initialized) return;
-  if (accent == 0) accent = COL_ACCENT;
-
-  tft.startWrite();
-  tft.fillScreen(COL_BG);
-  tft.fillRect(0, 0, TFT_WIDTH, 6, accent);
-  tft.fillRect(0, TFT_HEIGHT - 6, TFT_WIDTH, 6, accent);
-
-  tft.setTextDatum(lgfx::textdatum_t::middle_center);
-  tft.setFont(&lgfx::fonts::FreeSansBold12pt7b);
-  tft.setTextColor(COL_TEXT, COL_BG);
-  tft.drawString(fitText(foldUmlauts(title), 300).c_str(), TFT_WIDTH / 2, 64);
-
-  if (subtitle.length() > 0) {
-    tft.setFont(&lgfx::fonts::FreeSans9pt7b);
-    tft.setTextColor(COL_MUTED, COL_BG);
-    tft.drawString(fitText(foldUmlauts(subtitle), 290).c_str(), TFT_WIDTH / 2, 96);
-  }
-  tft.endWrite();
+  tft.fillScreen(color);
 }
 
-void DisplayManager::drawHeader(bool online, bool stale) {
-  tft.fillRect(0, 0, TFT_WIDTH, 26, COL_HEADER);
-  tft.fillRect(0, 0, 4, 26, COL_ACCENT);
-
-  const uint16_t statusColor =
-      !online ? COL_RED : (stale ? COL_ACCENT : COL_GREEN);
-  tft.fillCircle(14, 13, 4, statusColor);
-
-  tft.setFont(&lgfx::fonts::FreeSansBold9pt7b);
-  tft.setTextDatum(lgfx::textdatum_t::middle_left);
-  tft.setTextColor(COL_TEXT, COL_HEADER);
-  tft.drawString("ABFAHRTEN", 24, 13);
-
-  time_t now = 0;
-  time(&now);
-  struct tm localTime = {};
-  localtime_r(&now, &localTime);
-  char clock[6];
-  snprintf(clock, sizeof(clock), "%02d:%02d", localTime.tm_hour, localTime.tm_min);
-
-  tft.setTextDatum(lgfx::textdatum_t::middle_right);
-  tft.setTextColor(!online ? COL_RED : (stale ? COL_ACCENT : COL_TEXT), COL_HEADER);
-  tft.drawString(clock, TFT_WIDTH - 8, 13);
-
-  tft.drawFastHLine(0, 26, TFT_WIDTH, COL_SEP);
-}
-
-void DisplayManager::drawRow(int index, const Departure& departure, int minutes) {
-  const int y = ROW_TOP + index * ROW_HEIGHT;
-  const int centerY = y + ROW_HEIGHT / 2;
-  const uint16_t background = (index % 2 == 0) ? COL_BG : COL_ROW_ALT;
-  const uint16_t badgeColor = lineColor(departure.line);
-
-  // Linien-Badge
-  tft.fillRoundRect(4, y + 2, 42, ROW_HEIGHT - 4, 5, badgeColor);
-  tft.setTextDatum(lgfx::textdatum_t::middle_center);
-  tft.setFont(&lgfx::fonts::FreeSansBold9pt7b);
-  tft.setTextColor(contrastText(badgeColor), badgeColor);
-  String line = departure.line.substring(0, 3);
-  tft.drawString(line.c_str(), 25, centerY);
-
-  // Ziel
-  tft.setTextDatum(lgfx::textdatum_t::middle_left);
-  tft.setFont(&lgfx::fonts::FreeSans9pt7b);
-  tft.setTextColor(COL_TEXT, background);
-  String destination = fitText(foldUmlauts(departure.destination), 180);
-  tft.drawString(destination.c_str(), 52, centerY);
-
-  // Haltestellen-Kürzel
-  tft.setTextColor(COL_MUTED, background);
-  tft.drawString(departure.stationCode.c_str(), 238, centerY);
-
-  // Echtzeit-Punkt
-  tft.fillCircle(260, centerY, 3,
-                 departure.isRealtime ? COL_GREEN : COL_SEP);
-
-  // Minuten rechtsbündig
-  String minuteText = (minutes <= 0) ? "jetzt" : String(minutes) + " min";
-  tft.setTextDatum(lgfx::textdatum_t::middle_right);
-  tft.setFont(&lgfx::fonts::FreeSansBold9pt7b);
-  tft.setTextColor(departure.isRealtime ? COL_GREEN : COL_MUTED, background);
-  tft.drawString(minuteText.c_str(), TFT_WIDTH - 6, centerY);
-
-  tft.drawFastHLine(4, y + ROW_HEIGHT - 1, TFT_WIDTH - 8, COL_SEP);
-}
-
-void DisplayManager::renderDepartures(const std::vector<Departure>& departures,
-                                      bool online, bool stale) {
+void DisplayManager::fill(uint16_t color) {
   if (!_initialized) return;
-
-  tft.startWrite();
-  drawHeader(online, stale);
-
-  time_t now = 0;
-  time(&now);
-
-  for (int i = 0; i < MAX_DEPARTURES; ++i) {
-    const int rowY = ROW_TOP + i * ROW_HEIGHT;
-    const uint16_t background = (i % 2 == 0) ? COL_BG : COL_ROW_ALT;
-    tft.fillRect(0, rowY, TFT_WIDTH, ROW_HEIGHT, background);
-
-    if (i >= static_cast<int>(departures.size())) continue;
-
-    const long diffSeconds =
-        static_cast<long>(departures[i].departureEpoch - now);
-    if (diffSeconds < -30) continue; // in der Zwischenzeit abgefahren
-
-    const int minutes = diffSeconds <= 0 ? 0 : static_cast<int>(diffSeconds / 60);
-    drawRow(i, departures[i], minutes);
-  }
-
-  if (departures.empty()) {
-    tft.fillRect(20, 74, TFT_WIDTH - 40, 60, COL_BG);
-
-    tft.setTextDatum(lgfx::textdatum_t::middle_center);
-    tft.setFont(&lgfx::fonts::FreeSansBold12pt7b);
-    tft.setTextColor(stale ? COL_MUTED : COL_TEXT);
-    tft.drawString(stale ? "Keine Daten" : "Keine Abfahrten", TFT_WIDTH / 2, 92);
-
-    tft.setFont(&lgfx::fonts::FreeSans9pt7b);
-    tft.setTextColor(COL_MUTED);
-    tft.drawString(stale ? "Verbindung wird wiederhergestellt"
-                         : "in den naechsten 90 Minuten",
-                   TFT_WIDTH / 2, 120);
-  }
-
-  tft.endWrite();
+  tft.fillScreen(color);
 }
 
-#endif // COMPONENT_DISPLAY
+void DisplayManager::drawString(const char* text, int x, int y, uint8_t size,
+                                uint16_t color) {
+  if (!_initialized) return;
+  tft.setTextSize(size);
+  tft.setTextColor(color);
+  tft.setCursor(x, y);
+  tft.println(text);
+}
+
+void DisplayManager::setRotation(int rotation) {
+  if (_initialized) tft.setRotation(rotation);
+}
+
+int DisplayManager::width() const {
+  return tft.width();
+}
+
+int DisplayManager::height() const {
+  return tft.height();
+}
+
+void DisplayManager::drawDepartureRow(uint8_t rowIdx, const DepartureItem& item) {
+  if (!_initialized || rowIdx >= 3 || !rowSprCreated) return;
+
+  rowSpr.fillSprite(COL_DFI_BG);
+
+  // 1. Linien-Badge links
+  const int bx = 8, by = 10, bw = 58, bh = 36;
+  const uint16_t badgeCol = item.isSBahn ? COL_S2_RED : COL_BUS_BLUE;
+  rowSpr.fillRoundRect(bx, by, bw, bh, 7, badgeCol);
+  rowSpr.setTextColor(COL_WHITE);
+
+  if (item.isSBahn) {
+    rowSpr.setTextDatum(lgfx::textdatum_t::middle_center);
+    rowSpr.setFont(&fonts::FreeSansBold12pt7b);
+    rowSpr.drawString(item.line, bx + bw / 2, by + bh / 2);
+  } else {
+    rowSpr.setTextDatum(lgfx::textdatum_t::middle_left);
+    rowSpr.setFont(&fonts::FreeSansBold12pt7b);
+    rowSpr.drawString(item.line, bx + 6, by + bh / 2);
+    drawMiniBusIcon(rowSpr, bx + bw - 18, by + 10, badgeCol);
+  }
+
+  // 2. Zielhaltestelle (inkl. ä, ö, ü, ß)
+  rowSpr.setTextDatum(lgfx::textdatum_t::middle_left);
+  rowSpr.setFont(&fonts::DejaVu18);
+  rowSpr.setTextColor(COL_WHITE);
+  rowSpr.drawString(item.destination, 76, ROW_HEIGHT / 2);
+
+  // 3. Abfahrtszeit rechts (überdeckt zu lange Haltestellennamen sauber)
+  const int rightAreaX = 225;
+  rowSpr.fillRect(rightAreaX, 0, ROW_WIDTH - rightAreaX, ROW_HEIGHT, COL_DFI_BG);
+
+  const bool highlightSoon = item.isLive && item.minutes <= 5;
+  const uint16_t timeCol   = highlightSoon ? COL_LIVE_GRN : COL_WHITE;
+  rowSpr.setTextColor(timeCol);
+
+  rowSpr.setTextDatum(lgfx::textdatum_t::bottom_right);
+  rowSpr.setFont(&fonts::FreeSans9pt7b);
+  rowSpr.drawString("min", ROW_WIDTH - 8, ROW_HEIGHT / 2 + 11);
+
+  char minBuf[8];
+  snprintf(minBuf, sizeof(minBuf), "%d", item.minutes);
+  rowSpr.setFont(&fonts::FreeSansBold12pt7b);
+  const int numRightX = ROW_WIDTH - 42;
+  rowSpr.drawString(minBuf, numRightX, ROW_HEIGHT / 2 + 12);
+
+  if (item.isLive) {
+    const int numWidth = rowSpr.textWidth(minBuf);
+    drawLiveWaves(rowSpr, numRightX - numWidth - 2, ROW_HEIGHT / 2 - 2, timeCol);
+  }
+
+  // 4. Trennlinie unten (für Zeile 0 und 1)
+  if (rowIdx < 2) {
+    rowSpr.drawFastHLine(0, ROW_HEIGHT - 1, ROW_WIDTH, COL_DIVIDER);
+  }
+
+  rowSpr.pushSprite(0, rowIdx * ROW_HEIGHT + 1);
+}
+
+void DisplayManager::renderBoard(const DepartureItem* items, uint8_t count) {
+  if (!_initialized || items == nullptr) return;
+  const uint8_t rows = count > 3 ? 3 : count;
+  if (rows == 0) return;
+
+  // Lazy: Sprite nur fuer die Dauer des Renderings belegen. 8-bit spart
+  // weitere 18 KB ggueber 16-bit; Farben werden leicht quantisiert.
+  rowSpr.setColorDepth(8);
+  rowSpr.createSprite(ROW_WIDTH, ROW_HEIGHT);
+  rowSprCreated = true;
+  for (uint8_t i = 0; i < rows; ++i) {
+    drawDepartureRow(i, items[i]);
+  }
+  rowSpr.deleteSprite();
+  rowSprCreated = false;
+}

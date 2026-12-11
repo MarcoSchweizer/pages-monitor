@@ -11,12 +11,7 @@
 
 namespace {
 
-// ---------------------------------------------------------------------
-// UTC-Zeit ohne Abhängigkeit von der lokalen Zeitzone parsen.
-// Die EFA-API liefert z. B. "2026-11-25T13:22:00Z".
-// ---------------------------------------------------------------------
 int64_t daysFromCivil(int y, unsigned m, unsigned d) {
-  // Howard Hinnants civil_from_days, days since 1970-01-01
   y -= (m <= 2);
   const int era = (y >= 0 ? y : y - 399) / 400;
   const unsigned yoe = static_cast<unsigned>(y - era * 400);
@@ -44,8 +39,6 @@ bool parseIsoUtc(const char* iso, time_t& out) {
                       86400LL +
                   hour * 3600LL + minute * 60LL + second;
 
-  // Optionalen Offset ("+02:00", "-0500") berücksichtigen. Ein "Z" oder
-  // fehlender Suffix bedeutet UTC.
   const char* p = iso + 19;
   if (*p == '+' || *p == '-') {
     int offHour = 0, offMinute = 0;
@@ -70,12 +63,20 @@ bool containsIgnoreCase(const String& haystack, const char* needle) {
   return h.indexOf(n) >= 0;
 }
 
+bool destinationAnyMatches(const String& destination,
+                           const char* const* destinationAny) {
+  if (!destinationAny || !destinationAny[0]) return true;
+  for (const char* const* p = destinationAny; *p; ++p) {
+    if (containsIgnoreCase(destination, *p)) return true;
+  }
+  return false;
+}
+
 bool lineMatches(const String& line, const char* filter) {
   if (!filter || !*filter) return true;
   String f(filter);
   if (line.equalsIgnoreCase(f)) return true;
 
-  // "S" matcht S1..S9, "1" dagegen nur exakt Linie 1 (nicht 10).
   if (f.length() == 1 && isalpha(static_cast<unsigned char>(f[0]))) {
     return line.startsWith(f);
   }
@@ -84,36 +85,6 @@ bool lineMatches(const String& line, const char* filter) {
     return line.startsWith(f);
   }
   return false;
-}
-
-// Reiner Schreibziel-Typ für HTTPClient::writeToStream(): sammelt den
-// HTTP-Body byteweise in einen Arduino String. writeToStream() handlersch das
-// TLS-Lesen intern korrekt ab (robuster als manuelles available()/getString()).
-class StringSink : public Stream {
-public:
-  size_t write(uint8_t b) override {
-    _data += (char)b;
-    return 1;
-  }
-  size_t write(const uint8_t* buf, size_t size) override {
-    for (size_t i = 0; i < size; ++i) _data += (char)buf[i];
-    return size;
-  }
-  int available() override { return 0; }
-  int read() override { return -1; }
-  int peek() override { return -1; }
-  void flush() override {}
-  const String& data() const { return _data; }
-  void clear() { _data = ""; }
-
-private:
-  String _data;
-};
-
-// Präfix, den manche Verbünde in den Zielnamen einfügen (je nach Verbund).
-void stripDestinationPrefix(String& destination) {
-  destination.replace("Karlsruhe, ", "");
-  destination.replace("Karlsruhe ", "");
 }
 
 } // namespace
@@ -130,11 +101,21 @@ bool EfaClient::fetchStation(const StationConfig& station, time_t now,
   url += "&name_dm=";
   url += station.stopId;
 
+  // Wenn eine konkrete Linie ohne Wildcard konfiguriert ist (z.B. "74" oder "S2"),
+  // hilft line_dm der EFA-API, weniger fremde Linien mitzuschicken.
+  if (station.lineFilter && *station.lineFilter &&
+      strchr(station.lineFilter, '*') == nullptr &&
+      strlen(station.lineFilter) > 1) {
+    url += "&line_dm=";
+    url += station.lineFilter;
+  }
+
   WiFiClientSecure client;
-  client.setInsecure(); // Hobby-Projekt; für Produktion CA-Pinning ergänzen.
+  client.setInsecure();
+  client.setBufferSizes(2048, 512); // Spart ~14 KB Heap & verhindert große TLS-Staus
 
   HTTPClient http;
-  http.setTimeout(9000); // ESP8266-HTTPClient kennt kein separates Verbindungs-Timeout
+  http.setTimeout(9000);
   http.setReuse(false);
   http.setUserAgent("catch-it-esp8266/1.2");
 
@@ -144,15 +125,15 @@ bool EfaClient::fetchStation(const StationConfig& station, time_t now,
   }
 
   const int httpCode = http.GET();
-  Serial.printf("[EFA] %s: HTTP %d, ContentLength=%d\n", station.shortCode,
-                httpCode, http.getSize());
+  const int want = http.getSize();
+  Serial.printf("[EFA] %s: HTTP %d, ContentLength=%d, Heap=%u\n",
+                station.shortCode, httpCode, want, ESP.getFreeHeap());
   if (httpCode != HTTP_CODE_OK) {
     _lastError = "HTTP " + String(httpCode);
     http.end();
     return false;
   }
 
-  // Nur die tatsächlich benötigten Felder deserialisieren.
   JsonDocument filter;
   filter["stopEvents"][0]["departureTimePlanned"] = true;
   filter["stopEvents"][0]["departureTimeEstimated"] = true;
@@ -161,13 +142,54 @@ bool EfaClient::fetchStation(const StationConfig& station, time_t now,
   filter["stopEvents"][0]["transportation"]["destination"]["name"] = true;
   filter["stopEvents"][0]["location"]["properties"]["platformName"] = true;
 
-  // Vollständigen Body über writeToStream() sammeln und dann parsen.
-  StringSink sink;
-  http.writeToStream(&sink);
+  // Chunk-basiertes Lesen über readBytes(): zieht BearSSL-Records auch dann
+  // sauber leer, wenn client.connected() bereits auf 0 gewechselt ist.
+  String body;
+  if (want > 0) {
+    body.reserve(want + 1);
+  } else {
+    body.reserve(4096);
+  }
+
+  WiFiClient* stream = http.getStreamPtr();
+  stream->setTimeout(1500); // Timeout pro readBytes-Block in ms
+
+  uint8_t buf[512];
+  const uint32_t deadline = millis() + 15000UL;
+  uint32_t lastDataAt = millis();
+
+  while (millis() < deadline) {
+    if (want > 0 && (int)body.length() >= want) break;
+
+    size_t toRead = sizeof(buf);
+    if (want > 0) {
+      const size_t remaining = static_cast<size_t>(want - body.length());
+      if (remaining < toRead) toRead = remaining;
+    }
+
+    // readBytes() ruft intern client.read() auf und entschlüsselt damit auch
+    // verbleibende TLS-Records, selbst wenn stream->available() kurz 0 meldet.
+    const size_t n = stream->readBytes(buf, toRead);
+    if (n > 0) {
+      body.concat(reinterpret_cast<const char*>(buf), n);
+      lastDataAt = millis();
+    } else {
+      // Wenn keine Bytes mehr kommen und Socket getrennt + >1.5s Stille -> fertig
+      if (!client.connected() && (millis() - lastDataAt) > 1500UL) break;
+      yield();
+    }
+  }
+
+  Serial.printf("  [EFA-DBG] read=%d want=%d connected=%d\n",
+                (int)body.length(), want, (int)client.connected());
   http.end();
-  const String& body = sink.data();
+
   if (body.length() == 0) {
     _lastError = "Leere Antwort";
+    return false;
+  }
+  if (want > 0 && (int)body.length() < want) {
+    _lastError = "Unvollstaendig (" + String(body.length()) + "/" + String(want) + ")";
     return false;
   }
 
@@ -175,13 +197,21 @@ bool EfaClient::fetchStation(const StationConfig& station, time_t now,
   const DeserializationError err =
       deserializeJson(doc, body, DeserializationOption::Filter(filter));
 
+  // body sofort freigeben, bevor wir den Vektor befüllen
+  body = String();
+
   if (err) {
     _lastError = String("JSON: ") + err.c_str();
     return false;
   }
 
+  int addedForStation = 0;
   JsonArray events = doc["stopEvents"].as<JsonArray>();
   for (JsonObject event : events) {
+    // Maximal 2 Treffer pro Station übernehmen, damit z.B. SI und BH
+    // jeweils sicher mit 2 Fahrten vertreten sind.
+    if (addedForStation >= 2) break;
+
     const char* estimated = event["departureTimeEstimated"];
     const char* planned = event["departureTimePlanned"];
     const char* iso = (estimated && *estimated) ? estimated : planned;
@@ -193,20 +223,19 @@ bool EfaClient::fetchStation(const StationConfig& station, time_t now,
     if (diffSeconds < -30 || diffSeconds > MAX_MINUTES_AHEAD * 60L) continue;
 
     String line = event["transportation"]["number"] | "?";
-    String destination = event["transportation"]["destination"]["name"] | "Unbekannt";
+    String destination =
+        event["transportation"]["destination"]["name"] | "Unbekannt";
     String platform = event["location"]["properties"]["platformName"] | "";
     line.trim();
     destination.trim();
     platform.trim();
 
     if (!lineMatches(line, station.lineFilter)) continue;
-    if (!containsIgnoreCase(destination, station.destinationContains)) continue;
+    if (!destinationAnyMatches(destination, station.destinationAny)) continue;
     if (station.platformFilter && *station.platformFilter &&
         !platform.equalsIgnoreCase(station.platformFilter)) {
       continue;
     }
-
-    stripDestinationPrefix(destination);
 
     Departure departureEntry;
     departureEntry.line = line;
@@ -216,15 +245,16 @@ bool EfaClient::fetchStation(const StationConfig& station, time_t now,
     departureEntry.departureEpoch = departure;
     departureEntry.isRealtime = (estimated && *estimated);
     outDepartures.push_back(departureEntry);
+    ++addedForStation;
 
-    Serial.printf("  [EFA] %-2s %s -> %-12s %lldmin %s\n",
+    Serial.printf("  [EFA] %-2s %s -> %-16s %lldmin %s\n",
                   station.shortCode, line.c_str(), destination.c_str(),
                   (long long)(departure - now) / 60,
                   platform.length() > 0 ? platform.c_str() : "");
   }
 
-  Serial.printf("[EFA] %s: %d Abfahrten\n", station.shortCode,
-                static_cast<int>(outDepartures.size()));
+  Serial.printf("[EFA] %s: %d Abfahrten uebernommen\n", station.shortCode,
+                addedForStation);
 
   return true;
 }
@@ -241,7 +271,7 @@ bool EfaClient::fetchDepartures(std::vector<Departure>& outDepartures) {
   }
 
   std::vector<Departure> all;
-  all.reserve(NUM_STATIONS * FETCH_LIMIT);
+  all.reserve(NUM_STATIONS * 2);
 
   bool anyStationOk = false;
   for (size_t i = 0; i < NUM_STATIONS; ++i) {
