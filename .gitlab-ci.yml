@@ -11,12 +11,14 @@ cache:
     - .cache/pip
     - .cache/platformio
 
+# Baut auf `main` (stable) und `dev` (Entwicklung) dieselbe Firmware,
+# jeweils in das zum Branch passende OTA-Paket (siehe publish_ota).
 build_firmware:
   stage: build
   image: python:3.11-slim
   rules:
+    - if: $CI_COMMIT_BRANCH == "dev"
     - if: $CI_COMMIT_BRANCH == "main"
-    - if: $CI_COMMIT_BRANCH == "feature/ota-test"
   before_script:
     - pip install -U platformio
     - mkdir -p include
@@ -31,8 +33,7 @@ build_firmware:
       #define DEPLOY_TOKEN  "${DEPLOY_TOKEN}"
       EOF
   script:
-    # main baut die Standard-Firmware, der OTA-Testbranch die Mixed-Firmware.
-    - if [ "$CI_COMMIT_BRANCH" = "feature/ota-test" ]; then PIO_ENV=mixed_test; else PIO_ENV=esp8266; fi
+    - if [ "$CI_COMMIT_BRANCH" = "dev" ]; then PIO_ENV=firmware_dev; else PIO_ENV=firmware; fi
     - echo "pio run -e $PIO_ENV"
     - pio run -e "$PIO_ENV"
     - VERSION=$(sed -n 's/.*FIRMWARE_VERSION "\([^"]*\)".*/\1/p' include/config.h)
@@ -45,24 +46,27 @@ build_firmware:
       - version.txt
     expire_in: 1 hour
 
+# Veröffentlicht nur von main/dev in das jeweils zugehörige Paket.
+# main -> esp8266-firmware, dev -> esp8266-firmware-dev (eigener Kanal,
+# damit Testgeräte nicht versehentlich stabile Stände überschreiben).
 publish_ota:
   stage: deploy
   image: curlimages/curl:latest
   rules:
+    - if: $CI_COMMIT_BRANCH == "dev"
     - if: $CI_COMMIT_BRANCH == "main"
-    - if: $CI_COMMIT_BRANCH == "feature/ota-test"
-      when: manual  # kontrolliertes Publizieren im Testbranch (Pipeline-UI)
   needs:
     - build_firmware
   script:
+    - if [ "$CI_COMMIT_BRANCH" = "dev" ]; then OTA_PKG=esp8266-firmware-dev; else OTA_PKG=esp8266-firmware; fi
     # Deduplicate: false erlaubt das Überschreiben des "latest"-Pakets.
     - |
       curl --fail --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
            --header "Deduplicate: false" \
            --upload-file version.txt \
-           "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/esp8266-firmware/latest/version.txt"
+           "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${OTA_PKG}/latest/version.txt"
     - |
       curl --fail --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
            --header "Deduplicate: false" \
            --upload-file firmware.bin \
-           "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/esp8266-firmware/latest/firmware.bin"
+           "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${OTA_PKG}/latest/firmware.bin"
