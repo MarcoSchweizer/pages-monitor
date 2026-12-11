@@ -150,15 +150,19 @@ constexpr unsigned long FETCH_RETRY_MS      = 30UL * 1000UL;
 // =====================================================================
 // OTA (GitLab Generic Package Registry)
 // ---------------------------------------------------------------------
-// Die CI (main) baut firmware.bin + version.txt und publiziert beide
-// unter …/packages/generic/<OTA_PACKAGE>/latest. Das Gerät vergleicht
-// die Remote-Version (Semver) mit FIRMWARE_VERSION und aktualisiert
-// ggf. per ESP8266HTTPUpdate. Zugangsdaten (Deploy-Token, nur Lesen)
-// stehen in secrets.h; GITLAB_HOST/PROJECT_ID setzt die CI automatisch.
+// Die CI baut die Firmware je Kanal mit eigenem Paketnamen:
+//   main -> esp8266-firmware, dev -> esp8266-firmware-dev
+// Das Gerät vergleicht die Remote-Version (Semver) mit FIRMWARE_VERSION
+// und aktualisiert ggf. per ESP8266HTTPUpdate. Zugangsdaten (Deploy-Token,
+// nur Lesen) stehen in secrets.h; GITLAB_HOST/PROJECT_ID setzt die CI.
 // =====================================================================
 #define FIRMWARE_VERSION "1.0.3"
 
-constexpr const char* OTA_PACKAGE            = "esp8266-firmware";
+// Paketname in der GitLab Registry; per build_flag -D OTA_PACKAGE=... aus
+// platformio.ini überschrieben (firmware/firmware_dev).
+#ifndef OTA_PACKAGE
+#define OTA_PACKAGE "esp8266-firmware"
+#endif
 constexpr unsigned long OTA_INITIAL_DELAY_MS = 60UL * 1000UL; // erster Check nach Boot
 constexpr unsigned long OTA_CHECK_INTERVAL_MS = 24UL * 60UL * 60UL * 1000UL; // danach täglich
 constexpr unsigned long OTA_RETRY_MS         = 5UL * 60UL * 1000UL; // nach Fehlversuch
