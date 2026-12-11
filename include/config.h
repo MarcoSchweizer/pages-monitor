@@ -153,7 +153,7 @@ constexpr unsigned long FETCH_RETRY_MS      = 30UL * 1000UL;
 // ggf. per ESP8266HTTPUpdate. Zugangsdaten (Deploy-Token, nur Lesen)
 // stehen in secrets.h; GITLAB_HOST/PROJECT_ID setzt die CI automatisch.
 // =====================================================================
-#define FIRMWARE_VERSION "1.0.0"
+#define FIRMWARE_VERSION "1.0.1"
 
 constexpr const char* OTA_PACKAGE            = "esp8266-firmware";
 constexpr unsigned long OTA_INITIAL_DELAY_MS = 60UL * 1000UL; // erster Check nach Boot
