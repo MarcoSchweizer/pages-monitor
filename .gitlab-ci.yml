@@ -31,8 +31,8 @@ build_firmware:
       #define DEPLOY_TOKEN  "${DEPLOY_TOKEN}"
       EOF
   script:
-    # main baut die Standard-Firmware, der OTA-Testbranch das ota_test-Env.
-    - if [ "$CI_COMMIT_BRANCH" = "feature/ota-test" ]; then PIO_ENV=ota_test; else PIO_ENV=esp8266; fi
+    # main baut die Standard-Firmware, der OTA-Testbranch die Mixed-Firmware.
+    - if [ "$CI_COMMIT_BRANCH" = "feature/ota-test" ]; then PIO_ENV=mixed_test; else PIO_ENV=esp8266; fi
     - echo "pio run -e $PIO_ENV"
     - pio run -e "$PIO_ENV"
     - VERSION=$(sed -n 's/.*FIRMWARE_VERSION "\([^"]*\)".*/\1/p' include/config.h)
