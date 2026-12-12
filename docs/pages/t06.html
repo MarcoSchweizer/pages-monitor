@@ -1,0 +1,16 @@
+<h2>Automatische Builds &amp; Over-the-Air Updates</h2>
+<p class="lead">Damit das Gehäuse geschlossen bleiben kann, baut GitLab neue Firmware automatisch und der ESP lädt sie per WLAN.</p>
+
+<div class="task-card">
+  <h3>Aufgaben</h3>
+  <ol>
+    <li>Erstelle in GitLab ein Deploy-Token (<code>read_package_registry</code>) und hinterlege die CI/CD-Variablen.</li>
+    <li>Konfiguriere die <code>.gitlab-ci.yml</code> und aktiviere Branch Protection für <code>main</code>.</li>
+    <li>Integriere WLAN-Manager und den OTA-Handler (<code>ESPhttpUpdate</code>).</li>
+  </ol>
+</div>
+
+<details class="spoiler">
+  <summary>💡 Tipp: Ablauf beim OTA-Check</summary>
+  <p>Der ESP8266 lädt zuerst die kleine Datei <code>version.txt</code> aus der GitLab Package Registry. Nur wenn sich die Versionsnummer von <code>FIRMWARE_VERSION</code> unterscheidet, wird <code>firmware.bin</code> heruntergeladen und geflasht.</p>
+</details>

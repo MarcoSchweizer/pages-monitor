@@ -1,0 +1,21 @@
+<h2>Hello World &amp; Abstraktionsebenen</h2>
+<p class="lead">Saubere Software trennt Verantwortlichkeiten: <code>main.cpp</code> orchestriert nur den Ablauf, während jedes Teilproblem in einer eigenen <code>.h</code>- und <code>.cpp</code>-Datei lebt.</p>
+
+<div class="task-card">
+  <h3>Aufgaben</h3>
+  <ol>
+    <li>Bringe ein einfaches <em>Hello World</em> über <code>Serial.println()</code> auf dem ESP8266 zum Laufen.</li>
+    <li>Lege die Ordnerstruktur mit <code>include/</code> (Schnittstellen) und <code>src/</code> (Implementierung) an.</li>
+    <li>Erstelle <code>include/config.h</code> für alle Pin-Nummern und Konstanten.</li>
+  </ol>
+</div>
+
+<details class="spoiler">
+  <summary>🔍 Beispiel für include/config.h</summary>
+  <pre><code>#pragma once
+#include &lt;Arduino.h&gt;
+
+constexpr int PIN_BUTTON = D3; // GPIO 0 (boot-kritisch: beim Start nicht gedrueckt halten)
+constexpr int PIN_BUZZER = D2; // GPIO 4 (passiver Piezo)
+constexpr int PIN_LDR    = A0; // Analoger Lichtsensor (0..1,0 V)</code></pre>
+</details>

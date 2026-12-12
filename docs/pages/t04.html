@@ -1,0 +1,24 @@
+<h2>Statisches Abfahrts-Design entwerfen</h2>
+<p class="lead">Jetzt kommt Leben auf das 1,9"-Display (320 × 170 Pixel). Wir kapseln den Treiber in <code>display_manager.cpp</code>.</p>
+
+<div class="task-card">
+  <h3>Aufgaben</h3>
+  <ol>
+    <li>Binde <strong>LovyanGFX</strong> in der <code>platformio.ini</code> ein.</li>
+    <li>Implementiere die Basisfunktionen in <code>display_manager.cpp</code> (Initialisieren, Bildschirm leeren, Statusmeldung).</li>
+    <li>Zeichne Linien-Badges, Zielhaltestelle und Minutenanzeige als statisches Layout.</li>
+  </ol>
+</div>
+
+<details class="spoiler">
+  <summary>🔍 Schnittstelle in include/display_manager.h</summary>
+  <pre><code>#pragma once
+#include &lt;Arduino.h&gt;
+
+class DisplayManager {
+public:
+  void init();
+  void showStatus(const String&amp; title, const String&amp; subtitle = "");
+  void setBrightness(uint8_t level);
+};</code></pre>
+</details>

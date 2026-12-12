@@ -1,0 +1,18 @@
+<h2>Echte Abfahrten abrufen &amp; filtern</h2>
+<p class="lead">Wir fragen die VVS-EFA-Schnittstelle ab und filtern den JSON-Datenstrom RAM-schonend auf dem ESP8266.</p>
+
+<div class="task-card">
+  <h3>Aufgaben</h3>
+  <ol>
+    <li>Lege <code>include/secrets.h</code> (ignoriert via <code>.gitignore</code>) für deine WLAN-Daten an.</li>
+    <li>Definiere die Datenstruktur <code>struct Departure</code> (Linie, Ziel, Minuten, Echtzeit-Flag).</li>
+    <li>Ermittle deine Wunsch-Haltestelle am PC über den <code>XML_STOPFINDER_REQUEST</code> (z. B. <code>5002033</code> für Sielmingen, Kantstraße).</li>
+    <li>Implementiere den JSON-Filter in <code>efa_client.cpp</code> und gib die nächsten Abfahrten seriell aus.</li>
+  </ol>
+</div>
+
+<details class="spoiler">
+  <summary>🔍 Haltestellen-ID am PC testen (Terminal)</summary>
+  <pre><code>curl -s "https://www3.vvs.de/mngvvs/XML_STOPFINDER_REQUEST?outputFormat=rapidJSON&amp;type_sf=stop&amp;name_sf=Sielmingen%20Kantstrasse" \
+  | python3 -c "import sys, json; [print(l.get('id'), '-&gt;', l.get('name')) for l in json.load(sys.stdin).get('locations', [])]"</code></pre>
+</details>

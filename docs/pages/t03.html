@@ -1,0 +1,28 @@
+<h2>Taster, Lichtsensor &amp; Piepser testen</h2>
+<p class="lead">Teste jede Hardware-Komponente zuerst isoliert in kleinen Funktionen, bevor alles kombiniert wird.</p>
+
+<div class="task-card">
+  <h3>Aufgaben</h3>
+  <ol>
+    <li><strong>Taster einlesen:</strong> Nutze <code>pinMode(PIN_BUTTON, INPUT_PULLUP)</code> und gib Tastendrücke im Serial Monitor aus.</li>
+    <li><strong>Analog-Input (LDR):</strong> Lies über <code>analogRead(PIN_LDR)</code> die Helligkeit (0–1023) aus und halte testweise den Finger auf den Sensor.</li>
+    <li><strong>Piepser ansteuern:</strong> Erzeuge mit <code>tone(PIN_BUZZER, 1200, 120)</code> einen kurzen Signalton.</li>
+  </ol>
+</div>
+
+<details class="spoiler">
+  <summary>🔍 Starter-Code für den Hardware-Test</summary>
+  <pre><code>void setup() {
+  Serial.begin(115200);
+  pinMode(PIN_BUTTON, INPUT_PULLUP);
+  pinMode(PIN_BUZZER, OUTPUT);
+}
+
+void loop() {
+  if (digitalRead(PIN_BUTTON) == LOW) {
+    tone(PIN_BUZZER, 1500, 100);
+    Serial.printf("Taster gedrueckt! LDR-Wert: %d\n", analogRead(PIN_LDR));
+    delay(250);
+  }
+}</code></pre>
+</details>

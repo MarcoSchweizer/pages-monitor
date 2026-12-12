@@ -1,0 +1,37 @@
+<h2>Zustandsautomat, Auto-Dimming &amp; Wecker</h2>
+<p class="lead">Im letzten Schritt fügst du alle Module zu einem intelligenten Alltagsbegleiter zusammen.</p>
+
+<div class="task-card">
+  <h3>Aufgaben</h3>
+  <ol>
+    <li><strong>Zustandsautomat:</strong> Strukturiere <code>main.cpp</code> sauber in die Zustände <code>INIT</code>, <code>FETCH</code>, <code>IDLE</code> und <code>ALARM</code>.</li>
+    <li><strong>LDR Auto-Dimming:</strong> Nutze den Lichtsensor, um das Display abends automatisch herunterzudimmen.</li>
+    <li><strong>Taster-Seiten:</strong> Wechsle per Tastendruck zwischen Live-Abfahrten, Status-Ansicht und Alarm-Auswahl.</li>
+    <li><strong>Piezo-Alarm &amp; Snooze:</strong> Lasse den Piepser rechtzeitig vor der ausgewählten Abfahrt klingeln – ein Tastendruck schaltet auf Snooze.</li>
+  </ol>
+</div>
+
+<details class="spoiler">
+  <summary>🔍 Grundgerüst für den Zustandsautomaten</summary>
+  <pre><code>enum class AppState { INIT, FETCH, IDLE, ALARM };
+AppState currentState = AppState::INIT;
+
+void loop() {
+  switch (currentState) {
+    case AppState::INIT:
+      // WLAN &amp; NTP initialisieren
+      currentState = AppState::FETCH;
+      break;
+    case AppState::FETCH:
+      // VVS-Daten abrufen &amp; Display zeichnen
+      currentState = AppState::IDLE;
+      break;
+    case AppState::IDLE:
+      // Taster &amp; LDR pruefen, auf naechstes Intervall warten
+      break;
+    case AppState::ALARM:
+      // Piezo-Melodie spielen, auf Snooze-Taster reagieren
+      break;
+  }
+}</code></pre>
+</details>
