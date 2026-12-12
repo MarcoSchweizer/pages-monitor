@@ -52,3 +52,14 @@ diese Namen zu (Platzhalter verschwindet, sobald die Datei liegt):
 | `step-09-oberteil.jpg` | Display-Halter am Mast, Hut aufsetzen |
 | `step-10-sockel.jpg` | Mast in Sockel, ESP festschrauben |
 | `step-11-endkontrolle.jpg` | Endkontrolle im fertigen Gehäuse |
+
+## Dateien (T01 – Git & Repo)
+
+Screenshots der GitLab-UI (Fork, Clone-URL, Merge Request); Terminal-Schritte
+kommen ohne Bild aus:
+
+| Datei | Inhalt |
+| :--- | :--- |
+| `step-01-fork.jpg` | Fork-Button im Vorlagen-Repo (GitLab-UI) |
+| `step-02-clone.jpg` | Clone-URL kopieren (GitLab-UI) |
+| `step-08-merge-request.jpg` | Merge Request `tutorial` → `main` (GitLab-UI) |
