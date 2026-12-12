@@ -14,6 +14,61 @@ document.addEventListener("DOMContentLoaded", () => {
     t07:        { kicker: "Modul 7 • Endprodukt",           title: "T07 – Alles kombinieren",      isCatchIt: true }
   };
 
+  // Bau-Stationen der Catch-It-Übersicht. Bilder erscheinen automatisch,
+  // sobald die Datei unter docs/assets/ liegt (siehe docs/assets/README.md).
+  const buildStages = [
+    {
+      id: 0, emoji: "🧩", label: "Einzelteile", module: "t00",
+      img: "assets/stage-00-einzelteile.jpg",
+      title: "Bausatz in Einzelteilen",
+      desc: "Gehäuse, ESP8266, Display, Taster, Piepser und LDR liegen frisch aus der Packung. Aus den Einzelteilen wird dein Desktop-Abfahrtsmonitor – los geht’s mit Löten und Montage.",
+      cta: "Zur Etappe T00 – Hardware-Aufbau →",
+    },
+    {
+      id: 1, emoji: "📦", label: "Montiert", module: "t02",
+      img: "assets/stage-01-montiert.jpg",
+      title: "Zusammengebaut – Peripherie noch aus",
+      desc: "Das Kit ist verdrahtet und verschraubt, die erste Firmware läuft. Display und Buzzer sind noch stumm – das erste Lebenszeichen des Boards kommt über den Seriell-Monitor.",
+      cta: "Zur Etappe T02 – PlatformIO & Struktur →",
+    },
+    {
+      id: 2, emoji: "🔔", label: "Buzzer", module: "t03",
+      img: "assets/stage-02-buzzer.jpg",
+      title: "Der Buzzer ist aktiv",
+      desc: "GPIO- und Audio-Modul sind da: Ein Tastendruck löst einen kurzen Bestätigungston aus, der LDR-Wert ändert sich mit dem Licht. Erstes echtes Feedback aus der Hardware!",
+      cta: "Zur Etappe T03 – Hardware-Tests →",
+    },
+    {
+      id: 3, emoji: "🖥️", label: "Display", module: "t04",
+      img: "assets/stage-03-display.jpg",
+      title: "Das Display leuchtet",
+      desc: "LovyanGFX bringt das 1,9″-IPS-Panel (170×320) zum Laufen: Farbtest, Bus- und Bahn-Symbole und zum Abschluss die erste statische Abfahrtsanzeige.",
+      cta: "Zur Etappe T04 – Display & Design →",
+    },
+    {
+      id: 4, emoji: "🚏", label: "Live (ETA)", module: "t05",
+      img: "assets/stage-04-eta.jpg",
+      title: "Live-Abfahrten (ETA)",
+      desc: "Über WLAN holt das Kit echte Abfahrten von der VVS-EFA-API deiner Haltestelle – gefiltert nach Linie und Fahrtrichtung, alle 45 Sekunden neu.",
+      cta: "Zur Etappe T05 – VVS EFA-API →",
+    },
+    {
+      id: 5, emoji: "📡", label: "OTA", module: "t06",
+      img: "assets/stage-05-ota.jpg",
+      title: "Updates per Funk (OTA)",
+      desc: "Die GitLab-CI baut die Firmware und legt sie in der Package Registry ab – das Kit prüft täglich auf neue Versionen und aktualisiert sich ohne USB-Kabel.",
+      cta: "Zur Etappe T06 – GitLab CI & OTA →",
+    },
+    {
+      id: 6, emoji: "🌟", label: "Komplett", module: "t07",
+      img: "assets/stage-06-komplett.jpg",
+      title: "Das komplette Kit",
+      desc: "Alles läuft zusammen: Zustandsautomat mit 45-Sekunden-Abfahrten, 24-h-OTA-Check, Nachtmodus per LDR und Snooze per Taster. Fertig!",
+      cta: "Zur Etappe T07 – Alles kombinieren →",
+    },
+  ];
+  let currentStage = 0;
+
   let completed = new Set(JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"));
 
   const container = document.getElementById("page-container");
@@ -87,6 +142,74 @@ document.addEventListener("DOMContentLoaded", () => {
     document.querySelectorAll("#catchit-dropdown a").forEach((link) => {
       link.classList.toggle("done", completed.has(link.dataset.page));
     });
+
+    // Etappen-Karten auf der Catch-It-Übersicht
+    document.querySelectorAll(".module-card").forEach((card) => {
+      const done = completed.has(card.dataset.module);
+      card.classList.toggle("done", done);
+      const status = card.querySelector(".module-status");
+      if (status) status.textContent = done ? "erledigt ✓" : "offen";
+    });
+
+    // Stationen-Chips: Häkchen, wenn die verknüpfte Etappe erledigt ist
+    document.querySelectorAll("#stage-track .stage-chip").forEach((chip) => {
+      const stage = buildStages[Number(chip.dataset.stage)];
+      if (stage) chip.classList.toggle("done", completed.has(stage.module));
+    });
+  }
+
+  function renderStage(nextIndex) {
+    const n = buildStages.length;
+    currentStage = ((nextIndex % n) + n) % n;
+    const s = buildStages[currentStage];
+
+    const img = document.getElementById("stage-img");
+    const placeholder = document.getElementById("stage-placeholder");
+    const hint = document.getElementById("stage-placeholder-hint");
+    const icon = document.getElementById("stage-icon");
+    const caption = document.getElementById("stage-caption");
+    const title = document.getElementById("stage-title");
+    const desc = document.getElementById("stage-desc");
+    const cta = document.getElementById("stage-cta");
+
+    if (img && placeholder) {
+      img.onerror = () => {
+        img.style.display = "none";
+        placeholder.style.display = "flex";
+      };
+      img.style.display = "block";
+      placeholder.style.display = "none";
+      img.alt = `Station: ${s.title}`;
+      img.src = s.img;
+    }
+    if (hint) hint.textContent = `docs/${s.img}`;
+    if (icon) icon.textContent = s.emoji;
+    if (caption) caption.textContent = `Station ${currentStage + 1} von ${n} · ${s.emoji} ${s.label}`;
+    if (title) title.textContent = s.title;
+    if (desc) desc.textContent = s.desc;
+    if (cta) {
+      cta.textContent = s.cta;
+      cta.dataset.page = s.module;
+      cta.setAttribute("href", `#${s.module}`);
+    }
+
+    document.querySelectorAll("#stage-track .stage-chip").forEach((chip) => {
+      const isActive = Number(chip.dataset.stage) === currentStage;
+      chip.classList.toggle("active", isActive);
+      chip.setAttribute("aria-selected", String(isActive));
+    });
+  }
+
+  function initBuildDashboard() {
+    renderStage(currentStage);
+    updateProgress();
+    const showcase = document.getElementById("stage-showcase");
+    if (showcase) {
+      showcase.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowLeft") { renderStage(currentStage - 1); e.preventDefault(); }
+        if (e.key === "ArrowRight") { renderStage(currentStage + 1); e.preventDefault(); }
+      });
+    }
   }
 
   async function showPage(pageId) {
@@ -116,6 +239,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const html = await response.text();
       container.innerHTML = html + renderStepFooter(pageId);
       enhanceCodeBlocks(container);
+      if (pageId === "catch-it") initBuildDashboard();
     } catch (err) {
       container.innerHTML = `
         <div class="task-card">
@@ -130,6 +254,16 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   document.addEventListener("click", (e) => {
+    // Stationen-Navigation auf der Catch-It-Übersicht
+    const stageChip = e.target.closest("[data-stage]");
+    const stageDir = e.target.closest("[data-stage-dir]");
+    if (stageChip || stageDir) {
+      e.preventDefault();
+      if (stageChip) renderStage(Number(stageChip.dataset.stage));
+      if (stageDir) renderStage(currentStage + Number(stageDir.dataset.stageDir));
+      return;
+    }
+
     const target = e.target.closest("[data-page], [data-go]");
     if (!target) return;
     e.preventDefault();
