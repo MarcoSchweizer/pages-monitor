@@ -74,3 +74,12 @@ Screenshots der Entwicklungsumgebung und der ersten Programmläufe:
 | `step-02-treiber.jpg` | Geräte-Manager bzw. `pio device list` (Port) |
 | `step-03-struktur.jpg` | Ordnerstruktur im VS-Code-Explorer |
 | `step-04-hello-world.jpg` | „Hello World!“ im Seriell-Monitor |
+
+## Dateien (T03 – Hardware-Tests)
+
+Screenshots aus dem Seriell-Monitor (Terminal), keine Hardware-Fotos:
+
+| Datei | Inhalt |
+| :--- | :--- |
+| `step-03-ldr.jpg` | LDR-Werte ändern sich mit dem Licht |
+| `step-05-button-ton.jpg` | „Button gedrückt!“ + LDR im Monitor |
