@@ -83,3 +83,13 @@ Screenshots aus dem Seriell-Monitor (Terminal), keine Hardware-Fotos:
 | :--- | :--- |
 | `step-03-ldr.jpg` | LDR-Werte ändern sich mit dem Licht |
 | `step-05-button-ton.jpg` | „Button gedrückt!“ + LDR im Monitor |
+
+## Dateien (T04 – Display & Design)
+
+Fotos vom Display-Panel (abfotografiert, hell & scharf):
+
+| Datei | Inhalt |
+| :--- | :--- |
+| `step-04-farbtest.jpg` | Farbtest – Display wechselt rot/blau |
+| `step-05-symbole.jpg` | Text + Bus-/Bahn-Symbole sichtbar |
+| `step-06-board.jpg` | Statische Abfahrtsanzeige (Badge/Ziel/Minuten) |
