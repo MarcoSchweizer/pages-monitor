@@ -3,160 +3,243 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Catch-It – DIY VVS-Abfahrtsmonitor Tutorial</title>
+  <title>Marco Schweizer – Abfahrtsmonitor Tutorial</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <span class="badge">MAKER-KIT</span>
-      <h1>Catch-It Abfahrtsmonitor</h1>
-    </div>
-    <div class="progress-wrapper">
-      <span id="progress-text">0 / 8 Schritte erledigt</span>
-      <div class="progress-bar">
-        <div id="progress-fill"></div>
-      </div>
+  <!-- Top-Navigation wie bei Google Sites -->
+  <header class="navbar" id="navbar">
+    <div class="nav-inner">
+      <a href="#home" class="site-title" data-page="home">Marco Schweizer</a>
+
+      <nav class="nav-links">
+        <a href="#home" class="nav-link active" data-page="home">Startseite</a>
+
+        <div class="dropdown">
+          <button type="button" class="nav-link dropdown-toggle" id="catchit-menu-btn">
+            Catch-It <span class="caret">▾</span>
+          </button>
+          <div class="dropdown-menu" id="catchit-dropdown">
+            <a href="#t00" data-page="t00">T00 – Hardware-Setup</a>
+            <a href="#t01" data-page="t01">T01 – Git &amp; Repo</a>
+            <a href="#t02" data-page="t02">T02 – PlatformIO &amp; Struktur</a>
+            <a href="#t03" data-page="t03">T03 – Hardware-Tests</a>
+            <a href="#t04" data-page="t04">T04 – Display &amp; Design</a>
+            <a href="#t05" data-page="t05">T05 – VVS EFA-API</a>
+            <a href="#t06" data-page="t06">T06 – GitLab CI &amp; OTA</a>
+            <a href="#t07" data-page="t07">T07 – Alles kombinieren</a>
+          </div>
+        </div>
+      </nav>
     </div>
   </header>
 
-  <div class="layout">
-    <!-- Linke Navigation: Step 0 bis Step 7 -->
-    <aside class="sidebar">
-      <h2>Lernpfad</h2>
-      <ul id="step-nav"></ul>
+  <!-- Dunkles Burgunder-Hero-Banner mit geometrischen Facetten -->
+  <section class="hero">
+    <div class="hero-inner">
+      <p class="hero-kicker" id="hero-kicker">DIY MAKER-KIT • ESP8266 &amp; VVS</p>
+      <h1 id="hero-title">Abfahrtsmonitor -<br />Tutorial</h1>
+    </div>
+  </section>
 
-      <div class="pinout-card">
-        <h3>Pinout-Spickzettel (ESP8266)</h3>
-        <table>
-          <tr><td>Display SCK / MOSI</td><td><code>D5 (GPIO14) / D7 (GPIO13)</code></td></tr>
-          <tr><td>Display CS / DC</td><td><code>D1 (GPIO5) / D2 (GPIO4)</code></td></tr>
-          <tr><td>Display RST / BLK</td><td><code>RST / D8 (GPIO15)</code></td></tr>
-          <tr><td>Taster / Piezo</td><td><code>D3 (GPIO0) / D6 (GPIO12)</code></td></tr>
-          <tr><td>LDR (Lichtsensor)</td><td><code>A0 (ADC)</code></td></tr>
-        </table>
+  <!-- Weißer Hauptbereich -->
+  <main class="main-container">
+    <!-- Fortschrittsleiste -->
+    <div class="progress-strip">
+      <span id="progress-label">Lernfortschritt: 0 von 8 Modulen abgeschlossen</span>
+      <div class="progress-track">
+        <div class="progress-fill" id="progress-fill"></div>
       </div>
-    </aside>
+    </div>
 
-    <!-- Hauptbereich: Aktiver Schritt -->
-    <main class="content">
-      <!-- STEP 0 -->
-      <section class="step-panel" data-step="0" data-title="0. Hardware-Aufbau">
-        <span class="step-tag">Step 0 • Hardware</span>
-        <h2>Bausatz zusammenbauen & prüfen</h2>
-        <p class="lead">Bevor wir den ersten Code schreiben, bringen wir die Hardware sicher ins Gehäuse. Alle Kabel sind bereits vorkonfektioniert.</p>
-
-        <div class="card">
-          <h3>Deine Aufgaben</h3>
-          <ol class="task-list">
-            <li><strong>Schaltplan lesen & löten:</strong> Verbinde Display, Taster, Piepser und LDR anhand des Schaltplans mit dem <strong>ESP8266 NodeMCU</strong>.</li>
-            <li><strong>Kabel durch den Mast führen:</strong> Führe die Leitungen sauber durch den Gehäusemast zum Standfuß.</li>
-            <li><strong>Bauteile befestigen:</strong> Fixiere Piepser, Taster und Helligkeitssensor (LDR) in ihren vorgesehenen Halterungen.</li>
-            <li><strong>Test-Firmware prüfen:</strong> Schließe den ESP8266 per USB an – die vorinstallierte Test-Software sollte das Display einschalten.</li>
-            <li><strong>Gehäuse schließen:</strong> Schraube das Gehäuse zusammen, sobald alle Komponenten reagieren.</li>
-          </ol>
+    <!-- STARTSEITE -->
+    <article class="page active" id="page-home">
+      <div class="intro-grid">
+        <div class="media-card">
+          <!-- Tipp: Lege später ein Foto deines 3D-Gehäuses als docs/assets/catchit.jpg ab -->
+          <img src="assets/catchit.jpg" alt="Catch-It Abfahrtsmonitor" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+          <div class="media-placeholder">
+            <span class="placeholder-icon">🚏</span>
+            <strong>Catch-It Mini-Haltestelle</strong>
+            <small>1,9" ST7789 • ESP8266 • VVS Live</small>
+          </div>
         </div>
 
-        <details class="hint-box">
-          <summary>💡 Tipp: Worauf beim ersten Einschalten achten?</summary>
-          <p>Achte darauf, dass <code>3V3</code> und <code>GND</code> nicht vertauscht sind. Falls das Display dunkel bleibt, prüfe die Lötstellen an <code>D5</code> (SCK) und <code>D7</code> (MOSI).</p>
-        </details>
-      </section>
+        <div class="intro-text">
+          <h2>Dein eigener Echtzeit-Abfahrtsmonitor</h2>
+          <p>
+            Willkommen bei deinem persönlichen Maker-Kit! Schritt für Schritt baust du deinen eigenen
+            Desktop-Abfahrtsmonitor zusammen und programmierst ihn in modularem C++ – von den ersten
+            Hardware-Tests bis hin zu Live-Abfahrten, automatischer Helligkeitsregelung und dem
+            akustischen <em>„Catch-It“</em>-Wecker.
+          </p>
+          <p>
+            Jedes Modul baut auf dem vorherigen auf. Über die Navigation oben rechts (<strong>Catch-It ▾</strong>)
+            kannst du jederzeit zwischen den einzelnen Etappen <strong>T00</strong> bis <strong>T07</strong> wechseln.
+          </p>
+        </div>
+      </div>
 
-      <!-- STEP 1 -->
-      <section class="step-panel" data-step="1" data-title="1. Git & Repo-Setup">
-        <span class="step-tag">Step 1 • Versionskontrolle</span>
-        <h2>Repository klonen & ersten Commit erstellen</h2>
-        <p class="lead">Mit Git sicherst du jeden funktionierenden Zwischenstand – so kannst du jederzeit mutig ausprobieren, ohne etwas kaputtzumachen.</p>
+      <button type="button" class="btn-magenta btn-wide" data-go="t00">
+        Klick hier um zu starten
+      </button>
 
-        <div class="card">
-          <h3>Deine Aufgaben</h3>
-          <ol class="task-list">
-            <li>Erstelle einen Fork des Vorlagen-Repositories (oder nutze das Template) und klone es auf deinen Rechner.</li>
-            <li>Richte deinen Namen und deine E-Mail-Adresse in Git ein.</li>
-            <li>Ergänze deinen Namen in der <code>README.md</code>, erstelle deinen ersten Commit und pushe ihn ins Repository.</li>
-          </ol>
+      <hr class="divider" />
+
+      <div class="two-col-cards">
+        <div class="info-box">
+          <h3>So funktioniert der Lernpfad</h3>
+          <ul>
+            <li><strong>Modulares C++:</strong> Statt einer riesigen Datei trennen wir Hardware, Display und VVS-API sauber in eigene <code>.h</code>- und <code>.cpp</code>-Module.</li>
+            <li><strong>Erst knobeln, dann prüfen:</strong> Jede Aufgabe enthält aufklappbare Tipps und Musterlösungen.</li>
+            <li><strong>Fortschritt speichern:</strong> Hake erledigte Schritte unten auf jeder Seite ab – dein Stand bleibt im Browser gespeichert.</li>
+          </ul>
         </div>
 
-        <details class="hint-box">
-          <summary>🔍 Lösung / Befehle anzeigen</summary>
-          <pre><code class="language-bash">git clone &lt;DEINE-REPO-URL&gt;
+        <div class="info-box">
+          <h3>Pinout-Spickzettel (ESP8266 NodeMCU v1.0)</h3>
+          <table class="clean-table">
+            <tr><td>Display SCK / MOSI</td><td><code>D5 (GPIO14) / D7 (GPIO13)</code></td></tr>
+            <tr><td>Display CS / DC</td><td><code>D1 (GPIO5) / D2 (GPIO4)</code></td></tr>
+            <tr><td>Display RST / BLK</td><td><code>RST / D8 (GPIO15)</code></td></tr>
+            <tr><td>Taster / Piezo-Buzzer</td><td><code>D3 (GPIO0) / D6 (GPIO12)</code></td></tr>
+            <tr><td>Lichtsensor (LDR)</td><td><code>A0 (Analoger Eingang)</code></td></tr>
+          </table>
+        </div>
+      </div>
+    </article>
+
+    <!-- T00 -->
+    <article class="page" id="page-t00" data-title="T00 – Hardware-Aufbau" data-kicker="Modul 0 • Hardware & Montage">
+      <h2>Bausatz zusammenbauen &amp; prüfen</h2>
+      <p class="lead">Bevor wir den ersten Code schreiben, bringen wir die Elektronik sicher ins Gehäuse. Alle Kabel sind bereits vorkonfektioniert.</p>
+
+      <div class="task-card">
+        <h3>Aufgaben</h3>
+        <ol>
+          <li><strong>Schaltplan auslesen &amp; löten:</strong> Verbinde Display, Taster, Piepser und LDR gemäß Schaltplan mit dem <strong>ESP8266 NodeMCU</strong>.</li>
+          <li><strong>Kabel durch den Mast führen:</strong> Führe die Leitungen sauber durch den Gehäusemast in den Standfuß.</li>
+          <li><strong>Bauteile befestigen:</strong> Fixiere Piepser, Taster und Helligkeitssensor (LDR) in ihren vorgesehenen Halterungen.</li>
+          <li><strong>Test-Software prüfen:</strong> Schließe den ESP8266 per USB an – die vorinstallierte Test-Firmware schaltet das Display ein.</li>
+          <li><strong>Zusammenschrauben:</strong> Verschließe das Gehäuse, sobald alle Komponenten reagieren.</li>
+        </ol>
+      </div>
+
+      <details class="spoiler">
+        <summary>💡 Tipp: Check vor dem Zuschrauben</summary>
+        <p>Prüfe vor dem Verschrauben kurz, dass <code>3V3</code> und <code>GND</code> nirgends vertauscht sind und der LDR-Lichtsensor freien Blick nach außen hat.</p>
+      </details>
+
+      <div class="page-footer"></div>
+    </article>
+
+    <!-- T01 -->
+    <article class="page" id="page-t01" data-title="T01 – Git & Repo-Setup" data-kicker="Modul 1 • Versionskontrolle">
+      <h2>Repository einrichten &amp; erster Commit</h2>
+      <p class="lead">Mit Git sicherst du jeden funktionierenden Stand. So kannst du jederzeit mutig experimentieren.</p>
+
+      <div class="task-card">
+        <h3>Aufgaben</h3>
+        <ol>
+          <li>Forke das Vorlagen-Repository (oder nutze das Template) und klone es lokal auf deinen Rechner.</li>
+          <li>Konfiguriere deinen Namen und deine E-Mail-Adresse in Git.</li>
+          <li>Ergänze eine erste Notiz in der <code>README.md</code>, committe die Änderung und pushe sie ins Repo.</li>
+        </ol>
+      </div>
+
+      <details class="spoiler">
+        <summary>🔍 Lösung / Git-Befehle anzeigen</summary>
+        <pre><code>git clone &lt;DEINE-REPO-URL&gt;
 cd catch-it
 git config user.name "Dein Name"
 git config user.email "deine@email.de"
 
-# Nach Änderung an README.md:
 git add README.md
-git commit -m "docs: add author to README"
+git commit -m "docs: initial setup in README"
 git push</code></pre>
-        </details>
-      </section>
+      </details>
 
-      <!-- STEP 2 -->
-      <section class="step-panel" data-step="2" data-title="2. PlatformIO & Architektur">
-        <span class="step-tag">Step 2 • Software-Architektur</span>
-        <h2>Hello World & Abstraktionsebenen</h2>
-        <p class="lead">Guter Code trennt Aufgaben sauber: <code>main.cpp</code> steuert nur den groben Ablauf, während jedes Hardware- oder API-Modul seine eigene <code>.h</code>- und <code>.cpp</code>-Datei bekommt.</p>
+      <div class="page-footer"></div>
+    </article>
 
-        <div class="card">
-          <h3>Deine Aufgaben</h3>
-          <ol class="task-list">
-            <li>Lasse ein erstes <em>Hello World</em> über <code>Serial.println()</code> auf dem ESP8266 laufen.</li>
-            <li>Lege die Ordnerstruktur mit <code>include/</code> (Header) und <code>src/</code> (Implementierung) an.</li>
-            <li>Erstelle <code>include/config.h</code> für alle Pin-Nummern und Konstanten (keine „Magic Numbers“ im Code!).</li>
-          </ol>
-        </div>
+    <!-- T02 -->
+    <article class="page" id="page-t02" data-title="T02 – PlatformIO & Struktur" data-kicker="Modul 2 • Software-Architektur">
+      <h2>Hello World &amp; Abstraktionsebenen</h2>
+      <p class="lead">Saubere Software trennt Verantwortlichkeiten: <code>main.cpp</code> orchestriert nur den Ablauf, während jedes Teilproblem in einer eigenen <code>.h</code>- und <code>.cpp</code>-Datei lebt.</p>
 
-        <details class="hint-box">
-          <summary>🔍 Beispiel für include/config.h</summary>
-          <pre><code class="language-cpp">#pragma once
+      <div class="task-card">
+        <h3>Aufgaben</h3>
+        <ol>
+          <li>Bringe ein einfaches <em>Hello World</em> über <code>Serial.println()</code> auf dem ESP8266 zum Laufen.</li>
+          <li>Lege die Ordnerstruktur mit <code>include/</code> (Schnittstellen) und <code>src/</code> (Implementierung) an.</li>
+          <li>Erstelle <code>include/config.h</code> für alle Pin-Nummern und Konstanten.</li>
+        </ol>
+      </div>
+
+      <details class="spoiler">
+        <summary>🔍 Beispiel für include/config.h</summary>
+        <pre><code>#pragma once
 #include &lt;Arduino.h&gt;
 
 constexpr int PIN_BUTTON = D3; // GPIO 0
 constexpr int PIN_BUZZER = D6; // GPIO 12
-constexpr int PIN_LDR    = A0; // Analoger Eingang</code></pre>
-        </details>
-      </section>
+constexpr int PIN_LDR    = A0; // Analoger Lichtsensor</code></pre>
+      </details>
 
-      <!-- STEP 3 -->
-      <section class="step-panel" data-step="3" data-title="3. Hardware-Tests (I/O)">
-        <span class="step-tag">Step 3 • Sensorik & Aktorik</span>
-        <h2>Taster, Lichtsensor & Piepser testen</h2>
-        <p class="lead">Teste jede Komponente erst isoliert in kleinen Funktionen, bevor alles zusammenspielt.</p>
+      <div class="page-footer"></div>
+    </article>
 
-        <div class="card">
-          <h3>Deine Aufgaben</h3>
-          <ol class="task-list">
-            <li><strong>Taster einlesen:</strong> Nutze <code>pinMode(PIN_BUTTON, INPUT_PULLUP)</code> und gib jeden Tastendruck im Serial Monitor aus.</li>
-            <li><strong>Analog-Input (LDR):</strong> Lies mit <code>analogRead(PIN_LDR)</code> die Raumhelligkeit (0–1023) aus.</li>
-            <li><strong>Piepser ansteuern:</strong> Spiele mit <code>tone(PIN_BUZZER, 1000, 150)</code> einen kurzen Quittungston ab.</li>
-          </ol>
-        </div>
+    <!-- T03 -->
+    <article class="page" id="page-t03" data-title="T03 – Hardware-Tests" data-kicker="Modul 3 • Sensorik & Aktorik">
+      <h2>Taster, Lichtsensor &amp; Piepser testen</h2>
+      <p class="lead">Teste jede Hardware-Komponente zuerst isoliert in kleinen Funktionen, bevor alles kombiniert wird.</p>
 
-        <details class="hint-box">
-          <summary>💡 Tipp: Warum INPUT_PULLUP?</summary>
-          <p>Mit <code>INPUT_PULLUP</code> zieht ein interner Widerstand den Pin auf <code>HIGH</code>. Sobald du den Taster drückst, verbindet er den Pin mit <code>GND</code> – <code>digitalRead()</code> liefert dann <code>LOW</code>.</p>
-        </details>
-      </section>
+      <div class="task-card">
+        <h3>Aufgaben</h3>
+        <ol>
+          <li><strong>Taster einlesen:</strong> Nutze <code>pinMode(PIN_BUTTON, INPUT_PULLUP)</code> und gib Tastendrücke im Serial Monitor aus.</li>
+          <li><strong>Analog-Input (LDR):</strong> Lies über <code>analogRead(PIN_LDR)</code> die Helligkeit (0–1023) aus und halte testweise den Finger auf den Sensor.</li>
+          <li><strong>Piepser ansteuern:</strong> Erzeuge mit <code>tone(PIN_BUZZER, 1200, 120)</code> einen kurzen Signalton.</li>
+        </ol>
+      </div>
 
-      <!-- STEP 4 -->
-      <section class="step-panel" data-step="4" data-title="4. Display-Programmierung">
-        <span class="step-tag">Step 4 • Grafik & UI</span>
-        <h2>Statisches Abfahrts-Design zeichnen</h2>
-        <p class="lead">Jetzt erwacht der 1,9"-Bildschirm zum Leben. Wir entwerfen zuerst das Layout mit Dummy-Daten.</p>
+      <details class="spoiler">
+        <summary>🔍 Starter-Code für den Hardware-Test</summary>
+        <pre><code>void setup() {
+  Serial.begin(115200);
+  pinMode(PIN_BUTTON, INPUT_PULLUP);
+  pinMode(PIN_BUZZER, OUTPUT);
+}
 
-        <div class="card">
-          <h3>Deine Aufgaben</h3>
-          <ol class="task-list">
-            <li>Binde die Display-Bibliothek (<strong>LovyanGFX</strong>) in der <code>platformio.ini</code> ein.</li>
-            <li>Implementiere in <code>display_manager.cpp</code> die Basisfunktionen (Initialisierung, Bildschirm löschen, Status-Text).</li>
-            <li>Zeichne Linien-Badges (abgerundete Rechtecke), Ziel-Texte und Minuten-Anzeigen für ein statisches Test-Layout.</li>
-          </ol>
-        </div>
+void loop() {
+  if (digitalRead(PIN_BUTTON) == LOW) {
+    tone(PIN_BUZZER, 1500, 100);
+    Serial.printf("Taster gedrueckt! LDR-Wert: %d\n", analogRead(PIN_LDR));
+    delay(250);
+  }
+}</code></pre>
+      </details>
 
-        <details class="hint-box">
-          <summary>🔍 Beispiel-Struktur für display_manager.h</summary>
-          <pre><code class="language-cpp">#pragma once
+      <div class="page-footer"></div>
+    </article>
+
+    <!-- T04 -->
+    <article class="page" id="page-t04" data-title="T04 – Display & Design" data-kicker="Modul 4 • Grafik & UI">
+      <h2>Statisches Abfahrts-Design entwerfen</h2>
+      <p class="lead">Jetzt kommt Leben auf das 1,9"-Display (320 × 170 Pixel). Wir kapseln den Treiber in <code>display_manager.cpp</code>.</p>
+
+      <div class="task-card">
+        <h3>Aufgaben</h3>
+        <ol>
+          <li>Binde <strong>LovyanGFX</strong> in der <code>platformio.ini</code> ein.</li>
+          <li>Implementiere die Basisfunktionen in <code>display_manager.cpp</code> (Initialisieren, Bildschirm leeren, Statusmeldung).</li>
+          <li>Zeichne Linien-Badges, Zielhaltestelle und Minutenanzeige als statisches Layout.</li>
+        </ol>
+      </div>
+
+      <details class="spoiler">
+        <summary>🔍 Schnittstelle in include/display_manager.h</summary>
+        <pre><code>#pragma once
 #include &lt;Arduino.h&gt;
 
 class DisplayManager {
@@ -165,70 +248,101 @@ public:
   void showStatus(const String&amp; title, const String&amp; subtitle = "");
   void setBrightness(uint8_t level);
 };</code></pre>
-        </details>
-      </section>
+      </details>
 
-      <!-- STEP 5 -->
-      <section class="step-panel" data-step="5" data-title="5. EFA-Schnittstelle (VVS)">
-        <span class="step-tag">Step 5 • Live-Daten & JSON</span>
-        <h2>Echte VVS-Abfahrten abrufen & filtern</h2>
-        <p class="lead">Wir fragen die VVS-EFA-API ab und extrahieren genau die Linien und Richtungen, die du brauchst.</p>
+      <div class="page-footer"></div>
+    </article>
 
-        <div class="card">
-          <h3>Deine Aufgaben</h3>
-          <ol class="task-list">
-            <li>Lege <code>include/secrets.h</code> (geschützt durch <code>.gitignore</code>) für dein WLAN an.</li>
-            <li>Definiere eine Datenstruktur <code>struct Departure</code> (Linie, Ziel, Minuten, Echtzeit-Flag).</li>
-            <li>Ermittle deine Wunsch-Haltestellen-ID am PC über den <code>XML_STOPFINDER_REQUEST</code>.</li>
-            <li>Nutze einen <strong>ArduinoJson-Filter</strong>, um den JSON-Stream RAM-schonend einzulesen und im Serial Monitor auszugeben.</li>
-          </ol>
-        </div>
+    <!-- T05 -->
+    <article class="page" id="page-t05" data-title="T05 – VVS EFA-API" data-kicker="Modul 5 • Live-Daten & JSON">
+      <h2>Echte Abfahrten abrufen &amp; filtern</h2>
+      <p class="lead">Wir fragen die VVS-EFA-Schnittstelle ab und filtern den JSON-Datenstrom RAM-schonend auf dem ESP8266.</p>
 
-        <details class="hint-box">
-          <summary>🔍 Haltestellen-ID am PC finden (Terminal)</summary>
-          <pre><code class="language-bash">curl -s "https://www3.vvs.de/mngvvs/XML_STOPFINDER_REQUEST?outputFormat=rapidJSON&amp;type_sf=stop&amp;name_sf=Sielmingen%20Kantstrasse" \
-  | python3 -c "import sys, json; [print(l.get('id'), '->', l.get('name')) for l in json.load(sys.stdin).get('locations', [])]"</code></pre>
-        </details>
-      </section>
+      <div class="task-card">
+        <h3>Aufgaben</h3>
+        <ol>
+          <li>Lege <code>include/secrets.h</code> (ignoriert via <code>.gitignore</code>) für deine WLAN-Daten an.</li>
+          <li>Definiere die Datenstruktur <code>struct Departure</code> (Linie, Ziel, Minuten, Echtzeit-Flag).</li>
+          <li>Ermittle deine Wunsch-Haltestelle am PC über den <code>XML_STOPFINDER_REQUEST</code> (z. B. <code>5002033</code> für Sielmingen, Kantstraße).</li>
+          <li>Implementiere den JSON-Filter in <code>efa_client.cpp</code> und gib die nächsten Abfahrten seriell aus.</li>
+        </ol>
+      </div>
 
-      <!-- STEP 6 -->
-      <section class="step-panel" data-step="6" data-title="6. Cloud-Build & OTA">
-        <span class="step-tag">Step 6 • DevOps & Updates</span>
-        <h2>GitLab CI/CD & Over-the-Air Updates</h2>
-        <p class="lead">Damit das Gehäuse später nicht mehr aufgeschraubt werden muss, baut GitLab die Firmware automatisch und der ESP lädt sie per WLAN.</p>
+      <details class="spoiler">
+        <summary>🔍 Haltestellen-ID am PC testen (Terminal)</summary>
+        <pre><code>curl -s "https://www3.vvs.de/mngvvs/XML_STOPFINDER_REQUEST?outputFormat=rapidJSON&amp;type_sf=stop&amp;name_sf=Sielmingen%20Kantstrasse" \
+  | python3 -c "import sys, json; [print(l.get('id'), '-&gt;', l.get('name')) for l in json.load(sys.stdin).get('locations', [])]"</code></pre>
+      </details>
 
-        <div class="card">
-          <h3>Deine Aufgaben</h3>
-          <ol class="task-list">
-            <li>Richte in GitLab ein Deploy-Token (<code>read_package_registry</code>) und CI/CD-Variablen ein.</li>
-            <li>Erstelle die <code>.gitlab-ci.yml</code> und schütze den <code>main</code>-Branch (Branch Protection).</li>
-            <li>Integriere WLAN-Verbindung und den OTA-Handler (<code>ESPhttpUpdate</code>) in deinem Projekt.</li>
-          </ol>
-        </div>
-      </section>
+      <div class="page-footer"></div>
+    </article>
 
-      <!-- STEP 7 -->
-      <section class="step-panel" data-step="7" data-title="7. Alles kombinieren">
-        <span class="step-tag">Step 7 • Endprodukt</span>
-        <h2>Zustandsautomat, Auto-Dimming & Wecker</h2>
-        <p class="lead">Im Finale verknüpfst du alle Module zu einem smarten Alltagsbegleiter.</p>
+    <!-- T06 -->
+    <article class="page" id="page-t06" data-title="T06 – GitLab CI & OTA" data-kicker="Modul 6 • DevOps & Funk-Updates">
+      <h2>Automatische Builds &amp; Over-the-Air Updates</h2>
+      <p class="lead">Damit das Gehäuse geschlossen bleiben kann, baut GitLab neue Firmware automatisch und der ESP lädt sie per WLAN.</p>
 
-        <div class="card">
-          <h3>Deine Aufgaben</h3>
-          <ol class="task-list">
-            <li><strong>Zustandsautomat:</strong> Strukturiere <code>loop()</code> sauber in Zustände (<code>INIT</code>, <code>FETCH</code>, <code>IDLE</code>, <code>ALARM</code>).</li>
-            <li><strong>LDR Auto-Dimming:</strong> Passe die Display-Helligkeit automatisch an die Raumhelligkeit an.</li>
-            <li><strong>Taster-Seiten:</strong> Wechsle per Tastendruck zwischen Abfahrtsansicht, Uhrzeit/Status und Wecker-Einstellung.</li>
-            <li><strong>Catch-It-Alarm:</strong> Lasse den Piepser rechtzeitig vor deiner Wunsch-Abfahrt klingeln (inkl. Snooze per Taster).</li>
-          </ol>
-        </div>
-      </section>
+      <div class="task-card">
+        <h3>Aufgaben</h3>
+        <ol>
+          <li>Erstelle in GitLab ein Deploy-Token (<code>read_package_registry</code>) und hinterlege die CI/CD-Variablen.</li>
+          <li>Konfiguriere die <code>.gitlab-ci.yml</code> und aktiviere Branch Protection für <code>main</code>.</li>
+          <li>Integriere WLAN-Manager und den OTA-Handler (<code>ESPhttpUpdate</code>).</li>
+        </ol>
+      </div>
 
-      <!-- Footer-Steuerung -->
-      <div class="step-controls">
-        <button id="prev-btn" class="btn secondary">← Zurück</button>
-        <label class="complete-toggle">
-          <input type="checkbox" id="step-done-checkbox" />
-          <span>Diesen Schritt als erledigt markieren</span>
-        </label>
-        <button id="next-btn" class="btn primary">Weiter →</button
+      <details class="spoiler">
+        <summary>💡 Tipp: Ablauf beim OTA-Check</summary>
+        <p>Der ESP8266 lädt zuerst die kleine Datei <code>version.txt</code> aus der GitLab Package Registry. Nur wenn sich die Versionsnummer von <code>FIRMWARE_VERSION</code> unterscheidet, wird <code>firmware.bin</code> heruntergeladen und geflasht.</p>
+      </details>
+
+      <div class="page-footer"></div>
+    </article>
+
+    <!-- T07 -->
+    <article class="page" id="page-t07" data-title="T07 – Alles kombinieren" data-kicker="Modul 7 • Endprodukt">
+      <h2>Zustandsautomat, Auto-Dimming &amp; Wecker</h2>
+      <p class="lead">Im letzten Schritt fügst du alle Module zu einem intelligenten Alltagsbegleiter zusammen.</p>
+
+      <div class="task-card">
+        <h3>Aufgaben</h3>
+        <ol>
+          <li><strong>Zustandsautomat:</strong> Strukturiere <code>main.cpp</code> sauber in die Zustände <code>INIT</code>, <code>FETCH</code>, <code>IDLE</code> und <code>ALARM</code>.</li>
+          <li><strong>LDR Auto-Dimming:</strong> Nutze den Lichtsensor, um das Display abends automatisch herunterzudimmen.</li>
+          <li><strong>Taster-Seiten:</strong> Wechsle per Tastendruck zwischen Live-Abfahrten, Status-Ansicht und Alarm-Auswahl.</li>
+          <li><strong>Piezo-Alarm &amp; Snooze:</strong> Lasse den Piepser rechtzeitig vor der ausgewählten Abfahrt klingeln – ein Tastendruck schaltet auf Snooze.</li>
+        </ol>
+      </div>
+
+      <details class="spoiler">
+        <summary>🔍 Grundgerüst für den Zustandsautomaten</summary>
+        <pre><code>enum class AppState { INIT, FETCH, IDLE, ALARM };
+AppState currentState = AppState::INIT;
+
+void loop() {
+  switch (currentState) {
+    case AppState::INIT:
+      // WLAN &amp; NTP initialisieren
+      currentState = AppState::FETCH;
+      break;
+    case AppState::FETCH:
+      // VVS-Daten abrufen &amp; Display zeichnen
+      currentState = AppState::IDLE;
+      break;
+    case AppState::IDLE:
+      // Taster &amp; LDR pruefen, auf naechstes Intervall warten
+      break;
+    case AppState::ALARM:
+      // Piezo-Melodie spielen, auf Snooze-Taster reagieren
+      break;
+  }
+}</code></pre>
+      </details>
+
+      <div class="page-footer"></div>
+    </article>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
