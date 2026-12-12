@@ -93,3 +93,13 @@ Fotos vom Display-Panel (abfotografiert, hell & scharf):
 | `step-04-farbtest.jpg` | Farbtest – Display wechselt rot/blau |
 | `step-05-symbole.jpg` | Text + Bus-/Bahn-Symbole sichtbar |
 | `step-06-board.jpg` | Statische Abfahrtsanzeige (Badge/Ziel/Minuten) |
+
+## Dateien (T05 – VVS EFA-API)
+
+Screenshots aus Terminal/Seriell-Monitor:
+
+| Datei | Inhalt |
+| :--- | :--- |
+| `step-04-wlan.jpg` | „WLAN verbunden: 192.168…“ im Monitor |
+| `step-05-stopfinder.jpg` | PowerShell-Ausgabe: `stopId` ermitteln |
+| `step-09-abfahrten.jpg` | „Geladen: n Abfahrten“ + gefilterte Zeilen |
