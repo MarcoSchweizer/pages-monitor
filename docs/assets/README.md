@@ -63,3 +63,14 @@ kommen ohne Bild aus:
 | `step-01-fork.jpg` | Fork-Button im Vorlagen-Repo (GitLab-UI) |
 | `step-02-clone.jpg` | Clone-URL kopieren (GitLab-UI) |
 | `step-08-merge-request.jpg` | Merge Request `tutorial` → `main` (GitLab-UI) |
+
+## Dateien (T02 – PlatformIO & Struktur)
+
+Screenshots der Entwicklungsumgebung und der ersten Programmläufe:
+
+| Datei | Inhalt |
+| :--- | :--- |
+| `step-01-vscode-pio.jpg` | PlatformIO-IDE im VS-Code-Marketplace |
+| `step-02-treiber.jpg` | Geräte-Manager bzw. `pio device list` (Port) |
+| `step-03-struktur.jpg` | Ordnerstruktur im VS-Code-Explorer |
+| `step-04-hello-world.jpg` | „Hello World!“ im Seriell-Monitor |
