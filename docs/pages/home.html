@@ -1,52 +1,33 @@
-<div class="intro-grid">
-  <div class="media-card">
-    <img src="assets/catchit.jpg" alt="Catch-It Abfahrtsmonitor" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
-    <div class="media-placeholder">
-      <span class="placeholder-icon">🚏</span>
-      <strong>Catch-It Mini-Haltestelle</strong>
-      <small>1,9" ST7789 • ESP8266 • VVS Live</small>
+<div class="home-welcome">
+  <h2>Hallo und willkommen!</h2>
+  <p class="lead">
+    Schön, dass du vorbeischaust. Auf dieser Seite sammle ich ausgewählte Projekte,
+    Anleitungen und technische Notizen.
+  </p>
+
+  <hr class="divider" />
+
+  <h3>Projekte &amp; Bereiche</h3>
+  <div class="two-col-cards">
+    <div class="info-box project-tile">
+      <span class="tile-tag">DIY MAKER-KIT</span>
+      <h4>Catch-It Abfahrtsmonitor</h4>
+      <p>
+        Schritt-für-Schritt-Tutorial zum Bau und zur Programmierung eines eigenen
+        Desktop-Abfahrtsmonitors.
+      </p>
+      <button type="button" class="btn-magenta" data-go="catch-it">
+        Zum Tutorial →
+      </button>
     </div>
-  </div>
 
-  <div class="intro-text">
-    <h2>Dein eigener Echtzeit-Abfahrtsmonitor</h2>
-    <p>
-      Willkommen bei deinem persönlichen Maker-Kit! Schritt für Schritt baust du deinen eigenen
-      Desktop-Abfahrtsmonitor zusammen und programmierst ihn in modularem C++ – von den ersten
-      Hardware-Tests bis hin zu Live-Abfahrten, automatischer Helligkeitsregelung und dem
-      akustischen <em>„Catch-It“</em>-Wecker.
-    </p>
-    <p>
-      Jedes Modul baut auf dem vorherigen auf. Über die Navigation oben rechts (<strong>Catch-It ▾</strong>)
-      kannst du jederzeit zwischen den einzelnen Etappen <strong>T00</strong> bis <strong>T07</strong> wechseln.
-    </p>
-  </div>
-</div>
-
-<button type="button" class="btn-magenta btn-wide" data-go="t00">
-  Klick hier um zu starten
-</button>
-
-<hr class="divider" />
-
-<div class="two-col-cards">
-  <div class="info-box">
-    <h3>So funktioniert der Lernpfad</h3>
-    <ul>
-      <li><strong>Modulares C++:</strong> Statt einer riesigen Datei trennen wir Hardware, Display und VVS-API sauber in eigene <code>.h</code>- und <code>.cpp</code>-Module.</li>
-      <li><strong>Erst knobeln, dann prüfen:</strong> Jede Aufgabe enthält aufklappbare Tipps und Musterlösungen.</li>
-      <li><strong>Fortschritt speichern:</strong> Hake erledigte Schritte unten auf jeder Seite ab – dein Stand bleibt im Browser gespeichert.</li>
-    </ul>
-  </div>
-
-  <div class="info-box">
-    <h3>Pinout-Spickzettel (ESP8266 NodeMCU v1.0)</h3>
-    <table class="clean-table">
-      <tr><td>Display SCK / MOSI</td><td><code>D5 (GPIO14) / D7 (GPIO13)</code></td></tr>
-      <tr><td>Display CS / DC</td><td><code>D8 (GPIO15) / D1 (GPIO5)</code></td></tr>
-      <tr><td>Taster</td><td><code>D3 (GPIO0, INPUT_PULLUP)</code></td></tr>
-      <tr><td>Piezo-Buzzer</td><td><code>D2 (GPIO4, passiv / PWM)</code></td></tr>
-      <tr><td>Lichtsensor (LDR)</td><td><code>A0 (ADC, Spannungsteiler ~1 V)</code></td></tr>
-    </table>
+    <div class="info-box project-tile">
+      <span class="tile-tag">DEMNÄCHST</span>
+      <h4>Weitere Projekte</h4>
+      <p>
+        Hier folgen zukünftig weitere Dokumentationen und Ideen aus Software- und
+        Hardware-Entwicklung.
+      </p>
+    </div>
   </div>
 </div>

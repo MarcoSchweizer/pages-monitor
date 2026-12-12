@@ -419,3 +419,50 @@ code {
     grid-template-columns: 1fr;
   }
 }
+
+/* Dropdown-Trigger (Link + Pfeil nebeneinander) */
+.dropdown-trigger-group {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.caret-btn {
+  padding-left: 0.15rem;
+  padding-right: 0.15rem;
+  border-bottom: none !important;
+}
+
+.dropdown-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.14);
+  margin: 0.35rem 0;
+}
+
+/* Projekt-Kacheln auf der neutralen Startseite */
+.project-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.project-tile h4 {
+  margin: 0.4rem 0 0.5rem 0;
+  font-size: 1.2rem;
+  font-weight: 500;
+}
+
+.project-tile p {
+  margin-top: 0;
+  margin-bottom: 1.25rem;
+  color: var(--text-muted);
+  flex-grow: 1;
+}
+
+.tile-tag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--magenta);
+  text-transform: uppercase;
+}

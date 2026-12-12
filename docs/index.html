@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Marco Schweizer – Abfahrtsmonitor Tutorial</title>
+  <title>Marco Schweizer</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -15,11 +15,14 @@
       <nav class="nav-links">
         <a href="#home" class="nav-link active" data-page="home">Startseite</a>
 
-        <div class="dropdown">
-          <button type="button" class="nav-link dropdown-toggle" id="catchit-menu-btn">
-            Catch-It <span class="caret">▾</span>
-          </button>
+        <div class="dropdown" id="catchit-dropdown-wrapper">
+          <div class="dropdown-trigger-group">
+            <a href="#catch-it" class="nav-link" data-page="catch-it">Catch-It</a>
+            <button type="button" class="nav-link caret-btn" id="catchit-menu-btn" aria-label="Unterseiten öffnen">▾</button>
+          </div>
           <div class="dropdown-menu" id="catchit-dropdown">
+            <a href="#catch-it" data-page="catch-it"><strong>Übersicht (Catch-It)</strong></a>
+            <div class="dropdown-divider"></div>
             <a href="#t00" data-page="t00">T00 – Hardware-Setup</a>
             <a href="#t01" data-page="t01">T01 – Git &amp; Repo</a>
             <a href="#t02" data-page="t02">T02 – PlatformIO &amp; Struktur</a>
@@ -37,14 +40,15 @@
   <!-- Hero-Banner -->
   <section class="hero">
     <div class="hero-inner">
-      <p class="hero-kicker" id="hero-kicker">DIY MAKER-KIT • ESP8266 &amp; VVS</p>
-      <h1 id="hero-title">Abfahrtsmonitor -<br />Tutorial</h1>
+      <p class="hero-kicker" id="hero-kicker">WILLKOMMEN</p>
+      <h1 id="hero-title">Marco Schweizer</h1>
     </div>
   </section>
 
   <!-- Hauptbereich -->
   <main class="main-container">
-    <div class="progress-strip">
+    <!-- Fortschrittsleiste (wird nur innerhalb von Catch-It eingeblendet) -->
+    <div class="progress-strip" id="progress-strip" style="display: none;">
       <span id="progress-label">Lernfortschritt: 0 von 8 Modulen abgeschlossen</span>
       <div class="progress-track">
         <div class="progress-fill" id="progress-fill"></div>
