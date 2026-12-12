@@ -66,10 +66,34 @@
       Board-Rendering, LDR-Dimming als Level-3-Konzept (GPIO16-PWM-Hinweis),
       Button/Einstellungen als Level-4-**Ausblick** (Snooze, Doppeltipp,
       Hold → Settings, Alarmzeit; später per AI), Commit+Tag `T07_01`.
+- [x] **Bewertung „Vollständigkeits-Check“ (Review) abgearbeitet – Teil 1
+      (bestätigt, nichts zu ändern):** Buzzer-Pin ist bereits korrekt
+      `D2`/`GPIO4` (nicht `D6`), OTA-Klassen haben korrekt den `ESP8266`-
+      Präfix, `NetManager` statt `NetworkManager` verwendet, TLS/RAM-
+      Workaround (kein `getString()`) vorhanden; T00-Spannungs-/Boot-Pin-
+      Hinweise standen schon.
+- [x] **Review – Teil 2 (Ergänzungen in `tutorial.md`):** USB-Treiber & Ports
+      (2.0: CP2102/CH340, Geräte-Manager `COMx`, Linux `/dev/ttyUSB0` +
+      `dialout`), Secrets-Vorlagen-Hinweis (2.1/.gitignore), Abfahr-Endpunkt
+      `XML_DM_REQUEST` + Parameter/Fair Use + NTP-`configTime` (5.4b/5.4c),
+      StringSink-Hinweis (5.5), OTA-Intervall-Trio
+      `OTA_INITIAL_DELAY_MS`/`OTA_CHECK_INTERVAL_MS`/`OTA_RETRY_MS` (6.6/7.4),
+      `FIRMWARE_VERSION`-Bump erklärt (6.7), LDR-Hysterese (7.5),
+      nicht-blockierendes Debounce per `millis()` (7.6). **Reihenfolge
+      T05–T07 bewusst beibehalten** (Review-Punkt 3 nicht befolgt, wie
+      gewünscht).
+- [x] **USB-Treiber-Frage (t02):** beide Varianten dokumentiert – Original =
+      **CP2102** (Silabs-VCP-Treiber-Link), Clone = **CH340** (WCH-Link; Linux
+      Kernel-Treiber vorhanden); Port-Erkennung (Windows Geräte-Manager,
+      Linux `/dev/ttyUSB0`). Offen bleibt nur der Hardware-Abgleich am eigenen
+      Board (Aufschrift „CP2102"/„CH340“).
+- [x] **Erstschritte-Links verifiziert:** `git-scm.com/downloads`,
+      `git-scm.com/book/de/v2`, `platformio.org/install` ok; der GitLab-Link
+      `about.gitlab.com/getting-started/` war **404** → ersetzt durch
+      <https://docs.gitlab.com/ee/tutorials/>. Silabs-Seite existiert
+      (bot-gesperrt, 403), WCH-Treiber-Seite ok.
 
 ### Noch offen
-- [ ] **USB-Treiber-Frage (t02):** konkretes Board prüfen – CP2102 (Original)
-      vs. CH340 (Clone) – und Treiber-Link ergänzen.
 - [ ] **Bilder für Schritt 2 (t02):** Screenshots PlatformIO-Install/UI,
       Ordnerstruktur, Upload/Monitor-Button an den markierten Stellen.
 - [ ] **Bilder für Schritt 3 (t03):** Seriell-Monitor mit LDR-Werten und
@@ -83,19 +107,19 @@
       Monitor mit „[OTA] Update …".
 - [ ] **Bilder für Schritt 7 (t07):** State-Diagramm (Zustände/Übergänge),
       Foto/Nacht-Demo mit gedimmter Helligkeit, Screenshot „[OTA] Update …".
-- [ ] **Level 3 – LDR-Dimming (Nachtmodus):** konkrete Umsetzung prüfen
-      (`GPIO16`/BL kein natives PWM → Software-PWM oder digital Ein/Aus),
-      Schwellwert & Helligkeitsstufen in `config.h`.
-- [ ] **Level 4 – Button/Einstellungen:** später mit KI-Unterstützung umsetzen
-      (Snooze, Doppeltipp Ton Ein/Aus, Hold → Settings, Alarmzeit vor
-      Abfahrt). Nicht vor Abschluss der Inhalts-Phase.
-- [ ] **Install-/Erstschritte-Links verifizieren:** aktuell gesetzte Links
-      (git-scm.com Download/Buch, GitLab Getting Started) auf korrekte
-      URLs prüfen; bei einem GitHub-Umzug GitHub-Doku ergänzen und CI/OTA
-      (Schritt 6) anpassen.
+- [ ] **Level 3 – LDR-Dimming (Nachtmodus):** Konzept inkl. Hysterese &
+      Schwellen in `config.h` steht (Tutorial 7.5) – offen bleibt die
+      **konkrete Umsetzung** am `GPIO16`/BL (kein natives PWM → Software-PWM
+      oder digital Ein/Aus) inkl. Mapping auf Helligkeitsstufen.
+- [ ] **Level 4 – Button/Einstellungen:** nicht-blockierendes Debounce-Konzept
+      steht in 7.6; die eigentlichen Features (Snooze, Doppeltipp Ton Ein/Aus,
+      Hold → Settings, Alarmzeit vor Abfahrt) werden später mit
+      KI-Unterstützung umgesetzt (nicht vor Abschluss der Inhalts-Phase).
+- [ ] **Falls Umzug zu GitHub:** GitHub-Doku in Schritt 1 ergänzen und CI/OTA
+      (Schritt 6) auf GitHub Actions umstellen (aktuell GitLab-spezifisch).
 - [ ] **Bilder / IPT-Datei für Schritt 0:** Fotos oder das 3D-Modell (IPT)
       nachreichen und an den markierten Stellen (`_(Bild folgt)_`) in
-      `tutorial.md` einbauen.
+      `tutorial.md` einbauen. (Fotos kommen vom Nutzer – kein Agent-Auftrag.)
 - [ ] **Bilder für Schritt 1 (t01):** Screenshots der GitLab-UI (Fork-Button,
       Clone-URL) an den markierten Stellen einbauen.
 - [ ] **Webseite erst nach finalem Inhalt anpassen:** `docs/pages/t00–t07.html`,

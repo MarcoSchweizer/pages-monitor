@@ -76,7 +76,7 @@ committen, pushen, mergen – bevor am Code gearbeitet wird.
 **Installation & erste Schritte (Links)**
 - Git installieren: <https://git-scm.com/downloads>
 - Git-Grundlagen lernen (offizielles Buch, deutsch): <https://git-scm.com/book/de/v2>
-- GitLab-Konto anlegen & erste Schritte: <https://about.gitlab.com/getting-started/>
+- GitLab-Tutorials (offizielle Doku, deutsch verfügbar): <https://docs.gitlab.com/ee/tutorials/>
 
 **Voraussetzungen**
 - Git lokal installiert (siehe Links oben)
@@ -133,11 +133,31 @@ Mehrwert.
 `platformio.ini` verstehen, `src/main.cpp` zum Laufen bringen und die Pins
 selbst in `include/config.h` eintragen.
 
-**Voraussetzungen (Windows)**
+**Voraussetzungen**
 - PlatformIO installieren: VS-Code-Erweiterung **PlatformIO IDE** (empfohlen)
   oder CLI (`pip install platformio`) – siehe <https://platformio.org/install>
-- USB-Treiber des Boards: NodeMCU v1.0 = **CP2102** (Windows meist ohne
-  Zusatztreiber), Clones oft **CH340** (Treiber nötig)
+- USB-Treiber des Boards prüfen (siehe 2.0)
+
+**2.0 Entwicklungsumgebung & USB-Treiber**
+
+1. **VS Code** installieren: <https://code.visualstudio.com/Download>
+2. Im Erweiterungs-Marketplace **PlatformIO IDE** (Autor: PlatformIO)
+   installieren und VS Code neu starten – dann gibt es unten die Leiste mit
+   den Board-/Upload-Symbolen.
+3. **USB-Treiber prüfen** – ohne passenden Treiber findet PlatformIO das Board
+   nicht, Upload/Monitor schlagen fehl:
+   - **Original-NodeMCU** (Silicon-Labs-Chip): **CP2102** – Windows braucht
+     meist keinen Zusatztreiber; falls doch, offizieller VCP-Treiber:
+     <https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers>
+   - **günstige Clones**: oft **CH340** – Treiber von WCH (Windows):
+     <https://www.wch.cn/downloads/CH341SER_EXE.html>; Linux bringt den
+     `ch341`-Treiber im Kernel mit (kein Nachinstallieren nötig)
+   - Welcher Chip? Aufschrift am Board („CP2102"/„CH340") oder im Windows-
+     **Geräte-Manager** unter „Ports (COM & LPT)" nachsehen.
+4. **Port merken:** Windows zeigt den Port als `COMx` an. Linux: `/dev/ttyUSB0`
+   – nachsehen mit `pio device list`; bei „Permission denied" den eigenen
+   Nutzer in die Gruppe `dialout` aufnehmen (`sudo usermod -aG dialout $USER`)
+   und neu anmelden.
 
 **2.1 Ordnerstruktur & Dateien anlegen**
 
@@ -186,10 +206,14 @@ Minimaler `.gitignore` (verhindert, dass Secrets & Build-Artefakte ins Repo
 geraten):
 
 ```gitignore
-.pio/
-include/secrets.h
-.env
+.pio/            # Build-Artefakte
+include/secrets.h  # Zugangsdaten (Kopie der Vorlage, s. u.)
+.env             # DevContainer-Umgebung
 ```
+
+> `include/secrets.h` entsteht in Schritt 5 als Kopie der **Vorlage**
+> `include/secrets.example.h` (die bleibt im Repo – deine Datei mit den echten
+> Zugangsdaten nie!).
 
 > 💡 **Schneller Weg:** `pio project init --board nodemcuv2` erstellt die
 > komplette Struktur inkl. `platformio.ini` selbst. Fürs Lernen lohnt es aber,
@@ -906,6 +930,45 @@ const StationConfig STATIONS[] = {
 };
 ```
 
+**5.4b Abfahrt-Endpunkt & Fair Use**
+
+- Der Such-Endpunkt oben heißt `XML_STOPFINDER_REQUEST` (Haltestelle **finden**).
+  Abfahrten holt der **`XML_DM_REQUEST`** – der steht in `config.h` schon als
+  `EFA_BASE_URL` (z. B. VVS: `https://www3.vvs.de/mngvvs/XML_DM_REQUEST`).
+- Der Client (5.5) setzt `limit=FETCH_LIMIT` und `name_dm=<stopId>`. Die
+  **Richtung filtert er lokal** über `STATIONS[].lineFilter` und
+  `destinationAny` – EFA liefert die Haltestellen-Richtung oft unzuverlässig
+  (siehe ADR001), die lokale Prüfung ist deshalb verlässlicher.
+- `FETCH_LIMIT` klein halten (Projektwert `6`): Die Antwort muss unter ~30 KB
+  bleiben (der ESP8266 hat nur ~40 KB nutzbaren SRAM). Angezeigt werden
+  maximal `MAX_DEPARTURES` (`4`) Abfahrten.
+- **Fair Use:** Die EFA-Schnittstelle ist inoffiziell. Das Abfrage-Intervall
+  von **45 s** (`FETCH_INTERVAL_MS`) nicht unterbieten, den User-Agent im Code
+  setzen und nur die nötigen Haltestellen abfragen – nicht die API mit
+  Requests überfluten.
+
+**5.4c Systemzeit per NTP (für Minuten)**
+
+Der ESP8266 hat **keine Uhr** – die Systemzeit muss nach dem WLAN-Verbinden
+per NTP geholt werden. Für die Seriell-Ausgabe in 5.5 noch nicht zwingend,
+aber Schritt 7 (Minuten im Board) braucht sie. Also jetzt schon einbauen:
+
+```cpp
+// Nach erfolgreichem WLAN (im setup bzw. nach net.connectWifi()):
+configTime(0, 0, "pool.ntp.org", "time.nist.gov");
+
+// Optional: bis zu 10 s auf eine gültige Systemzeit warten:
+const unsigned long start = millis();
+while (time(nullptr) < 1700000000 && (millis() - start) < 10000) {
+  delay(250);
+}
+const time_t now = time(nullptr);
+Serial.printf("Systemzeit: %s", ctime(&now));
+```
+
+> `configTime()` ist im ESP8266-Kern enthalten – keine Bibliothek nötig.
+> Im Seriell-Monitor sollte die aktuelle Uhrzeit erscheinen.
+
 **5.5 EFA-Client (vereinfacht): `include/efa_client.h` + `src/efa_client.cpp`**
 
 `efa_client.h`:
@@ -974,7 +1037,9 @@ bool EfaClient::fetchDepartures(std::vector<Departure>& out) {
   if (code != HTTP_CODE_OK) { _lastError = "HTTP " + String(code); http.end(); return false; }
 
   // WICHTIG: kein getString()/getStream() über TLS (bricht auf dem ESP8266 ab,
-  // siehe AGENTS.md) – Antwort chunked über readBytes() lesen:
+  // siehe AGENTS.md) – Antwort chunked über readBytes() lesen. Die Referenz-
+  // Firmware nutzt stattdessen writeToStream() mit einem eigenen StringSink-
+  // Stream (siehe src/efa_client.cpp) – Hauptsache: nie getString() über TLS.
   String body;
   body.reserve(http.getSize() > 0 ? http.getSize() + 1 : 4096);
   WiFiClient* stream = http.getStreamPtr();
@@ -1073,6 +1138,7 @@ git push --tags
 - [ ] ArduinoJson in `platformio.ini` ergänzt
 - [ ] WLAN-Modul `net_manager.h/.cpp` angelegt; WLAN verbindet („WLAN verbunden: …")
 - [ ] Haltestellen-ID per PowerShell ermittelt und in `config.h` eingetragen
+- [ ] Systemzeit per NTP synchronisiert („Systemzeit: …")
 - [ ] JSON wird geladen („Geladen: n Abfahrten") und gefilterte Zeilen erscheinen
 - [ ] Commit + Tag `T05_01` gesetzt und gepusht
 
@@ -1081,6 +1147,10 @@ git push --tags
 **Ziel:** die Firmware **ohne USB-Kabel** aktualisieren. GitLab baut bei jedem
 Push eine neue Firmware (Pipeline) und legt sie in der Package Registry ab.
 Der ESP prüft regelmäßig auf eine neue Version und aktualisiert sich selbst.
+
+> OTA steht bewusst **vor** Schritt 7: Sobald die Pipeline läuft, bleibt das
+> Gehäuse zu – alle weiteren Änderungen (auch aus Schritt 7) landen per
+> Merge Request + Pipeline auf dem Board und nie wieder per USB-Kabel.
 
 **Voraussetzungen**
 - Schritt 5 abgeschlossen (`net_manager.h/.cpp`, WLAN läuft)
@@ -1337,18 +1407,31 @@ void loop() {
 }
 ```
 
-In `include/config.h` anlegen – **erst kurz, dann lang**:
+In `include/config.h` anlegen – **erst kurz zum Testen, dann der finale Takt**:
 
 ```cpp
-// Erst zum Testen: alle 5 Minuten prüfen …
+// ── Testphase: alle 5 Minuten prüfen (siehe 6.7) …
 constexpr unsigned long OTA_CHECK_INTERVAL_MS = 5UL * 60UL * 1000UL;
-// … später auf täglich erhöhen:
-// constexpr unsigned long OTA_CHECK_INTERVAL_MS = 24UL * 60UL * 60UL * 1000UL;
 ```
+
+Final (so steht es auch in der Referenz-Firmware – drei Konstanten):
+
+```cpp
+constexpr unsigned long OTA_INITIAL_DELAY_MS  = 60UL * 1000UL;                 // nach Boot warten
+constexpr unsigned long OTA_CHECK_INTERVAL_MS = 24UL * 60UL * 60UL * 1000UL;   // danach täglich
+constexpr unsigned long OTA_RETRY_MS          = 5UL * 60UL * 1000UL;           // nach Fehlversuch
+```
+
+> So bleibt der ESP im 24-h-Rhythmus, versucht es nach einem Fehlschlag aber
+> `OTA_RETRY_MS` (5 min) später erneut. Solange du in 6.7 testest, reicht das
+> 5-Minuten-Intervall – du musst nicht bis zum nächsten Tag warten.
 
 **6.7 Test: Pipeline + automatisches Update**
 
-1. `FIRMWARE_VERSION` in `include/config.h` erhöhen (z. B. `0.2.0`).
+1. `FIRMWARE_VERSION` in `include/config.h` erhöhen – suche die Zeile
+   `#define FIRMWARE_VERSION "0.1.0"` (im OTA-Abschnitt von `config.h`) und
+   setze z. B. `"0.2.0"`. Nur eine höhere Semver-Nummer löst den OTA-Trigger
+   aus!
 2. Änderung über einen Merge Request auf `main` mergen (6.4!) → Pipeline läuft.
 3. In der Pipeline: `build_firmware` und `publish_ota` werden grün.
 4. Auf dem Board im Seriell-Monitor beobachten:
@@ -1510,7 +1593,7 @@ void loop() {
       if (now - lastFetchMs >= FETCH_INTERVAL_MS) gotoState(State::Fetch);
       // 2) OTA-Check fällig (24 h)?
       if (now - lastOtaCheckMs >= OTA_CHECK_INTERVAL_MS) gotoState(State::CheckUpdate);
-      // 3) Ereignisse: Button (7.5), LDR-Dimmen (7.4) – nicht-blockierend
+      // 3) Ereignisse: LDR-Dimmen (7.5), Button (7.6) – nicht-blockierend
       delay(50);
       break;
     }
@@ -1573,12 +1656,19 @@ while (time(nullptr) < 1700000000 && (millis() - start) < 10000) delay(250);
 
 **7.4 Taktung: 45 s Abfahrten, 24 h Updates**
 
-In `config.h` bereits vorhanden und genau richtig:
+In `config.h` bereits vorhanden und genau richtig (finale Werte der
+Referenz-Firmware):
 
 ```cpp
-constexpr unsigned long FETCH_INTERVAL_MS    = 45UL * 1000UL;        // Abfahrten
-constexpr unsigned long OTA_CHECK_INTERVAL_MS = 24UL * 60UL * 60UL * 1000UL; // Updates
+constexpr unsigned long OTA_INITIAL_DELAY_MS  = 60UL * 1000UL;        // nach Boot warten
+constexpr unsigned long OTA_CHECK_INTERVAL_MS = 24UL * 60UL * 60UL * 1000UL; // danach täglich
+constexpr unsigned long OTA_RETRY_MS          = 5UL * 60UL * 1000UL; // nach Fehlversuch
+constexpr unsigned long FETCH_INTERVAL_MS     = 45UL * 1000UL;       // Abfahrten
 ```
+
+> Ablauf in der Referenz: erster OTA-Check `OTA_INITIAL_DELAY_MS` (60 s) nach
+> dem Boot, danach alle 24 h – nach einem Fehlschlag erneut nach
+> `OTA_RETRY_MS` (5 min). Die Abfahrten kommen alle 45 s.
 
 Optional: **einmal täglich neu starten** (im `CheckUpdate`-State), um
 Heap-Fragmentierung zu vermeiden:
@@ -1594,14 +1684,24 @@ Im `Idle`-State periodisch (z. B. alle 5 s) den LDR lesen und die
 Display-Helligkeit anpassen:
 
 ```cpp
-constexpr int LDR_DARK_THRESHOLD = 200;   // < → dunkel
+// Zwei Schwellen mit Abstand = Hysterese (verhindert Flackern an der Kante):
+constexpr int LDR_DARK_THRESHOLD  = 200;  // unterhalb → dunkel schalten
+constexpr int LDR_LIGHT_THRESHOLD = 350;  // oberhalb → wieder hell schalten
+
 void updateBrightness() {
-  const int ldr = analogRead(PIN_LDR);    // 0..1023
-  const bool dark = ldr < LDR_DARK_THRESHOLD;
-  // Ziel: BL-Helligkeit über DisplayManager setzen
-  // display.setBrightness(dark ? 16 : 255);
+  static bool isDark = false;
+  const int ldr = analogRead(PIN_LDR);              // 0..1023
+  if (!isDark && ldr < LDR_DARK_THRESHOLD)  isDark = true;   // einschalten
+  else if (isDark && ldr > LDR_LIGHT_THRESHOLD) isDark = false; // ausschalten
+  // nur bei Änderung ausgeben/setzen – spart CPU, kein Flackern:
+  // display.setBrightness(isDark ? 16 : 255);
 }
 ```
+
+> **Warum zwei Schwellen?** Ohne Hysterese würde ein LDR-Wert, der dauerhaft
+> knapp um die Schwelle pendelt, das Display im Sekundentakt hell/dunkel
+> schalten. `LDR_LIGHT_THRESHOLD > LDR_DARK_THRESHOLD` erzwingt einen festen
+> Wechselpunkt: Erst deutlich heller wird wieder hell geschaltet.
 
 > **Hinweis für später:** `GPIO16` (BL) kann **kein natives PWM** – sauberes
 > Dimmen löst die Referenz/du ggf. mit Software-PWM oder digitalem
@@ -1609,16 +1709,38 @@ void updateBrightness() {
 
 **7.6 Button & Einstellungen (Level 4) – Ausblick, später per KI**
 
-Noch bewusst **unscharf** (wird später mit AI-Unterstützung umgesetzt,
-du implementierst es aktuell nicht selbst):
+**Nicht-blockierendes Entprellen (`millis()` statt `delay`) – schon jetzt
+relevant:** Der Zustandsautomat darf nie blockieren; das simple `delay(250)`
+aus Schritt 3 ist nur für den Mini-Test okay. Skizze (wie `pollButton()` in
+der Referenz-`main.cpp`):
+
+```cpp
+constexpr unsigned long DEBOUNCE_MS = 30;    // in config.h
+
+bool lastRaw = HIGH;                 // INPUT_PULLUP: losgelassen = HIGH
+unsigned long lastChangeMs = 0;
+
+void pollButton() {                  // im Idle-State aufrufen
+  const bool raw = digitalRead(PIN_BUTTON);
+  const unsigned long now = millis();
+  if (raw != lastRaw && (now - lastChangeMs) >= DEBOUNCE_MS) {
+    lastChangeMs = now;
+    lastRaw = raw;
+    if (!raw) { /* kurzer Druck: sofortige Abfrage / Snooze */ }
+  }
+  // Doppeltipp & Long-Press (Level 4): die Zeit zwischen den Flanken mit
+  // millis() messen und daraus Tastenzustände (single/double/hold) ableiten.
+}
+```
+
+Der eigentliche Funktionsumfang bleibt bewusst **unscharf** (wird später mit
+AI-Unterstützung umgesetzt, du implementierst ihn aktuell nicht selbst):
 
 - **kurzer Druck:** Snooze – Piezer-Ton für X min unterdrücken
 - **Doppeltipp:** Ton Ein/Aus; Anzeige nur bei Änderung auf dem Display
 - **langer Druck (hold):** Einstellungen betreten/verlassen
 - in den Einstellungen z. B.: **Alarmzeit vor Abfahrt** (wie viele Minuten
   vorher piepen), ggf. Helligkeit
-- Umsetzung als Ereignisauswertung in `Idle` (Entprellung + `millis()`-Timing,
-  siehe Referenz-`pollButton()` in `src/main.cpp`)
 
 **7.7 Commit & Tag**
 
@@ -1633,7 +1755,7 @@ git push --tags
 **Checkliste „geschafft“**
 - [ ] Zustände diskutiert & Zustandsautomat in `main.cpp` läuft
 - [ ] Abfahrten alle 45 s aktualisiert (`FETCH_INTERVAL_MS`)
-- [ ] OTA-Check alle 24 h (erster Check direkt nach Boot)
+- [ ] OTA-Check alle 24 h (erster Check nach `OTA_INITIAL_DELAY_MS`, Retry nach `OTA_RETRY_MS`)
 - [ ] NTP-Zeit synchron, Minuten stimmen im Board
 - [ ] LDR-Dimming (Konzept) eingebaut bzw. als Level-3-Aufgabe notiert
 - [ ] Button-Indikationen (Snooze/Doppeltipp/Hold) als Level-4-Ausblick notiert
