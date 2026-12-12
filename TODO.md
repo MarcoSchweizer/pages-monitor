@@ -14,7 +14,7 @@
       Machbarkeit; die Firmware enthält alle Komponenten).
 
 ### Noch offen – manuell in der GitLab-UI
-- [ ] **CI/CD-Variablen wieder auf „Protected“ stellen** (Settings → CI/CD →
+- [x] **CI/CD-Variablen wieder auf „Protected“ stellen** (Settings → CI/CD →
       Variables: `DEPLOY_TOKEN`, `DEPLOY_USER`, `WIFI_PASSWORD`, `WIFI_SSID`).
       Grund: Geschützte Variablen laufen nur auf geschützten Branches
       (dann nur noch `main`/`dev`).
