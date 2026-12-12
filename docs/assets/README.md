@@ -115,3 +115,13 @@ Screenshots aus der GitLab-UI und vom Seriell-Monitor:
 | `step-03-pipeline.jpg` | Pipeline-Lauf grün (Build → Pipelines) |
 | `step-04-branch-protection.jpg` | Protected branches (Settings → Repository) |
 | `step-07-ota-update.jpg` | Seriell-Monitor: „[OTA] Update …“ + neue Version |
+
+## Dateien (T07 – Alles kombinieren)
+
+Fotos vom fertigen Gerät + ein Diagramm:
+
+| Datei | Inhalt |
+| :--- | :--- |
+| `step-01-state-diagramm.jpg` | Zustandsautomat: State-Diagramm | 
+| `step-03-board.jpg` | Live-Board mit Minuten auf dem Display |
+| `step-05-nachtmodus.jpg` | Gedimmtes Display (Nachtmodus) |
