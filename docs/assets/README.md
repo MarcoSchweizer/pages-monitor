@@ -103,3 +103,15 @@ Screenshots aus Terminal/Seriell-Monitor:
 | `step-04-wlan.jpg` | „WLAN verbunden: 192.168…“ im Monitor |
 | `step-05-stopfinder.jpg` | PowerShell-Ausgabe: `stopId` ermitteln |
 | `step-09-abfahrten.jpg` | „Geladen: n Abfahrten“ + gefilterte Zeilen |
+
+## Dateien (T06 – GitLab CI & OTA)
+
+Screenshots aus der GitLab-UI und vom Seriell-Monitor:
+
+| Datei | Inhalt |
+| :--- | :--- |
+| `step-01-deploy-token.jpg` | Deploy-Token erstellen (Settings → Repository) |
+| `step-02-ci-variablen.jpg` | CI/CD-Variablen (Settings → CI/CD) |
+| `step-03-pipeline.jpg` | Pipeline-Lauf grün (Build → Pipelines) |
+| `step-04-branch-protection.jpg` | Protected branches (Settings → Repository) |
+| `step-07-ota-update.jpg` | Seriell-Monitor: „[OTA] Update …“ + neue Version |
