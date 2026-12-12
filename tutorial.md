@@ -1,0 +1,1640 @@
+# Tutorial - Webpage
+
+## Goal
+
+- SW-Entwicklung lernen, modulares Coden, Git, …
+- Ziel sind Abstraktionsebenen: `main` ruft Dateien auf → Unterfunktionen sind in einem eigenen `.cpp`-File.
+
+## Steps
+
+> **Git-Konvention:** Nach jedem Software-Schritt wird committet und mit einem
+> Tag `TXX_YY` markiert (XX = Schritt-Nummer 01–07, YY = laufende Nummer, z. B.
+> `T02_01`). So bleiben alle Zwischenstände wiederauffindbar.
+
+### 0. HW-Setup – Löten, Verdrahten & Montage
+
+**Voraussetzungen**
+- Schaltplan vorhanden (Pin-Übersicht siehe README → „Verdrahtung")
+- Kabel schon konfektioniert
+- Gehäuse gedruckt: Mast, Hut, Sockel, Display-Halter
+
+**Stückliste**
+- ESP8266 NodeMCU v1.0 (ESP-12E)
+- 1,9″ ST7789-SPI-Display (170×320, Querformat)
+- taktiler Taster (`GPIO0`), passiver Piezo-Buzzer (`GPIO4`), LDR (`A0`)
+- USB-C-Breakout mit 5,1-kΩ-Widerständen auf CC1/CC2
+- Schrauben-Set für das 3D-Druck-Gehäuse
+
+**Werkzeug**
+- Lötkolben + Lötzinn (ggf. Entlötlitze)
+- Heißklebepistole
+- Seitenschneider / Abisolierzange
+- Schraubendreher (passende Größe)
+- optional: Multimeter für Durchgangsprüfung
+
+> 📸 **Bilder folgen später:** Fotos bzw. die IPT-Datei (3D-Modell) werden
+> nachgereicht und hier an den markierten Stellen eingebaut.
+
+1. **Pin-Leisten auf den ESP löten** – zuerst die Stiftleisten auf den
+   NodeMCU v1.0 löten; erleichtert das spätere Stecken/Service. _(Bild folgt)_
+2. **Verdrahtung legen** – Leitungen gemäß Schaltplan sortieren und auf Länge
+   bringen (Display, Buzzer, Taster, LDR, USB-C-Port). _(Bild folgt)_
+3. **Bauteile ins Gehäuse einkleben** – USB-Port, Taster, LDR und
+   Lautsprecher (Piezo) in ihre Aussparungen einkleben. _(Bild folgt)_
+4. **Leitungen kürzen** – überstehende Drahtenden auf die nötige Länge kürzen
+   (vermeidet Kabelsalat im Gehäuse). _(Bild folgt)_
+5. **Display-Leitungen durch den Mast führen** – die Kabel des Displays vor dem
+   Verlöten durch den Mast (pole) fädeln; das Display selbst kommt zuletzt.
+   _(Bild folgt)_
+6. **Komponenten verlöten** – alle Anschlüsse (ESP, Display, Buzzer, Taster,
+   LDR, USB-C) verlöten; Polung und LDR-Teiler laut Schaltplan prüfen.
+   _(Bild folgt)_
+7. **Erster Einschalt-Test** – Board mit Strom versorgen; die Test-Firmware ist
+   schon aufgespielt. Stromquelle: Micro-USB genügt für den Test (im Gehäuse
+   läuft das Kit später über die externe USB-C-Buchse an `VIN`/`GND`).
+   - **Check vor dem Einschalten:** `3V3`/`GND` nirgends vertauscht, Taster
+     (`GPIO0`) beim Einschalten nicht gedrückt halten, Display nur mit 3,3 V
+     versorgen, LDR-Teiler auf ≤ 1 V (Peak), USB-C-Breakout mit 5,1 kΩ auf
+     CC1/CC2.
+   - **Bestanden, wenn:** Display ein Testbild zeigt, der Buzzer einen Ton
+     ausgibt, der Taster eine sichtbare Reaktion auslöst (LED/Seriell) und
+     der LDR-Wert sich mit dem Licht ändert (Seriell-Monitor). _(Bild folgt)_
+8. **Bei Erfolg: ausschalten, Display einkleben** – Spannung weg, dann das
+   Display in seinen Halter einkleben. _(Bild folgt)_
+9. **Display-Halter an den Mast schrauben, Hut aufsetzen** – Oberteil
+   zusammensetzen (Mast + Hut). _(Bild folgt)_
+10. **Mast in den Sockel schrauben, ESP am Sockel festschrauben** – unteres
+    Gehäuseteil montieren. _(Bild folgt)_
+11. **Erneut einschalten (Endkontrolle)** – finaler Funktionstest im fertigen
+    Aufbau. _(Bild folgt)_
+
+### 1. Setup – Git: Klonen, erster Commit & Branch
+
+**Ziel:** die ersten Git-Grundlagen sicher machen – klonen, branchen,
+committen, pushen, mergen – bevor am Code gearbeitet wird.
+
+**Installation & erste Schritte (Links)**
+- Git installieren: <https://git-scm.com/downloads>
+- Git-Grundlagen lernen (offizielles Buch, deutsch): <https://git-scm.com/book/de/v2>
+- GitLab-Konto anlegen & erste Schritte: <https://about.gitlab.com/getting-started/>
+
+**Voraussetzungen**
+- Git lokal installiert (siehe Links oben)
+- Account auf GitLab (oder GitHub – s. u.) mit HTTPS-Zugangsdaten (Token)
+- Zugriff auf das Vorlagen-Repo (Fork/Template nötig, s. u.)
+
+**GitHub statt GitLab?**
+Kein Problem fürs Lernen: Alle Git-Befehle sind identisch. `Merge Request`
+(GitLab) heißt bei GitHub `Pull Request`, die Oberfläche ist etwas anders.
+Nur die CI-/OTA-Schritte (**Schritt 6**) sind GitLab-spezifisch – die müssten
+bei einem Umzug angepasst werden. Für die Schritte 1–5 spielt die Plattform
+keine Rolle.
+
+**Eigenes Repo oder Fork/Template?**
+Empfehlung fürs Lernen: **Fork des Vorlagen-Repos** (oder das Template
+verwenden). Man startet mit einem funktionierenden Stand inklusive
+`starter`-Branch, kann später Updates vom Original ziehen und vergleichen.
+Ein komplett leeres, eigenes Repo ist nur sinnvoll, wenn zusätzlich `git init`
+und alles von Grund auf geübt werden soll – für dieses Kit bringt das keinen
+Mehrwert.
+
+**Schritte**
+1. **Fork erstellen** (GitLab: Fork-Button im Vorlagen-Repo) bzw. das
+   Template verwenden. _(Bild folgt)_
+2. **Lokal klonen (HTTPS):** `git clone <deine-fork-url>` – die HTTPS-URL aus
+   dem Clone-Button des Forks kopieren → in das Verzeichnis wechseln
+   (`cd catch-it`). Beim ersten Push nach Benutzername/Token gefragt werden.
+   _(Bild folgt)_
+3. **Git-Identität setzen:** `git config user.name "Dein Name"` und
+   `git config user.email "deine@email.de"`.
+4. **Eigenen Branch anlegen:** `git checkout -b tutorial` – so bleiben
+   `main`/`starter` sauber und Branching wird direkt geübt.
+5. **README bearbeiten:** eine persönliche Notiz ergänzen (darf rudimentär sein).
+6. **Committen:** `git add README.md` → `git commit -m "docs: erste Notiz"`.
+7. **Branch pushen:** `git push -u origin tutorial`.
+8. **Zurück in `main` mergen:** in der GitLab-UI einen Merge Request anlegen
+   und mergen (üblich – GitLab: *Merge Request*, GitHub: *Pull Request*),
+   oder lokal: `git checkout main` → `git pull` → `git merge tutorial` →
+   `git push`.
+9. **Tag setzen:** `git tag T01_01` → `git push --tags`.
+
+> **Merke:** `include/secrets.h` und `.env` werden **nie** committet – sie sind
+> per `.gitignore` geschützt und enthalten Zugangsdaten.
+
+**Checkliste „geschafft“**
+- [ ] lokaler Clone existiert
+- [ ] Git-Identität gesetzt
+- [ ] eigener Branch angelegt & gepusht
+- [ ] README-Änderung committet und zurück in `main` gemergt
+
+### 2. PIO-Setup – Projektstruktur & Hello World
+
+**Ziel:** ein eigenes PlatformIO-Projekt aufsetzen – Ordnerstruktur anlegen,
+`platformio.ini` verstehen, `src/main.cpp` zum Laufen bringen und die Pins
+selbst in `include/config.h` eintragen.
+
+**Voraussetzungen (Windows)**
+- PlatformIO installieren: VS-Code-Erweiterung **PlatformIO IDE** (empfohlen)
+  oder CLI (`pip install platformio`) – siehe <https://platformio.org/install>
+- USB-Treiber des Boards: NodeMCU v1.0 = **CP2102** (Windows meist ohne
+  Zusatztreiber), Clones oft **CH340** (Treiber nötig)
+
+**2.1 Ordnerstruktur & Dateien anlegen**
+
+Ein PlatformIO-Projekt besteht mindestens aus:
+
+```
+catch-it/
+├── platformio.ini   # Projekt-Konfiguration (Board, Framework, Baudrate)
+├── src/             # Quellcode (main.cpp)
+├── include/         # Header/Schnittstellen (config.h)
+├── lib/             # eigene Bibliotheken (erst mal leer)
+├── test/            # Unit-Tests (erst mal leer)
+├── .gitignore       # was nie ins Repo soll (siehe Schritt 1)
+└── README.md        # Projektbeschreibung
+```
+
+Später kommen dazu: `include/secrets.h` + `secrets.example.h` (Schritt 5),
+`.env`/`.env.example` (optional, DevContainer), `.gitlab-ci.yml` (Schritt 6),
+ggf. `.devcontainer/` + `.vscode/` (siehe Vorlagen-Repo).
+
+Windows-CMD (im Projektordner ausführen):
+
+```cmd
+mkdir catch-it
+cd catch-it
+mkdir src
+mkdir include
+mkdir lib
+mkdir test
+type nul > platformio.ini
+type nul > src\main.cpp
+type nul > include\config.h
+type nul > .gitignore
+type nul > README.md
+```
+
+PowerShell-Alternative:
+
+```powershell
+mkdir catch-it; cd catch-it
+mkdir src, include, lib, test
+New-Item platformio.ini, src\main.cpp, include\config.h, .gitignore, README.md
+```
+
+Minimaler `.gitignore` (verhindert, dass Secrets & Build-Artefakte ins Repo
+geraten):
+
+```gitignore
+.pio/
+include/secrets.h
+.env
+```
+
+> 💡 **Schneller Weg:** `pio project init --board nodemcuv2` erstellt die
+> komplette Struktur inkl. `platformio.ini` selbst. Fürs Lernen lohnt es aber,
+> einmal von Hand anzulegen, um zu verstehen, wofür jeder Ordner da ist.
+
+**2.2 `platformio.ini` Schritt für Schritt füllen** – Code kopieren
+
+```ini
+[env:esp8266]            ; Umgebungs-Name (frei wählbar)
+platform = espressif8266 ; ESP8266-Plattform (nicht ESP32!)
+board = nodemcuv2        ; NodeMCU v1.0 (ESP-12E)
+framework = arduino      ; Arduino-Framework
+monitor_speed = 115200   ; Seriell-Monitor Baudrate
+```
+
+- `platform`: Chip-Familie – hier **ESP8266**, nicht ESP32.
+- `board`: konkretes Board (`nodemcuv2` = NodeMCU v1.0).
+- `monitor_speed`: muss zu `Serial.begin(115200)` im Code passen.
+
+**2.3 `src/main.cpp` – Hello World**
+
+```cpp
+#include <Arduino.h>
+
+void setup() {
+  Serial.begin(115200);
+  Serial.println("Hello World!");
+}
+
+void loop() {
+  // Hier passiert später mehr …
+}
+```
+
+```bash
+pio run -t upload        # kompilieren + aufs Board flashen
+pio device monitor       # Seriell-Ausgabe ansehen
+```
+
+> Beim Flashen den Taster an `GPIO0` nicht gedrückt halten (Boot-/Flash-Modus).
+
+**2.4 `include/config.h` – Pins selbst eintragen**
+
+Nur die Namen sind vorgegeben – die Pin-Nummern kommen aus dem Schaltplan:
+
+```cpp
+#pragma once
+#include <Arduino.h>
+
+// Display (ST7789, SPI)
+constexpr int PIN_CS     = ; // Chip Select – ??
+constexpr int PIN_DC     = ; // Data/Command – ??
+constexpr int PIN_BL     = ; // Backlight – ??
+// Peripherie
+constexpr int PIN_BUTTON = ; // Taster – ??
+constexpr int PIN_BUZZER = ; // passiver Piezo – ??
+constexpr int PIN_LDR    = ; // Lichtsensor (analog) – ??
+```
+
+<details>
+<summary>🔍 Lösung (erst nach eigenem Versuch öffnen)</summary>
+
+| Konstante | Pin (D) | GPIO | Hinweis |
+| :--- | :--- | :--- | :--- |
+| `PIN_CS` | `D8` | `15` | – |
+| `PIN_DC` | `D1` | `5` | nicht `D6`/`GPIO12` (frei für andere Zwecke) |
+| `PIN_BL` | `D0` | `16` | Software-Dimmen möglich |
+| `PIN_BUTTON` | `D3` | `0` | boot-kritisch, `INPUT_PULLUP` |
+| `PIN_BUZZER` | `D2` | `4` | passiver Piezo |
+| `PIN_LDR` | `A0` | analog | nur 0–1 V (Teiler) |
+
+</details>
+
+**2.5 Commit & Tag**
+
+```bash
+git add -A
+git commit -m "tutorial: PIO-Setup, Hello World, config.h"
+git tag T02_01
+git push
+git push --tags
+```
+
+> Der Tag `T02_01` markiert den fertigen Zwischenstand von Schritt 2.
+> `TXX_YY`: XX = Schritt, YY = laufende Nummer.
+
+**Checkliste „geschafft“**
+- [ ] Ordnerstruktur angelegt
+- [ ] `platformio.ini` verstanden & befüllt
+- [ ] Hello World läuft auf dem Board („Hello World!" im Seriell-Monitor)
+- [ ] `config.h` selbst ausgefüllt und mit der Lösung verglichen
+- [ ] Commit + Tag `T02_01` gesetzt und gepusht
+
+### 3. HW-Test – GPIO-, Audio-Modul, LDR & Button-Interrupt
+
+**Ziel:** erste eigene Module (`.h`/`.cpp`) bauen – GPIO-Handling (get/set),
+Audio mit abstrakt benannter Ton-Sequenz – und LDR + Button über `main.cpp`
+verdrahten. Interrupt statt Polling!
+
+**Voraussetzungen**
+- Schritt 2 abgeschlossen (`config.h` mit Pins ausgefüllt)
+- Button an `GPIO0` (INPUT_PULLUP), Buzzer an `GPIO4`, LDR an `A0`
+
+**3.1 GPIO-Modul: `include/gpio.h` + `src/gpio.cpp`**
+
+`gpio.h`:
+
+```cpp
+#pragma once
+#include <Arduino.h>
+
+void gpioInit();
+bool gpioReadButton(); // true = gedrückt
+int  gpioReadLdr();    // 0..1023
+void gpioSetLed(bool on); // Beispiel für „set“ (Onboard-LED, GPIO2)
+```
+
+`gpio.cpp`:
+
+```cpp
+#include "gpio.h"
+#include "config.h"
+
+void gpioInit() {
+  pinMode(PIN_BUTTON, INPUT_PULLUP); // GPIO0 gegen GND
+  pinMode(PIN_LED, OUTPUT);          // GPIO2 = Onboard-LED
+}
+
+bool gpioReadButton() {
+  return digitalRead(PIN_BUTTON) == LOW; // Pull-up: gedrückt = LOW
+}
+
+int gpioReadLdr() {
+  return analogRead(PIN_LDR); // A0, 0..1023
+}
+
+void gpioSetLed(bool on) {
+  digitalWrite(PIN_LED, on ? HIGH : LOW);
+}
+```
+
+> Das GPIO-Modul bündelt alles ein/aus-Lesen und -Setzen. „get“ =
+> Zustände lesen, „set“ = Ausgänge schreiben. Dafür braucht es in
+> `config.h` noch `PIN_LED` (GPIO2/D4, Onboard-LED – siehe Schritt 2.4).
+
+**3.2 Audio-Modul: `include/audio.h` + `src/audio.cpp`**
+
+Hier leben `tone()`-Wrapper **und** die Ton-Sequenzen. Hauptsache: Der Aufrufer
+nutzt nur den abstrakten Namen, nicht die Noten.
+
+`audio.h`:
+
+```cpp
+#pragma once
+#include <Arduino.h>
+
+void audioInit();
+void audioPlayTone(int frequency, int durationMs);
+void audioPlayButtonTone(); // abstrakter Name
+```
+
+`audio.cpp`:
+
+```cpp
+#include "audio.h"
+#include "config.h"
+
+void audioInit() {
+  pinMode(PIN_BUZZER, OUTPUT);
+}
+
+void audioPlayTone(int frequency, int durationMs) {
+  tone(PIN_BUZZER, frequency, durationMs);
+  delay(durationMs + 10);
+  noTone(PIN_BUZZER);
+}
+
+// Abstrakter Name – die eigentliche Melodie liegt NUR hier.
+void audioPlayButtonTone() {
+  audioPlayTone(880, 80);   // Bestätigungston
+  delay(60);
+  audioPlayTone(1175, 120); // zweiter Ton
+}
+```
+
+**3.3 LDR in `main.cpp` – Seriell-Ausgabe**
+
+```cpp
+#include <Arduino.h>
+#include "gpio.h"
+
+void setup() {
+  Serial.begin(115200);
+  gpioInit();
+}
+
+void loop() {
+  int ldr = gpioReadLdr();
+  Serial.printf("LDR: %d\n", ldr); // ändert sich mit dem Licht
+  delay(500);
+}
+```
+
+**3.4 Button-Interrupt – mit Flag statt Seriell in der ISR**
+
+Ein Interrupt ruft eine Funktion bei *Änderung* auf (kein Polling). Wichtig:
+**Die ISR muss kurz sein** – kein `Serial` darin! Stattdessen setzt sie nur ein
+Flag, das in `loop()` abgearbeitet wird.
+
+**3.5 Ton bei Tastendruck über `main.cpp`**
+
+```cpp
+#include <Arduino.h>
+#include "config.h"
+#include "gpio.h"
+#include "audio.h"
+
+volatile bool buttonHit = false; // wird in der ISR gesetzt
+
+void ICACHE_RAM_ATTR onButtonPressed() { // ISR: nur Flag setzen!
+  buttonHit = true;
+}
+
+void setup() {
+  Serial.begin(115200);
+  gpioInit();
+  audioInit();
+  attachInterrupt(digitalPinToInterrupt(PIN_BUTTON), onButtonPressed, FALLING);
+}
+
+void loop() {
+  int ldr = gpioReadLdr();
+  Serial.printf("LDR: %d\n", ldr);
+
+  if (buttonHit) {          // Flag im Hauptprogramm abarbeiten
+    buttonHit = false;
+    Serial.println("Button gedrückt!");
+    audioPlayButtonTone();  // abstrakter Name aus audio.cpp
+  }
+
+  delay(50);
+}
+```
+
+> **Warum Flag statt Seriell in der ISR?** Die ISR unterbricht den normalen
+> Ablauf; teure Aufrufe (`Serial`, `delay`) können dort stören. Flag setzen →
+> im `loop()` reagieren ist die saubere Lösung.
+>
+> **Entprellen (Debouncing):** Ein Taster „prellt" beim Ein-/Ausschalten. Für
+> den Anfang genügt das Flag; sauberes Entprellen kommt in Schritt 7/Level 4.
+
+**3.6 Commit & Tag**
+
+```bash
+git add -A
+git commit -m "tutorial: HW-Test – GPIO/Audio-Modul, LDR, Button-Interrupt"
+git tag T03_01
+git push
+git push --tags
+```
+
+**Checkliste „geschafft“**
+- [ ] `gpio.h`/`gpio.cpp` mit get-Funktionen (Button, LDR) angelegt
+- [ ] `audio.h`/`audio.cpp` mit Ton-Funktion + Sequenz (abstrakter Name) angelegt
+- [ ] LDR-Wert erscheint im Seriell-Monitor und ändert sich mit dem Licht
+- [ ] Button-Druck setzt ein Flag (ISR bleibt kurz)
+- [ ] Button-Druck spielt die Ton-Sequenz aus `audio.cpp` ab
+- [ ] Commit + Tag `T03_01` gesetzt und gepusht
+
+### 4. Display – LovyanGFX, Grundfunktionen & statisches Design
+
+**Ziel:** das ST7789-Display (170×320) zum Laufen bringen – Bibliothek
+einbinden, eigenes Display-Modul bauen, Farbtest, Text + Verkehrsmittel-
+Symbole und am Ende eine statische Abfahrtsanzeige.
+
+**Voraussetzungen**
+- Schritt 3 abgeschlossen; `config.h` um die Display-Pins erweitert (s. 4.2)
+- Display verdrahtet laut README („Verdrahtung") – CS/D5, DC/D1, BL/D0 …
+
+**4.1 LovyanGFX in `platformio.ini` einbinden**
+
+```ini
+[env:esp8266]
+platform = espressif8266
+board = nodemcuv2
+framework = arduino
+monitor_speed = 115200
+
+lib_deps =
+    lovyan03/LovyanGFX@^1.2.7
+```
+
+> **Warum LovyanGFX?** Schneller SPI-Treiber für ST7789, gute Fonts,
+> Sprites und Software-Backlight – die Referenz-Firmware nutzt dieselbe
+> Bibliothek, der Lerncode bleibt kompatibel.
+
+**4.2 Display-Abschnitt in `config.h` ergänzen**
+
+CS/DC/BL hast du in 2.4 schon eingetragen – hier kommen SPI, Reset und die
+Panel-Geometrie dazu:
+
+```cpp
+// ===== Display (ST7789 170x320, SPI) =====
+// SPI-Bus (HW-SPI, fest)
+constexpr int PIN_SCK  = 14; // D5 (fest)
+constexpr int PIN_MOSI = 13; // D7 (fest)
+constexpr int PIN_MISO = -1; // kein MISO nötig
+// Steuerleitungen (aus 2.4 übernehmen!)
+constexpr int PIN_DC   = ; // ?? D/C – Lösung: 5 (D1)
+constexpr int PIN_CS   = ; // ?? Chip Select – Lösung: 15 (D8)
+constexpr int PIN_RST  = -1; // RES am HW-RST
+constexpr int PIN_BL   = ; // ?? Backlight – Lösung: 16 (D0)
+// GPIO12 nach SPI-Init freigeben (für spätere Nutzung)
+constexpr int PIN_GPIO12_FREE = 12;
+
+// SPI-Takt (8 MHz stabil für Dupont-Verdrahtung)
+constexpr int TFT_SPI_FREQ = 8000000;
+
+// Panel-Geometrie (Treiber 240x320, sichtbar 170x320)
+constexpr int TFT_MEM_WIDTH  = 240;
+constexpr int TFT_MEM_HEIGHT = 320;
+constexpr int TFT_WIDTH      = 170;
+constexpr int TFT_HEIGHT     = 320;
+constexpr int TFT_OFFSET_X   = 35;
+constexpr int TFT_OFFSET_Y   = 0;
+constexpr bool TFT_INVERT    = true;
+constexpr bool TFT_RGB_ORDER = false;
+constexpr int  TFT_ROTATION  = 1; // Querformat
+```
+
+**4.3 Display-Modul: `include/display_manager.h` + `src/display_manager.cpp`**
+
+`display_manager.h`:
+
+```cpp
+#pragma once
+#include <Arduino.h>
+#include <stdint.h>
+#include "config.h"
+
+class DisplayManager {
+public:
+  void init();
+  void clear(uint16_t color = COL_BLACK);
+  void fill(uint16_t color);   // Vollbild (Test)
+  void drawString(const char* text, int x, int y,
+                  uint8_t size = 2, uint16_t color = COL_WHITE);
+  void setRotation(int rotation);
+  int width() const;
+  int height() const;
+private:
+  bool _initialized = false;
+};
+```
+
+`display_manager.cpp`:
+
+```cpp
+#include <Arduino.h>
+#define LGFX_USE_V1
+#include <LovyanGFX.hpp>
+#include "config.h"
+#include "display_manager.h"
+
+// Panel-Konfiguration (ST7789 170x320) – Werte aus config.h
+class LGFX : public lgfx::LGFX_Device {
+  lgfx::Panel_ST7789 _panel;
+  lgfx::Bus_SPI      _bus;
+public:
+  LGFX() {
+    auto b = _bus.config();      // SPI-Bus
+    b.pin_sclk    = PIN_SCK;
+    b.pin_mosi    = PIN_MOSI;
+    b.pin_miso    = PIN_MISO;
+    b.pin_dc      = PIN_DC;
+    b.freq_write  = TFT_SPI_FREQ;
+    _bus.config(b);
+    _panel.setBus(&_bus);
+
+    auto p = _panel.config();    // Panel
+    p.pin_cs       = PIN_CS;
+    p.pin_rst      = PIN_RST;
+    p.memory_width = TFT_MEM_WIDTH;
+    p.memory_height= TFT_MEM_HEIGHT;
+    p.panel_width  = TFT_WIDTH;
+    p.panel_height = TFT_HEIGHT;
+    p.offset_x     = TFT_OFFSET_X;
+    p.offset_y     = TFT_OFFSET_Y;
+    p.invert       = TFT_INVERT;
+    p.rgb_order    = TFT_RGB_ORDER;
+    _panel.config(p);
+    setPanel(&_panel);
+  }
+};
+LGFX tft;
+
+void DisplayManager::init() {
+  pinMode(PIN_BL, OUTPUT);   // Backlight an
+  digitalWrite(PIN_BL, HIGH);
+
+  tft.init();
+  pinMode(PIN_GPIO12_FREE, OUTPUT); // GPIO12 nach SPI-Init freigeben
+  tft.setRotation(TFT_ROTATION);
+  tft.fillScreen(COL_BLACK);
+  _initialized = true;
+}
+
+void DisplayManager::clear(uint16_t color) {
+  if (_initialized) tft.fillScreen(color);
+}
+
+void DisplayManager::fill(uint16_t color) {
+  if (_initialized) tft.fillScreen(color);
+}
+
+void DisplayManager::drawString(const char* text, int x, int y,
+                                uint8_t size, uint16_t color) {
+  if (!_initialized) return;
+  tft.setTextSize(size);
+  tft.setTextColor(color);
+  tft.setCursor(x, y);
+  tft.println(text);
+}
+
+void DisplayManager::setRotation(int rotation) {
+  if (_initialized) tft.setRotation(rotation);
+}
+
+int DisplayManager::width()  const { return tft.width();  }
+int DisplayManager::height() const { return tft.height(); }
+```
+
+**4.4 Farbtest in `src/main.cpp` – Farbe wechselt alle 5 s**
+
+```cpp
+#include <Arduino.h>
+#include "config.h"
+#include "display_manager.h"
+
+DisplayManager display;
+
+void setup() {
+  Serial.begin(115200);
+  display.init();
+}
+
+void loop() {
+  display.fill(COL_RED);
+  delay(5000);
+  display.fill(COL_BLUE);
+  delay(5000);
+}
+```
+
+> Bestanden, wenn das Display abwechselnd rot und blau zeigt (alle 5 s).
+> Anschließend weiter mit Text + Symbolen.
+
+**4.5 Text & Verkehrsmittel-Symbole: `display_figures.h` + `display_figures.cpp`**
+
+Damit `main.cpp` schlank bleibt, kommen die Zeichen-Helfer (Bus, Bahn) in ein
+eigenes Modul. Die Funktionen zeichnen auf eine beliebige Zeichenfläche
+(`lgfx::LGFX_Base&`) – so funktionieren sie später auch mit dem
+Zeilen-Sprite der Referenz.
+
+`display_figures.h`:
+
+```cpp
+#pragma once
+#include <LovyanGFX.hpp>
+
+void drawBusIcon(lgfx::LGFX_Base& g, int x, int y, uint16_t bgCol);
+void drawTrainIcon(lgfx::LGFX_Base& g, int x, int y, uint16_t bgCol);
+```
+
+`display_figures.cpp`:
+
+```cpp
+#include "display_figures.h"
+
+void drawBusIcon(lgfx::LGFX_Base& g, int x, int y, uint16_t bgCol) {
+  g.fillRoundRect(x, y, 13, 14, 2, COL_WHITE);  // Bus-Karosserie
+  g.fillRect(x + 2, y + 3, 9, 5, bgCol);        // Fenster
+  g.fillCircle(x + 3, y + 11, 1, bgCol);        // Räder
+  g.fillCircle(x + 9, y + 11, 1, bgCol);
+}
+
+void drawTrainIcon(lgfx::LGFX_Base& g, int x, int y, uint16_t bgCol) {
+  g.fillRoundRect(x, y, 15, 10, 2, COL_WHITE);  // Wagenkasten
+  g.fillRect(x + 2, y + 2, 11, 3, bgCol);       // Fensterband
+  g.fillCircle(x + 3, y + 11, 2, bgCol);        // Räder
+  g.fillCircle(x + 11, y + 11, 2, bgCol);
+}
+```
+
+Damit `main.cpp` auf die Zeichenfläche kommt, braucht `display_manager.h` einen
+Zugriff auf das Panel – zusätzlich `#include <LovyanGFX.hpp>` oben ergänzen:
+
+```cpp
+#include <LovyanGFX.hpp>   // oben in display_manager.h ergänzen
+
+lgfx::LGFX_Base& displayPanel(); // Zugriff für display_figures
+```
+
+`display_manager.cpp` (ergänzen):
+
+```cpp
+lgfx::LGFX_Base& displayPanel() { return tft; }
+```
+
+**4.6 Statische Abfahrtsanzeige in `main.cpp`**
+
+Jetzt Badge (Linie), Ziel und Minuten als statisches Layout – drei Zeilen:
+
+```cpp
+#include <Arduino.h>
+#include "config.h"
+#include "display_manager.h"
+#include "display_figures.h"
+
+DisplayManager display;
+
+struct Row {
+  const char* line; const char* dest; int minutes; bool isTrain;
+};
+
+void drawRow(int y, const Row& r) {
+  // 1) Linien-Badge links
+  const uint16_t badgeCol = r.isTrain ? COL_RED : COL_BLUE;
+  display.drawString(r.line, 10, y, 2, badgeCol);
+  if (r.isTrain) drawTrainIcon(displayPanel(), 58, y + 2, badgeCol);
+  else           drawBusIcon(displayPanel(), 58, y + 2, badgeCol);
+  // 2) Ziel + 3) Minuten
+  display.drawString(r.dest,    80, y, 2, COL_WHITE);
+  display.drawString(String(r.minutes).c_str(), 260, y, 2, COL_WHITE);
+}
+
+void setup() {
+  Serial.begin(115200);
+  display.init();
+  display.clear();
+
+  const Row rows[] = {
+    { "74", "Bernhausen", 3,  false },
+    { "S2", "Schorndorf", 12, true  },
+    { "74", "Degerloch",  25, false },
+  };
+  for (int i = 0; i < 3; ++i) drawRow(i * 50, rows[i]);
+}
+
+void loop() {
+  // statisches Bild – später kommt hier die EFA-Aktualisierung hin
+}
+```
+
+> **Design-Tipp:** Ein komplettes Layout (Badge + Ziel + Minuten) rendert die
+> Referenz in ein Zeilen-Sprite (`drawDepartureRow`/`renderBoard` in
+> `include/display_manager.h`) – das ergibt flackerarmes Scrollen. Das
+> gestalten wir in Schritt 7.
+
+**4.7 Commit & Tag**
+
+```bash
+git add -A
+git commit -m "tutorial: Display – LovyanGFX, Farbtest, Symbole, statisches Board"
+git tag T04_01
+git push
+git push --tags
+```
+
+**Checkliste „geschafft“**
+- [ ] LovyanGFX in `platformio.ini` eingebunden
+- [ ] Display-Abschnitt in `config.h` ergänzt, Pins selbst eingetragen
+- [ ] `display_manager.h/.cpp` mit Grundfunktionen compiliert und läuft
+- [ ] Farbtest: Display wechselt alle 5 s die Farbe
+- [ ] Text + Bus-/Bahn-Symbole sichtbar (`display_figures`)
+- [ ] Statische Abfahrtsanzeige (Badge/Ziel/Minuten) sichtbar
+- [ ] Commit + Tag `T04_01` gesetzt und gepusht
+
+### 5. EFA – Echte Abfahrten abrufen
+
+**Ziel:** WLAN-Zugang einrichten (`secrets.h`), die Haltestellen-IDs am PC
+ermitteln, per HTTPS echte Abfahrten holen, lokal filtern und im
+Seriell-Monitor ausgeben.
+
+**Voraussetzungen**
+- Schritt 4 abgeschlossen; Board hat WLAN in der Nähe
+- Zugangsdaten für dein WLAN liegen bereit
+
+**5.1 `secrets.h` anlegen & `.gitignore` prüfen**
+
+Die Zugangsdaten (WLAN, später OTA-Token) kommen in eine **ignorierte** Datei:
+
+```cmd
+copy include\secrets.example.h include\secrets.h
+```
+
+Dann in `include/secrets.h` WLAN eintragen:
+
+```cpp
+#define WIFI_SSID     "dein-wlan"
+#define WIFI_PASSWORD "dein-passwort"
+```
+
+Kontrolle: `include/secrets.h` steht bereits in `.gitignore` – die Datei darf
+**nie** committet werden (Zugangsdaten!).
+
+**5.2 Bibliothek in `platformio.ini` ergänzen**
+
+Für das JSON-Parsing kommt ArduinoJson zu LovyanGFX dazu:
+
+```ini
+lib_deps =
+    lovyan03/LovyanGFX@^1.2.7
+    bblanchon/ArduinoJson@^7.4.3
+```
+
+(`ESP8266HTTPClient` und `WiFiClientSecure` sind im Arduino-Core enthalten,
+kein Extra-Paket nötig.)
+
+**5.3 Gemeinsames WLAN-Modul: `include/net_manager.h` + `src/net_manager.cpp`**
+
+WLAN braucht auch OTA (Schritt 6) – deshalb legen wir den Verbindungs-Code in
+ein **eigenes Modul** statt in `main.cpp`. Der Name `NetManager` ist
+absichtlich gewählt (Namenskonflikt-Vermeidung mit Arduino-Core, s. AGENTS.md).
+
+`net_manager.h`:
+
+```cpp
+#pragma once
+#include <Arduino.h>
+
+class NetManager {
+public:
+  bool connectWifi(unsigned long timeoutMs = 15000);
+  bool isConnected() const;
+};
+```
+
+`net_manager.cpp`:
+
+```cpp
+#include "net_manager.h"
+#include "secrets.h"
+#include <ESP8266WiFi.h>
+
+bool NetManager::connectWifi(unsigned long timeoutMs) {
+  WiFi.mode(WIFI_STA);
+  WiFi.persistent(false);
+  WiFi.setAutoReconnect(true);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+
+  const unsigned long start = millis();
+  while (WiFi.status() != WL_CONNECTED && (millis() - start) < timeoutMs) {
+    delay(250);
+  }
+  if (WiFi.status() != WL_CONNECTED) {
+    Serial.println("WLAN: keine Verbindung");
+    return false;
+  }
+  Serial.println("WLAN verbunden: " + WiFi.localIP().toString());
+  return true;
+}
+
+bool NetManager::isConnected() const {
+  return WiFi.status() == WL_CONNECTED;
+}
+```
+
+**5.3b Vorabtest in `main.cpp`**
+
+```cpp
+#include <Arduino.h>
+#include "net_manager.h"
+
+NetManager net;
+
+void setup() {
+  Serial.begin(115200);
+  net.connectWifi();
+}
+
+void loop() {
+  delay(1000);
+}
+```
+
+Bestanden, wenn „WLAN verbunden: 192.168.…" im Monitor erscheint.
+
+**5.4 Haltestellen-IDs am PC ermitteln (Windows)**
+
+PowerShell (mit `Invoke-RestMethod`):
+
+```powershell
+$r = Invoke-RestMethod "https://www3.vvs.de/mngvvs/XML_STOPFINDER_REQUEST?outputFormat=rapidJSON&type_sf=stop&name_sf=Sielmingen%20Kantstrasse"
+$r.locations | ForEach-Object { "$($_.name)`tstopId=$($_.properties.stopId)`tid=$($_.id)" }
+```
+
+Ausgabe z. B.:
+
+```
+Sielmingen, Kantstraße   stopId=5002033   id=de:08116:2033
+```
+
+> In `config.h` kommt die **numerische `stopId`** (ohne `de:`-Präfix) in den
+> `STATIONS[]`-Eintrag – hier `"5002033"` für „Sielmingen, Kantstraße". Die
+> `id` (DHID) ist die moderne Form; die Firmware nutzt die `stopId`.
+
+`STATIONS[]` in `include/config.h` (z. B. eine Haltestelle):
+
+```cpp
+const StationConfig STATIONS[] = {
+  // stopId     Kurz  Linie  Ziel(e)                Plattform
+  { "5002033",  "SI", "74", DIR_DEGERLOCH, "" }, // Sielmingen, Kantstraße
+};
+```
+
+**5.5 EFA-Client (vereinfacht): `include/efa_client.h` + `src/efa_client.cpp`**
+
+`efa_client.h`:
+
+```cpp
+#pragma once
+#include <Arduino.h>
+#include <vector>
+#include "config.h"
+
+struct Departure {
+  String line;        // z. B. "74"
+  String destination; // z. B. "Bernhausen Bahnhof"
+  String stationCode; // z. B. "SI"
+  String platform;    // z. B. "Gleis 1" oder ""
+};
+
+class EfaClient {
+public:
+  bool fetchDepartures(std::vector<Departure>& out);
+  const String& lastError() const { return _lastError; }
+private:
+  String _lastError;
+};
+```
+
+`efa_client.cpp`:
+
+```cpp
+#include "efa_client.h"
+#include <ArduinoJson.h>
+#include <ESP8266HTTPClient.h>
+#include <WiFiClientSecure.h>
+
+static bool lineMatches(const String& line, const char* filter) {
+  if (!filter || !*filter) return true;
+  return line.equalsIgnoreCase(filter);
+}
+
+static bool destinationMatches(const String& dest, const char* const* any) {
+  if (!any || !any[0]) return true;
+  String d = dest; d.toLowerCase();
+  for (const char* const* p = any; *p; ++p) {
+    if (d.indexOf(String(*p).toLowerCase()) >= 0) return true;
+  }
+  return false;
+}
+
+bool EfaClient::fetchDepartures(std::vector<Departure>& out) {
+  out.clear();
+  WiFiClientSecure client;
+  client.setInsecure();               // kein CA-Pinning (Hinweis: s. README)
+  client.setBufferSizes(2048, 512);   // spart Heap
+
+  String url = String(EFA_BASE_URL);
+  url += "?outputFormat=rapidJSON&type_dm=stop&mode=direct&useRealtime=1";
+  url += "&limit=" + String(FETCH_LIMIT);
+  url += "&name_dm=" + String(STATIONS[0].stopId);
+
+  HTTPClient http;
+  http.setTimeout(9000);
+  http.setUserAgent("catch-it-esp8266/1.2");
+  if (!http.begin(client, url)) { _lastError = "HTTP begin fehlgeschlagen"; return false; }
+
+  const int code = http.GET();
+  if (code != HTTP_CODE_OK) { _lastError = "HTTP " + String(code); http.end(); return false; }
+
+  // WICHTIG: kein getString()/getStream() über TLS (bricht auf dem ESP8266 ab,
+  // siehe AGENTS.md) – Antwort chunked über readBytes() lesen:
+  String body;
+  body.reserve(http.getSize() > 0 ? http.getSize() + 1 : 4096);
+  WiFiClient* stream = http.getStreamPtr();
+  stream->setTimeout(1500);
+  uint8_t buf[512];
+  while (stream->available() || client.connected()) {
+    const size_t n = stream->readBytes(buf, sizeof(buf));
+    if (n > 0) body.concat(reinterpret_cast<const char*>(buf), n);
+    else if (!client.connected()) break;
+    yield();
+  }
+  http.end();
+
+  if (body.length() == 0) { _lastError = "Leere Antwort"; return false; }
+
+  JsonDocument filter;                       // nur benötigte Felder einlesen
+  filter["stopEvents"][0]["transportation"]["number"] = true;
+  filter["stopEvents"][0]["transportation"]["destination"]["name"] = true;
+  filter["stopEvents"][0]["location"]["properties"]["platformName"] = true;
+
+  JsonDocument doc;
+  const DeserializationError err =
+      deserializeJson(doc, body, DeserializationOption::Filter(filter));
+  body = String();                           // RAM sofort freigeben
+  if (err) { _lastError = String("JSON: ") + err.c_str(); return false; }
+
+  int taken = 0;
+  for (JsonObject event : doc["stopEvents"].as<JsonArray>()) {
+    if (taken >= MAX_DEPARTURES) break;
+
+    String line = event["transportation"]["number"] | "?";
+    String destination = event["transportation"]["destination"]["name"] | "?";
+    String platform = event["location"]["properties"]["platformName"] | "";
+
+    // lokaler Filter: Linie + Ziel (EFA ignoriert direction_dm, s. ADR001)
+    if (!lineMatches(line, STATIONS[0].lineFilter)) continue;
+    if (!destinationMatches(destination, STATIONS[0].destinationAny)) continue;
+
+    out.push_back({ line, destination, STATIONS[0].shortCode, platform });
+    ++taken;
+  }
+  return true;
+}
+```
+
+**5.6 `main.cpp`: Abruf, Erfolgsmeldung, Filter & Seriell-Ausgabe**
+
+```cpp
+#include <Arduino.h>
+#include <vector>
+#include "net_manager.h"
+#include "efa_client.h"
+
+NetManager net;
+EfaClient efa;
+
+void setup() {
+  Serial.begin(115200);
+  net.connectWifi();
+}
+
+void loop() {
+  if (!net.isConnected()) {
+    Serial.println("Kein WLAN");
+    delay(5000);
+    return;
+  }
+
+  std::vector<Departure> deps;
+  if (efa.fetchDepartures(deps)) {                       // JSON geladen?
+    Serial.printf("Geladen: %zu Abfahrten\n", deps.size());
+    for (const Departure& d : deps) {                    // gefilterte Zeilen
+      Serial.printf("  [%s] Linie %s -> %s (%s)\n",
+                    d.stationCode.c_str(), d.line.c_str(),
+                    d.destination.c_str(), d.platform.c_str());
+    }
+  } else {
+    Serial.println("Fehler: " + efa.lastError());
+  }
+  delay(FETCH_INTERVAL_MS);
+}
+```
+
+**5.7 Commit & Tag**
+
+```bash
+git add -A
+git commit -m "tutorial: EFA – secrets, Stopfinder, JSON-Fetch & Filter"
+git tag T05_01
+git push
+git push --tags
+```
+
+**Checkliste „geschafft“**
+- [ ] `secrets.h` aus Vorlage erstellt, WLAN eingetragen, nicht committet
+- [ ] ArduinoJson in `platformio.ini` ergänzt
+- [ ] WLAN-Modul `net_manager.h/.cpp` angelegt; WLAN verbindet („WLAN verbunden: …")
+- [ ] Haltestellen-ID per PowerShell ermittelt und in `config.h` eingetragen
+- [ ] JSON wird geladen („Geladen: n Abfahrten") und gefilterte Zeilen erscheinen
+- [ ] Commit + Tag `T05_01` gesetzt und gepusht
+
+### 6. OTA – Automatische Updates (GitLab CI + Over-the-Air)
+
+**Ziel:** die Firmware **ohne USB-Kabel** aktualisieren. GitLab baut bei jedem
+Push eine neue Firmware (Pipeline) und legt sie in der Package Registry ab.
+Der ESP prüft regelmäßig auf eine neue Version und aktualisiert sich selbst.
+
+**Voraussetzungen**
+- Schritt 5 abgeschlossen (`net_manager.h/.cpp`, WLAN läuft)
+- GitLab-Projekt mit `main`-Branch im Zugriff
+- `secrets.h` hat Platz für GitLab-Zugangsdaten (s. u.)
+
+**6.1 Deploy-Token in GitLab erstellen** _(Bild folgt)_
+
+GitLab → dein Projekt → **Settings → Repository → Deploy tokens**:
+
+1. Name z. B. `esp8266-ota`
+2. **Scopes: `read_package_registry`** (nur Lesen – nie `write_*`!)
+3. **Generate**. Token wird nur **einmal** angezeigt → sofort kopieren.
+
+Der Token dient nur dem OTA-Download aus der Package Registry.
+
+**6.2 CI/CD-Variablen hinterlegen** _(Bild folgt)_
+
+GitLab → **Settings → CI/CD → Variables**:
+
+| Variable | Wert | Geschützt? |
+| :--- | :--- | :--- |
+| `DEPLOY_USER` | `gitlab+deploy-token-XXXX` (aus 6.1) | ja |
+| `DEPLOY_TOKEN` | `gldt-…` (aus 6.1) | ja |
+| `WIFI_SSID` | dein WLAN | ja |
+| `WIFI_PASSWORD` | dein WLAN-Passwort | ja |
+
+> **„Protected"-Häkchen setzen!** Dann stehen die Variablen nur auf
+> geschützten Branches (z. B. `main`) zur Verfügung – genau das wollen wir.
+> Geschützte Variablen sind die Grundlage, dass in der CI `secrets.h` aus
+> Variablen erzeugt werden kann.
+
+**6.3 CI-Pipeline: `.gitlab-ci.yml` anlegen/ändern**
+
+Auf `main` (und optional `dev`) wird die Firmware gebaut und als generisches
+Paket `esp8266-firmware` mit `firmware.bin` + `version.txt` veröffentlicht:
+
+```yaml
+stages:
+  - build
+  - deploy
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  PLATFORMIO_CORE_DIR: "$CI_PROJECT_DIR/.cache/platformio"
+
+cache:
+  paths:
+    - .cache/pip
+    - .cache/platformio
+
+build_firmware:
+  stage: build
+  image: python:3.11-slim
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+  before_script:
+    - pip install -U platformio
+    - mkdir -p include
+    - |
+      cat << EOF > include/secrets.h
+      #pragma once
+      #define WIFI_SSID     "${WIFI_SSID}"
+      #define WIFI_PASSWORD "${WIFI_PASSWORD}"
+      #define GITLAB_HOST   "${CI_SERVER_HOST}"
+      #define PROJECT_ID    "${CI_PROJECT_ID}"
+      #define DEPLOY_USER   "${DEPLOY_USER}"
+      #define DEPLOY_TOKEN  "${DEPLOY_TOKEN}"
+      EOF
+  script:
+    - pio run -e firmware
+    - VERSION=$(sed -n 's/.*FIRMWARE_VERSION "\([^"]*\)".*/\1/p' include/config.h)
+    - echo "$VERSION" > version.txt
+    - cp .pio/build/firmware/firmware.bin firmware.bin
+  artifacts:
+    paths:
+      - firmware.bin
+      - version.txt
+    expire_in: 1 hour
+
+publish_ota:
+  stage: deploy
+  image: curlimages/curl:latest
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+  needs:
+    - build_firmware
+  script:
+    # Deduplicate: false erlaubt das Überschreiben des "latest"-Pakets
+    - |
+      curl --fail --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+           --header "Deduplicate: false" \
+           --upload-file version.txt \
+           "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/esp8266-firmware/latest/version.txt"
+    - |
+      curl --fail --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+           --header "Deduplicate: false" \
+           --upload-file firmware.bin \
+           "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/esp8266-firmware/latest/firmware.bin"
+```
+
+> Die CI liest die Version direkt aus `include/config.h` (`FIRMWARE_VERSION`)
+> und erzeugt `secrets.h` aus den CI-Variablen – kein Zugangsdaten-Commit nötig.
+> Erster Lauf: Push auf `main` → Pipeline in **Build → Pipelines** prüfen.
+
+**6.4 Branch-Protection für `main`** _(Bild folgt)_
+
+GitLab → **Settings → Repository → Protected branches**:
+
+1. Branch: `main`, **Allowed to push: „No one"** (keine direkten Commits!)
+2. **Allowed to merge: Maintainers** (nur über Merge Requests)
+
+Warum? Ohne Protection könnte jemand direkt auf `main` schieben – übers
+`Merge-Request`-Tor kommen nur geprüfte Änderungen durch. Macht auch die
+CI-Variablen erst sicher („Protected" in 6.2 und Branch-Protection gehören
+zusammen).
+
+> Ab jetzt läuft der normale Workflow: eigenen Branch anlegen, Änderungen
+> committen, **Merge Request** auf `main` erstellen, erst nach Review mergen.
+
+**6.5 OTA-Handler: `include/ota_manager.h` + `src/ota_manager.cpp`**
+
+`ota_manager.h`:
+
+```cpp
+#pragma once
+#include <Arduino.h>
+
+class OtaManager {
+public:
+  // Ein Check: Remote-Version laden, vergleichen, ggf. per WiFi flashen.
+  bool checkAndApply();
+  const String& lastError() const { return _lastError; }
+private:
+  String registryUrl(const char* file) const;
+  bool remoteVersionIsNewer(const String& remote) const;
+  String _lastError;
+};
+```
+
+`ota_manager.cpp`:
+
+```cpp
+#include "ota_manager.h"
+#include "config.h"
+#include "secrets.h"
+
+#include <ESP8266HTTPClient.h>
+#include <ESP8266httpUpdate.h>
+#include <WiFiClientSecure.h>
+
+// Pfad in der GitLab Package Registry: esp8266-firmware/latest/<datei>
+String OtaManager::registryUrl(const char* file) const {
+  return "https://" + String(GITLAB_HOST) +
+         "/api/v4/projects/" + String(PROJECT_ID) +
+         "/packages/generic/" + String(OTA_PACKAGE) + "/latest/" + file;
+}
+
+bool OtaManager::remoteVersionIsNewer(const String& remote) const {
+  int rMaj = 0, rMin = 0, rPat = 0;
+  int mMaj = 0, mMin = 0, mPat = 0;
+  sscanf(remote.c_str(), "%d.%d.%d", &rMaj, &rMin, &rPat);
+  sscanf(FIRMWARE_VERSION, "%d.%d.%d", &mMaj, &mMin, &mPat);
+  if (rMaj != mMaj) return rMaj > mMaj;
+  if (rMin != mMin) return rMin > mMin;
+  return rPat > mPat;
+}
+
+bool OtaManager::checkAndApply() {
+  _lastError = "";
+
+  WiFiClientSecure client;
+  client.setBufferSizes(2048, 512);
+  client.setInsecure();
+
+  // 1) kleine version.txt holen und vergleichen
+  HTTPClient http;
+  http.setTimeout(9000);
+  http.setAuthorization(DEPLOY_USER, DEPLOY_TOKEN);
+  if (!http.begin(client, registryUrl("version.txt"))) {
+    _lastError = "HTTP begin fehlgeschlagen"; return false;
+  }
+  const int code = http.GET();
+  if (code != HTTP_CODE_OK) {
+    _lastError = "Versionscheck HTTP " + String(code);
+    http.end(); return false;
+  }
+  String remote = http.getString();
+  http.end();
+  remote.trim();
+
+  if (!remoteVersionIsNewer(remote)) {
+    Serial.printf("[OTA] aktuell (%s = %s)\n", FIRMWARE_VERSION, remote.c_str());
+    return false;
+  }
+
+  Serial.printf("[OTA] Update %s -> %s\n", FIRMWARE_VERSION, remote.c_str());
+
+  // 2) neue Firmware herunterladen und flashen
+  WiFiClientSecure binClient;
+  binClient.setBufferSizes(2048, 512);
+  binClient.setInsecure();
+
+  HTTPClient httpBin;
+  httpBin.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  httpBin.setTimeout(30000);
+  httpBin.setAuthorization(DEPLOY_USER, DEPLOY_TOKEN);
+  if (!httpBin.begin(binClient, registryUrl("firmware.bin"))) {
+    _lastError = "Firmware-Download nicht moeglich"; return false;
+  }
+
+  ESP8266HTTPUpdate updater;
+  updater.rebootOnUpdate(true); // Reboot nach Erfolg
+  const HTTPUpdateResult result = updater.update(httpBin);
+  httpBin.end();
+
+  if (result == HTTP_UPDATE_FAILED) {
+    _lastError = updater.getLastErrorString();
+    Serial.printf("[OTA] fehlgeschlagen: %s\n", _lastError.c_str());
+    return false;
+  }
+  return true;
+}
+```
+
+**6.6 `main.cpp`: alle 5 min prüfen (später 24 h)**
+
+```cpp
+#include <Arduino.h>
+#include "net_manager.h"
+#include "ota_manager.h"
+
+NetManager net;
+OtaManager ota;
+
+unsigned long lastOtaCheck = 0;
+
+void setup() {
+  Serial.begin(115200);
+  net.connectWifi();
+  Serial.printf("Firmware-Version: %s\n", FIRMWARE_VERSION);
+}
+
+void loop() {
+  // Start mit 5 min (Testen!), später auf 24 h erhöhen (s. config.h)
+  if (millis() - lastOtaCheck >= OTA_CHECK_INTERVAL_MS) {
+    lastOtaCheck = millis();
+    if (net.isConnected()) {
+      Serial.println("[OTA] Pruefe auf Update …");
+      ota.checkAndApply();
+    }
+  }
+  delay(1000);
+}
+```
+
+In `include/config.h` anlegen – **erst kurz, dann lang**:
+
+```cpp
+// Erst zum Testen: alle 5 Minuten prüfen …
+constexpr unsigned long OTA_CHECK_INTERVAL_MS = 5UL * 60UL * 1000UL;
+// … später auf täglich erhöhen:
+// constexpr unsigned long OTA_CHECK_INTERVAL_MS = 24UL * 60UL * 60UL * 1000UL;
+```
+
+**6.7 Test: Pipeline + automatisches Update**
+
+1. `FIRMWARE_VERSION` in `include/config.h` erhöhen (z. B. `0.2.0`).
+2. Änderung über einen Merge Request auf `main` mergen (6.4!) → Pipeline läuft.
+3. In der Pipeline: `build_firmware` und `publish_ota` werden grün.
+4. Auf dem Board im Seriell-Monitor beobachten:
+
+```
+[OTA] Pruefe auf Update …
+[OTA] aktuell (0.1.0 = 0.1.0)      ← nichts Neues
+… (Firmware erscheint in der Registry)
+[OTA] Update 0.1.0 -> 0.2.0        ← lädt & flasht, Reboot
+Firmware-Version: 0.2.0            ← nach dem Neustart
+```
+
+So weiß man über die Seriell-Ausgabe, ob das Update durchlief.
+
+> **Achtung Partitionen:** Der OTA-Bereich ändert die Partitionstabelle
+> **nicht**. Beim Wechsel von `default.csv` auf `min_spiffs.csv` einmalig per
+> USB flashen (siehe README). Downgrades sind bewusst nicht möglich (Semver-
+> Vergleich).
+
+**6.8 Commit & Tag**
+
+```bash
+git add -A
+git commit -m "tutorial: OTA – CI, Package Registry, OtaManager"
+git tag T06_01
+git push
+git push --tags
+```
+
+**Checkliste „geschafft“**
+- [ ] Deploy-Token (`read_package_registry`) erstellt und gesichert
+- [ ] CI/CD-Variablen (`DEPLOY_USER`, `DEPLOY_TOKEN`, `WIFI_*`) mit „Protected" angelegt
+- [ ] `.gitlab-ci.yml` angelegt; Pipeline baut + veröffentlicht `firmware.bin`/`version.txt`
+- [ ] Branch-Protection für `main` (kein Direkt-Push, nur Merge Requests)
+- [ ] `ota_manager.h/.cpp` compiliert; Nutzung über `net_manager`
+- [ ] Update-Test: Version erhöhen → Pipeline → serielle Meldung mit neuer Versionsnummer
+- [ ] Commit + Tag `T06_01` gesetzt und gepusht
+
+### 7. Kombinieren – Zustandsautomat & Gesamtsystem
+
+**Ziel:** alle Module in einem **nicht-blockierenden Zustandsautomat**
+zusammenführen: alle 45 s Abfahrten holen und anzeigen, alle 24 h per OTA auf
+neue Firmware prüfen – plus Ereignisse (Button, LDR) sauber eingebunden.
+
+**Voraussetzungen**
+- Steps 2–6 umgesetzt: `gpio`/`audio`/`net_manager`/`display_manager`/
+  `display_figures`/`efa_client`/`ota_manager`
+- WLAN + Haltestellen laufen (Schritt 5), OTA-Pipeline steht (Schritt 6)
+
+**7.1 Erst nachdenken: welche Zustände?** _(Bild: State-Diagramm folgt)_
+
+Nicht jede „Aktion" ist ein Zustand – und die Liste ist offen zum Diskutieren:
+
+| Kandidat | State oder Aktion? | Begründung |
+| :--- | :--- | :--- |
+| `init` | **State** (einmalig) | Hardware, Display, Audio, NetManager vorbereiten |
+| `connect_wifi` | **State** | WLAN kann dauerhaft weg sein → echte Rückkehrpfade nötig |
+| `check_for_update` | **State** | nur alle 24 h; eigener Takt |
+| `perform_update` (Download+Flashen) | **Aktion** | gehört zu `check_for_update`; bei Erfolg rebootet das Board |
+| `check_departures` | **State** | alle 45 s; blockiert kurz (TLS-Puffer) |
+| `render` | **Aktion** | nach dem Fetch, gehört zu `check_departures` |
+| `idle` | **State** | Standardzustand: wartet auf Timer/Events |
+| `dim_brightness` | **Aktion** | im `idle` periodisch (LDR), kein eigener State |
+| `reconnect` | optionaler State | sauberer Rückweg von überall zu `connect_wifi` |
+
+> Es gibt bewusst **keine** parallelen Zustände: EFA- und OTA-Verkehr nutzen
+> beide TLS-Puffer (ESP8266 hat nur ~40 KB Heap) – nie gleichzeitig.
+> Blockieren nur der Fetch/Update, die `loop()` bleibt sonst nicht-blockierend.
+
+**7.2 Zustandsautomat: `src/main.cpp`**
+
+```cpp
+#include <Arduino.h>
+#include <time.h>
+#include <vector>
+
+#include "config.h"
+#include "net_manager.h"
+#include "efa_client.h"
+#include "ota_manager.h"
+#include "display_manager.h"
+#include "gpio.h"
+#include "audio.h"
+
+DisplayManager display;
+EfaClient      efa;
+OtaManager     ota;
+NetManager     net;
+
+enum class State { Init, ConnectWifi, CheckUpdate, Fetch, Idle };
+State state = State::Init;
+
+unsigned long lastFetchMs    = 0;
+unsigned long lastOtaCheckMs = 0;
+bool          otaInitialDone = false;
+
+void gotoState(State s) {
+  Serial.printf("[STATE] %d -> %d\n", static_cast<int>(state), static_cast<int>(s));
+  state = s;
+}
+
+void setup() {
+  Serial.begin(115200);
+  Serial.printf("[BOOT] catch-it %s\n", FIRMWARE_VERSION);
+
+  pinMode(PIN_BUTTON, INPUT_PULLUP);
+  display.init();
+  audioInit();
+
+  gotoState(State::Init);
+}
+
+void loop() {
+  const unsigned long now = millis();
+
+  switch (state) {
+    case State::Init: {
+      display.clear();
+      display.drawString("catch-it", 40, 60, 3, COL_CYAN);
+      display.drawString("Start ...", 40, 110, 2, COL_WHITE);
+      gotoState(State::ConnectWifi);
+      break;
+    }
+
+    case State::ConnectWifi: {
+      if (net.connectWifi(10000)) {           // 10 s Timeout
+        gotoState(State::CheckUpdate);
+      } else {
+        display.drawString("Kein WLAN", 40, 150, 2, COL_RED);
+        delay(5000);                          // später erneut versuchen
+      }
+      break;
+    }
+
+    case State::CheckUpdate: {
+      // erster Check direkt nach Boot, danach nur alle 24 h
+      const bool due = !otaInitialDone || (now - lastOtaCheckMs >= OTA_CHECK_INTERVAL_MS);
+      if (due) {
+        lastOtaCheckMs = now;
+        otaInitialDone = true;
+        Serial.printf("[OTA] Pruefe auf Update … (Heap=%u)\n", ESP.getFreeHeap());
+        ota.checkAndApply();                  // Aktion! rebootet bei Erfolg
+      }
+      gotoState(State::Fetch);
+      break;
+    }
+
+    case State::Fetch: {
+      if (now - lastFetchMs >= FETCH_INTERVAL_MS) {  // alle 45 s
+        lastFetchMs = now;
+        // Departure -> DeparureItem und Board zeichnen (wie in 7.3)
+      }
+      gotoState(State::Idle);
+      break;
+    }
+
+    case State::Idle: {
+      // 1) Abfahrten fällig?
+      if (now - lastFetchMs >= FETCH_INTERVAL_MS) gotoState(State::Fetch);
+      // 2) OTA-Check fällig (24 h)?
+      if (now - lastOtaCheckMs >= OTA_CHECK_INTERVAL_MS) gotoState(State::CheckUpdate);
+      // 3) Ereignisse: Button (7.5), LDR-Dimmen (7.4) – nicht-blockierend
+      delay(50);
+      break;
+    }
+  }
+}
+```
+
+> **Warum kein `delay(FETCH_INTERVAL_MS)`?** Dann würde der Button nie
+> abgefragt und das Dimmen nie laufen. Der Zustandsautomat fragt in `Idle`
+> regelmäßig ab, **ob** etwas fällig ist – so bleibt alles nebenläufig.
+
+**7.3 Abfahrten anzeigen (Departure → Board)**
+
+Der Fetch muss die `Departure`-Liste in `DepartureItem`s umwandeln
+(wie in der Referenz-`main.cpp`):
+
+```cpp
+std::vector<Departure> lastDeps;                 // bleibt global, Zeiger!
+DepartureItem          items[MAX_DEPARTURES];
+uint8_t                itemCount = 0;
+
+void fetchAndRender() {
+  if (!efa.fetchDepartures(lastDeps)) {
+    display.drawString("Keine Abfahrten", 40, 150, 2, COL_RED);
+    return;
+  }
+  time_t now = 0;
+  time(&now);                                    // NTP-Zeit (s. u.)
+  itemCount = 0;
+  for (size_t i = 0; i < lastDeps.size() && itemCount < MAX_DEPARTURES; ++i) {
+    const Departure& d = lastDeps[i];
+    const bool sbahn = d.line.length() > 0 && (d.line[0] == 'S' || d.line[0] == 's');
+    items[itemCount++] = DepartureItem{
+        d.line.c_str(),
+        d.destination.c_str(),
+        static_cast<int>((d.departureEpoch - now) / 60), // Minuten
+        d.isRealtime,
+        sbahn};
+  }
+  display.clear();
+  display.renderBoard(items, itemCount);
+}
+```
+
+Damit `departureEpoch`/`isRealtime` gefüllt sind, wird in `ConnectWifi` die
+**Systemzeit per NTP** synchronisiert (die Referenz nutzt den vollständigen
+`efa_client.h`, der die Zeiten schon parst):
+
+```cpp
+// nach erfolgreichem WLAN, im State ConnectWifi:
+configTime(0, 0, "pool.ntp.org", "time.nist.gov");
+const unsigned long start = millis();
+while (time(nullptr) < 1700000000 && (millis() - start) < 10000) delay(250);
+```
+
+> Wenn dein vereinfachter EFA-Client aus Schritt 5 noch keine
+> `departureEpoch`/`isRealtime` liefert, übernimm für diesen Schritt den
+> vollständigen Client aus `include/efa_client.h` (Referenz) – er parst die
+> Zeiten bereits.
+
+**7.4 Taktung: 45 s Abfahrten, 24 h Updates**
+
+In `config.h` bereits vorhanden und genau richtig:
+
+```cpp
+constexpr unsigned long FETCH_INTERVAL_MS    = 45UL * 1000UL;        // Abfahrten
+constexpr unsigned long OTA_CHECK_INTERVAL_MS = 24UL * 60UL * 60UL * 1000UL; // Updates
+```
+
+Optional: **einmal täglich neu starten** (im `CheckUpdate`-State), um
+Heap-Fragmentierung zu vermeiden:
+
+```cpp
+// nach dem OTA-Check – nur wenn kein Update nötig war:
+ESP.restart();   // setzt alle Timer zurück, RAM ist frisch
+```
+
+**7.5 LDR-Dimming (Nachtmodus, Level 3)** – Konzept
+
+Im `Idle`-State periodisch (z. B. alle 5 s) den LDR lesen und die
+Display-Helligkeit anpassen:
+
+```cpp
+constexpr int LDR_DARK_THRESHOLD = 200;   // < → dunkel
+void updateBrightness() {
+  const int ldr = analogRead(PIN_LDR);    // 0..1023
+  const bool dark = ldr < LDR_DARK_THRESHOLD;
+  // Ziel: BL-Helligkeit über DisplayManager setzen
+  // display.setBrightness(dark ? 16 : 255);
+}
+```
+
+> **Hinweis für später:** `GPIO16` (BL) kann **kein natives PWM** – sauberes
+> Dimmen löst die Referenz/du ggf. mit Software-PWM oder digitalem
+> Ein/Aus. Genauigkeit folgt in Level 3-Umsetzung.
+
+**7.6 Button & Einstellungen (Level 4) – Ausblick, später per KI**
+
+Noch bewusst **unscharf** (wird später mit AI-Unterstützung umgesetzt,
+du implementierst es aktuell nicht selbst):
+
+- **kurzer Druck:** Snooze – Piezer-Ton für X min unterdrücken
+- **Doppeltipp:** Ton Ein/Aus; Anzeige nur bei Änderung auf dem Display
+- **langer Druck (hold):** Einstellungen betreten/verlassen
+- in den Einstellungen z. B.: **Alarmzeit vor Abfahrt** (wie viele Minuten
+  vorher piepen), ggf. Helligkeit
+- Umsetzung als Ereignisauswertung in `Idle` (Entprellung + `millis()`-Timing,
+  siehe Referenz-`pollButton()` in `src/main.cpp`)
+
+**7.7 Commit & Tag**
+
+```bash
+git add -A
+git commit -m "tutorial: Kombinieren – Zustandsautomat, 45s/24h-Takt, Dimmen"
+git tag T07_01
+git push
+git push --tags
+```
+
+**Checkliste „geschafft“**
+- [ ] Zustände diskutiert & Zustandsautomat in `main.cpp` läuft
+- [ ] Abfahrten alle 45 s aktualisiert (`FETCH_INTERVAL_MS`)
+- [ ] OTA-Check alle 24 h (erster Check direkt nach Boot)
+- [ ] NTP-Zeit synchron, Minuten stimmen im Board
+- [ ] LDR-Dimming (Konzept) eingebaut bzw. als Level-3-Aufgabe notiert
+- [ ] Button-Indikationen (Snooze/Doppeltipp/Hold) als Level-4-Ausblick notiert
+- [ ] Commit + Tag `T07_01` gesetzt und gepusht
