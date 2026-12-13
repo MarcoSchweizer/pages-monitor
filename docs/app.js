@@ -28,14 +28,14 @@ document.addEventListener("DOMContentLoaded", () => {
       id: 1, emoji: "📦", label: "Montiert", module: "t02",
       img: "assets/M-02-montiert.jpg",
       title: "Zusammengebaut",
-      desc: "Das Kit ist verdrahtet und verschraubt, die Test-Firmware läuft. Jetzt setzten wir das Repository auf.",
+      desc: "Das Kit ist verdrahtet und verschraubt, die Test-Firmware läuft. Jetzt setzen wir das Repository auf.",
       cta: "Zur Etappe T02 - Git & Repo-Setup →",
     },
     {
-      id: 2, emoji: "", label: "", module: "t03",
+      id: 2, emoji: "💻", label: "Repo & Code", module: "t03",
       img: "assets/M-03-repo.jpg",
       title: "Eigenes Lebenszeichen",
-      desc: "Das Repository steht. Nun füllen wir es mit Leben und lassen ",
+      desc: "Das Repository steht. Nun füllen wir es mit Leben und lassen das erste Hello World über den Seriell-Monitor laufen.",
       cta: "Zur Etappe T03 - PlatformIO & Struktur →",
     },
     {
@@ -56,21 +56,21 @@ document.addEventListener("DOMContentLoaded", () => {
       id: 5, emoji: "🚏", label: "Live (ETA)", module: "t06",
       img: "assets/M-06-eta.jpg",
       title: "Live-Abfahrten (ETA)",
-      desc: "Über WLAN holt das Kit echte Abfahrten von der VVS-EFA-API deiner Haltestelle - gefiltert nach Linie und Fahrtrichtung.",
+      desc: "Über WLAN holt das Kit echte Abfahrten von der ÖPNV-API deiner Haltestelle - gefiltert nach Linie und Fahrtrichtung.",
       cta: "Zur Etappe T06 - VVS EFA-API →",
     },
     {
       id: 6, emoji: "📡", label: "OTA", module: "t07",
       img: "assets/M-07-ota.jpg",
       title: "Updates per Funk (OTA)",
-      desc: "Die GitLab-CI baut die Firmware und legt sie in der Package Registry ab - das Kit prüft täglich auf neue Versionen und aktualisiert sich ohne USB-Kabel.",
+      desc: "Die GitLab-CI baut die Firmware und legt sie in der Package Registry ab - das Modell prüft täglich auf neue Versionen und aktualisiert sich ohne USB-Kabel.",
       cta: "Zur Etappe T07 - GitLab CI & OTA →",
     },
     {
       id: 7, emoji: "🌟", label: "Komplett", module: "t08",
       img: "assets/M-08-komplett.jpg",
       title: "Das komplette Kit",
-      desc: "Alles läuft zusammen: Zustandsautomat mit 45-Sekunden-Abfahrten, 24-h-OTA-Check, Nachtmodus per LDR und Snooze per Taster. Fertig!",
+      desc: "Du packst alles zusammen: Automatische Updates und Abfahrtschecks, Tastenfunktion und hast die Möglichkeit, weitere Ideen einfließen zu lassen!",
       cta: "Zur Etappe T08 - Alles kombinieren →",
     },
   ];
@@ -207,7 +207,16 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  function progressStageIndex() {
+    // Zeigt den letzten abgeschlossenen Stand: läuft die Stationen von vorn
+    // durch und stoppt vor der ersten (noch) nicht abgeschlossenen Etappe.
+    let idx = 0;
+    while (idx < buildStages.length - 1 && completed.has(buildStages[idx].module)) idx++;
+    return idx;
+  }
+
   function initBuildDashboard() {
+    currentStage = progressStageIndex();
     renderStage(currentStage);
     updateProgress();
     const showcase = document.getElementById("stage-showcase");

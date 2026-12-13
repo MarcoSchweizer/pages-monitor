@@ -9,10 +9,11 @@
 <div class="two-col-cards">
   <div class="info-box">
     <h3>Voraussetzungen</h3>
-    <ul>
-      <li><strong>Git lokal installiert</strong> (Kommandozeile erreichbar)</li>
-      <li><strong>Account auf GitLab</strong> (oder GitHub) mit HTTPS-Zugangsdaten (Token)</li>
-      <li><strong>Zugriff auf das Vorlagen-Repo</strong> - per Fork oder Template</li>
+    <ul style="list-style: none; padding-left: 0;">
+      <li><label><input type="checkbox"> <strong>Git lokal installiert</strong> (Kommandozeile erreichbar)</label></li>
+      <li><label><input type="checkbox"> <strong>Account auf GitLab</strong> (oder GitHub) mit HTTPS-Zugangsdaten (Token)</label></li>
+      <li><label><input type="checkbox"> <strong>Zugriff auf das Vorlagen-Repo</strong> - per Fork oder Template</label></li>
+      <li><label><input type="checkbox"> <strong>VSCode</strong></label></li>
     </ul>
   </div>
 
@@ -40,14 +41,16 @@
 <ol class="build-steps">
 
   <li class="build-step">
-    <h3>Fork erstellen (oder Template verwenden)</h3>
+    <h3>Repository erstellen</h3>
     <p>
-      Im GitLab-Projekt des Kits auf <strong>Fork</strong> klicken (oben rechts).
-      Empfehlung fürs Lernen: <strong>Fork des Vorlagen-Repos</strong> - du
-      startest mit einem funktionierenden Stand inklusive <code>starter</code>-Branch
-      und kannst später Updates vom Original ziehen. Ein leeres, eigenes Repo
-      ist nur sinnvoll, wenn zusätzlich <code>git init</code> von Grund auf
-      geübt werden soll.
+      In GitLab oben rechts auf <strong>„New project“</strong> klicken und ein
+      neues Repository anlegen. Ich empfehle, das Vorlagen-Repo zu nutzen
+      (per <strong>Fork</strong> oder <strong>„Use template“</strong>): Du
+      startest mit einem funktionierenden Stand inklusive
+      <code>starter</code>-Branch und kannst später Updates vom Original
+      ziehen. Lege das Projekt am besten schon jetzt mit
+      <strong>README</strong> und <strong>.gitignore</strong> an
+      (beides optional - wir können sie später bequem über Git ergänzen).
     </p>
     <div class="step-media">
       <img src="assets/T-02-step-01-fork.jpg"
@@ -62,6 +65,17 @@
   </li>
 
   <li class="build-step">
+    <h3>Git-Identität setzen</h3>
+    <p>
+      Git will wissen, wer die Commits schreibt - einmalig pro Rechner
+      konfigurieren. Öffne in VSCode ein Terminal (Ctrl+`) bzw. CMD und
+      gib die beiden Befehle ein:
+    </p>
+    <pre><code>git config user.name "Dein Name"
+git config user.email "deine@email.de"</code></pre>
+  </li>
+
+  <li class="build-step">
     <h3>Lokal klonen (HTTPS)</h3>
     <p>
       Die HTTPS-URL aus dem <strong>Clone-Button</strong> deines Forks kopieren
@@ -71,25 +85,15 @@
     <pre><code>git clone &lt;DEINE-FORK-URL&gt;
 cd catch-it</code></pre>
     <div class="step-media">
-      <img src="assets/T-02-step-02-clone.jpg"
+      <img src="assets/T-02-step-03-clone.jpg"
            alt="Clone-URL aus der GitLab-Oberfläche kopieren"
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">📋</span>
         <strong>Bild folgt - Clone-URL (GitLab-UI)</strong>
-        <small>docs/assets/T-02-step-02-clone.jpg</small>
+        <small>docs/assets/T-02-step-03-clone.jpg</small>
       </div>
     </div>
-  </li>
-
-  <li class="build-step">
-    <h3>Git-Identität setzen</h3>
-    <p>
-      Git will wissen, wer die Commits schreibt - einmalig pro Rechner
-      konfigurieren:
-    </p>
-    <pre><code>git config user.name "Dein Name"
-git config user.email "deine@email.de"</code></pre>
   </li>
 
   <li class="build-step">
@@ -100,6 +104,12 @@ git config user.email "deine@email.de"</code></pre>
       übst das Branching direkt:
     </p>
     <pre><code>git checkout -b tutorial</code></pre>
+    <p>
+      <strong>Empfohlene VSCode-Erweiterungen (einmalig installieren):</strong>
+      <em>Git</em>, <em>Git Graph</em> (Verlauf im Explorer), <em>C/C++</em>
+      (IntelliSense für ESP8266-Code) und <em>PlatformIO IDE</em> (kommt ab
+      dem nächsten Modul zum Einsatz).
+    </p>
   </li>
 
   <li class="build-step">
@@ -109,11 +119,6 @@ git config user.email "deine@email.de"</code></pre>
       rudimentär sein) - ein erster eigener Text im Repo. Speichern nicht
       vergessen!
     </p>
-    <div class="step-tip">
-      <strong>Merke:</strong> <code>include/secrets.h</code> und
-      <code>.env</code> werden <strong>nie</strong> committet - sie enthalten
-      Zugangsdaten und sind per <code>.gitignore</code> geschützt.
-    </div>
   </li>
 
   <li class="build-step">
@@ -124,6 +129,12 @@ git config user.email "deine@email.de"</code></pre>
     </p>
     <pre><code>git add README.md
 git commit -m "docs: erste Notiz"</code></pre>
+    <p>
+      In VSCode dafür auf das <strong>„Source Control“</strong>-Symbol klicken,
+      unter <em>Changes</em> die <code>README.md</code> auswählen („+“ = Stage),
+      darüber die Commit-Nachricht eingeben (z.&nbsp;B. <code>docs: erste Notiz</code>)
+      und den blauen Commit-Button drücken.
+    </p>
   </li>
 
   <li class="build-step">
@@ -133,6 +144,10 @@ git commit -m "docs: erste Notiz"</code></pre>
       das Ziel für spätere Pushes:
     </p>
     <pre><code>git push -u origin tutorial</code></pre>
+    <p>
+      In VSCode genügt dafür der <strong>Sync-Button</strong> (↻ unten links)
+      bzw. der Upload-Pfeil in der Source-Control-Leiste.
+    </p>
   </li>
 
   <li class="build-step">
@@ -140,7 +155,8 @@ git commit -m "docs: erste Notiz"</code></pre>
     <p>
       <strong>Variante A - per Merge Request (empfohlen):</strong> In der
       GitLab-UI einen Merge Request von <code>tutorial</code> nach
-      <code>main</code> anlegen und mergen (GitHub: Pull Request).
+      <code>main</code> anlegen und mergen. Meist schlägt GitLab das direkt
+      auf der Startseite deines Repos oben blau vor.
     </p>
     <p>
       <strong>Variante B - lokal:</strong>

@@ -26,35 +26,32 @@ mit dem passenden Namen hier einlegen**, der Platzhalter verschwindet dann
 | :--- | :--- |
 | `M-00-catchit.jpg` | Titelbild (Startseite „Catch-It“) |
 | `M-01-einzelteile.jpg` | Einzelteile - Bausatz in Stücken (T01) |
-| `M-02-montiert.jpg` | Montiert - Gehäuse zu, Peripherie aus (T03) |
-| `M-03-buzzer.jpg` | Buzzer aktiv - Audio-/GPIO-Test (T04) |
-| `M-04-display.jpg` | Display aktiv - erstes Bild auf dem Panel (T05) |
-| `M-05-eta.jpg` | Live-Abfahrten - VVS-EFA-API (T06) |
-| `M-06-ota.jpg` | OTA - Funk-Updates über GitLab-CI (T07) |
-| `M-07-komplett.jpg` | Komplett - fertiger Abfahrtsmonitor (T08) |
+| `M-02-montiert.jpg` | Montiert - Gehäuse zu, Test-Firmware läuft (T02) |
+| `M-03-repo.jpg` | Repo & Code - erstes Lebenszeichen am Board (T03) |
+| `M-04-buzzer.jpg` | Buzzer aktiv - Audio-/GPIO-Test (T04) |
+| `M-05-display.jpg` | Display aktiv - erstes Bild auf dem Panel (T05) |
+| `M-06-eta.jpg` | Live-Abfahrten - VVS-EFA-API (T06) |
+| `M-07-ota.jpg` | OTA - Funk-Updates über GitLab-CI (T07) |
+| `M-08-komplett.jpg` | Komplett - fertiger Abfahrtsmonitor (T08) |
 
 Die Zuordnung Station → Etappe steht im Dashboard-Code
 (`docs/app.js`, `buildStages`).
 
 ## Dateien (T01 - Bau-Anleitung)
 
-`schematic`/Pinout und die 11 Bauschritte greifen ebenfalls automatisch auf
+`schematic`/Pinout und die 7 Bauschritte greifen ebenfalls automatisch auf
 diese Namen zu (Platzhalter verschwindet, sobald die Datei liegt):
 
 | Datei | Inhalt |
 | :--- | :--- |
 | `T-01-schaltplan.svg` | Schaltplan (Verdrahtung aller Komponenten) |
-| `T-01-step-01-pinleisten.jpg` | Stiftleisten auf den ESP löten |
-| `T-01-step-02-verdrahtung.jpg` | Kabel sortieren/vorbereiten |
-| `T-01-step-03-einkleben.jpg` | USB-Port, Taster, LDR, Piezo einkleben |
-| `T-01-step-04-kuerzen.jpg` | Leitungen auf Länge kürzen |
-| `T-01-step-05-mast-faden.jpg` | Display-Kabel durch den Mast führen |
-| `T-01-step-06-verloeten.jpg` | Komponenten verlöten |
-| `T-01-step-07-einschalt-test.jpg` | Erster Einschalt-Test (Micro-USB) |
-| `T-01-step-08-display-einkleben.jpg` | Display in den Halter kleben |
-| `T-01-step-09-oberteil.jpg` | Display-Halter am Mast, Hut aufsetzen |
-| `T-01-step-10-sockel.jpg` | Mast in Sockel, ESP festschrauben |
-| `T-01-step-11-endkontrolle.jpg` | Endkontrolle im fertigen Gehäuse |
+| `T-01-step-01-verdrahtung.jpg` | ESP löten - Kabel sortieren und anlöten |
+| `T-01-step-02-einkleben.jpg` | USB-Port, Taster, LDR, Piezo einkleben |
+| `T-01-step-03-mast-faden.jpg` | Display-Kabel durch den Mast führen |
+| `T-01-step-04-verloeten.jpg` | Komponenten verlöten |
+| `T-01-step-05-einschalt-test.jpg` | Erster Einschalt-Test (Micro-USB) |
+| `T-01-step-06-display-einkleben.jpg` | Ausschalten, Display in den Halter kleben |
+| `T-01-step-07-oberteil.jpg` | Display-Halter am Mast, Hut aufsetzen |
 
 ## Dateien (T02 - Git & Repo)
 
@@ -64,7 +61,7 @@ kommen ohne Bild aus:
 | Datei | Inhalt |
 | :--- | :--- |
 | `T-02-step-01-fork.jpg` | Fork-Button im Vorlagen-Repo (GitLab-UI) |
-| `T-02-step-02-clone.jpg` | Clone-URL kopieren (GitLab-UI) |
+| `T-02-step-03-clone.jpg` | Clone-URL kopieren (GitLab-UI) |
 | `T-02-step-08-merge-request.jpg` | Merge Request `tutorial` → `main` (GitLab-UI) |
 
 ## Dateien (T03 - PlatformIO & Struktur)

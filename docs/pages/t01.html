@@ -1,7 +1,7 @@
 <h2>Bausatz zusammenbauen &amp; prüfen</h2>
 <p class="lead">
   Bevor wir den ersten Code schreiben, bringen wir die Elektronik sicher ins
-  Gehäuse. Arbeite die 11 Schritte der Reihe nach ab - jedes Foto an den
+  Gehäuse. Arbeite die 7 Schritte der Reihe nach ab - jedes Foto an den
   markierten Stellen wird nachgereicht, ein Platzhalter zeigt dir, was kommen
   soll.
 </p>
@@ -9,35 +9,48 @@
 <div class="two-col-cards">
   <div class="info-box">
     <h3>Stückliste</h3>
-    <ul>
-      <li><strong>ESP8266 NodeMCU v1.0</strong> (ESP-12E) - das Herzstück</li>
-      <li><strong>1,9″-ST7789-SPI-Display</strong> (170×320, Querformat)</li>
-      <li>taktiler <strong>Taster</strong> (<code>GPIO0</code>), passiver <strong>Piezo-Buzzer</strong> (<code>GPIO4</code>), <strong>LDR</strong>-Lichtsensor (<code>A0</code>)</li>
-      <li><strong>USB-C-Breakout</strong> mit <strong>5,1-kΩ-Widerständen auf CC1/CC2</strong></li>
-      <li><strong>Schrauben-Set</strong> für das 3D-Druck-Gehäuse</li>
-      <li>vorkonfektionierte <strong>Jumper-Kabel</strong></li>
+    <ul style="list-style: none; padding-left: 0;">
+      <li><label><input type="checkbox"> <strong>ESP8266 NodeMCU v1.0</strong> (ESP-12E)</label></li>
+      <li><label><input type="checkbox"> <strong>1,9″-ST7789-SPI-Display</strong> (170×320, Querformat)</label></li>
+      <li><label><input type="checkbox"> taktiler <strong>Taster</strong>, passiver <strong>Piezo-Buzzer</strong>, <strong>LDR</strong>-Lichtsensor</label></li>
+      <li><label><input type="checkbox"> <strong>USB-C-Breakout-Board</strong></label></li>
+      <li><label><input type="checkbox"> vorkonfektionierte <strong>Kabel</strong></label></li>
+      <li><strong>Gehäuseteile</strong>
+        <ul style="list-style: none; padding-left: 1.5em;">
+          <li><label><input type="checkbox"> <strong>A:</strong> Basisplatte</label></li>
+          <li><label><input type="checkbox"> <strong>B:</strong> Stange</label></li>
+          <li><label><input type="checkbox"> <strong>C:</strong> Display Front</label></li>
+          <li><label><input type="checkbox"> <strong>D:</strong> Display Rück</label></li>
+          <li><label><input type="checkbox"> <strong>E:</strong> Abschluss</label></li>
+        </ul>
+      </li>
+      <li><label><input type="checkbox"> <strong>Schrauben-Set</strong></label></li>
+      <li><strong>Widerstände</strong>
+        <ul style="list-style: none; padding-left: 1.5em;">
+          <li><label><input type="checkbox"> <strong>100Ω</strong> Widerstand</label></li>
+          <li><label><input type="checkbox"> <strong>33kΩ</strong> Widerstand</label></li>
+        </ul>
+      </li>
     </ul>
   </div>
 
   <div class="info-box">
     <h3>Werkzeug</h3>
-    <ul>
-      <li>Lötkolben + Lötzinn (ggf. Entlötlitze)</li>
-      <li>Heißklebepistole</li>
-      <li>Seitenschneider / Abisolierzange</li>
-      <li>Schraubendreher (passende Größe)</li>
-      <li>optional: Multimeter für Durchgangsprüfung</li>
-      <li>gedrucktes Gehäuse: <code>Mast</code>, <code>Hut</code>, <code>Sockel</code>, <code>Display-Halter</code></li>
+    <ul style="list-style: none; padding-left: 0;">
+      <li><label><input type="checkbox"> Lötkolben + Lötzinn</label></li>
+      <li><label><input type="checkbox"> Heißklebepistole</label></li>
+      <li><label><input type="checkbox"> Seitenschneider / Abisolierzange</label></li>
+      <li><label><input type="checkbox"> Schraubendreher</label></li>
+      <li><label><input type="checkbox"> Pinzette</label></li>
     </ul>
   </div>
 </div>
 
 <h3>Schaltplan &amp; Pinout</h3>
 <p>
-  Ziel-Hardware ist der <strong>ESP8266 NodeMCU v1.0</strong> mit festem HW-SPI
-  (SCK=GPIO14, MOSI=GPIO13). Das ST7789 braucht kein MISO - <code>GPIO12 (D6)</code>
-  bleibt dadurch frei. Der Display-Reset (RES) liegt am Hardware-<code>RST</code>
-  des Boards, nicht an einem GPIO.
+  Ziel-Hardware ist der <strong>ESP</strong>. Das Display gibt keine Daten aus, 
+  MISO bleibt dadurch frei. Der Display-Reset (RES) liegt am Hardware-<code>RST</code>
+  des Boards.
 </p>
 
 <div class="step-media">
@@ -52,14 +65,17 @@
 </div>
 
 <table class="clean-table">
-  <tr><td>Display SCK / MOSI</td><td><code>D5 (GPIO14) / D7 (GPIO13)</code></td></tr>
-  <tr><td>Display CS / DC</td><td><code>D8 (GPIO15) / D1 (GPIO5)</code></td></tr>
-  <tr><td>Display RES</td><td><code>Board-RST</code> (kein GPIO, <code>PIN_RST = -1</code>)</td></tr>
-  <tr><td>Display BL (Backlight)</td><td><code>D0 (GPIO16)</code> - bleibt auf dem Pin fürs Dimmen</td></tr>
+  <tr><td>Display SCK</td><td><code>D5 (GPIO14)</code></td></tr>
+  <tr><td>Display SDA</td><td><code>D7 (GPIO13)</code></td></tr>
+  <tr><td>Display CS</td><td><code>D8 (GPIO15)</code></td></tr>
+  <tr><td>Display DC</td><td><code>D1 (GPIO5)</code></td></tr>
+  <tr><td>Display RES</td><td><code>RST</code> - <code>PIN_RST = -1</code></td></tr>
+  <tr><td>Display BL</td><td><code>D0 (GPIO16)</code></td></tr>
   <tr><td>Taster</td><td><code>D3 (GPIO0, INPUT_PULLUP)</code></td></tr>
-  <tr><td>Piezo-Buzzer</td><td><code>D2 (GPIO4, passiv / PWM)</code></td></tr>
-  <tr><td>Lichtsensor (LDR)</td><td><code>A0 (ADC, Spannungsteiler ~1 V)</code></td></tr>
-  <tr><td>Stromversorgung</td><td>Micro-USB (Test) / USB-C-Breakout an <code>VIN</code>/<code>GND</code></td></tr>
+  <tr><td>Piezo-Buzzer</td><td><code>D2 (GPIO4)</code></td></tr>
+  <tr><td>Lichtsensor (LDR)</td><td><code>A0 (ADC)</code></td></tr>
+  <tr><td>USB C V</td><td><code>VIN</code></td></tr>
+  <tr><td>USB C G</td><td><code>GND</code></td></tr>
 </table>
 
 <p class="lead">Verdrahtung auf einen Blick:</p>
@@ -87,9 +103,9 @@ NodeMCU v1.0                      ST7789 1,9" 170×320
 
 <div class="step-tip">
   <strong>Boot-Verhalten:</strong> <code>GPIO0</code> (Taster) und
-  <code>GPIO15</code> (Display-CS) sind boot-kritisch. Der Taster muss beim
+  <code>GPIO15</code> (Display-CS) sind boot-kritisch. Der Taster darf beim
   Einschalten <strong>nicht gedrückt</strong> sein (sonst startet das Board im
-  Flash-Modus), der Buzzer liegt bewusst auf dem unkritischen <code>GPIO4</code>.
+  Flash-Modus).
 </div>
 
 <hr class="divider" />
@@ -99,40 +115,19 @@ NodeMCU v1.0                      ST7789 1,9" 170×320
 <ol class="build-steps">
 
   <li class="build-step">
-    <h3>Pin-Leisten auf den ESP löten</h3>
+    <h3>ESP löten</h3>
     <p>
-      Zuerst die Stiftleisten auf den NodeMCU v1.0 löten - erleichtert das
-      spätere Stecken und den Service. Den ESP dabei in einer
-      Stiftleisten-Halterung (oder Brotbrettkante) aufrecht fixieren, damit die
-      Pins gerade stehen.
+      Die Leitungen gemäß Schaltplan sortieren: Display (8 Pins), Buzzer, Taster, LDR und USB-C-Breakout.
+      Kabel entsprechend dem Schaltplan an den ESP löten.
     </p>
     <div class="step-media">
-      <img src="assets/T-01-step-01-pinleisten.jpg"
-           alt="Pin-Leisten auf den ESP löten"
-           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
-      <div class="media-placeholder">
-        <span class="placeholder-icon">🖨️</span>
-        <strong>Bild folgt</strong>
-        <small>docs/assets/T-01-step-01-pinleisten.jpg</small>
-      </div>
-    </div>
-  </li>
-
-  <li class="build-step">
-    <h3>Verdrahtung legen</h3>
-    <p>
-      Die Leitungen gemäß Schaltplan sortieren und auf Länge bringen: Display
-      (SCK/MOSI/CS/DC/RES/BL + 3,3 V/GND), Buzzer, Taster, LDR und USB-C-Breakout.
-      Die Kabel sollten möglichst kurz bleiben (SPI: unter ~10 cm).
-    </p>
-    <div class="step-media">
-      <img src="assets/T-01-step-02-verdrahtung.jpg"
+      <img src="assets/T-01-step-01-verdrahtung.jpg"
            alt="Verdrahtung legen"
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">🔗</span>
         <strong>Bild folgt</strong>
-        <small>docs/assets/T-01-step-02-verdrahtung.jpg</small>
+        <small>docs/assets/T-01-step-01-verdrahtung.jpg</small>
       </div>
     </div>
   </li>
@@ -140,36 +135,18 @@ NodeMCU v1.0                      ST7789 1,9" 170×320
   <li class="build-step">
     <h3>Bauteile ins Gehäuse einkleben</h3>
     <p>
-      USB-Port, Taster, LDR und Lautsprecher (Piezo) in ihre Aussparungen im
+      Taster, LDR und Lautsprecher (Piezo) (nicht USB!) in ihre Aussparungen im
       Gehäuse einkleben. Darauf achten, dass Taster und LDR von außen erreichbar
-      bleiben und der Piezo eine Schallöffnung hat.
+      bleiben. Kürze unnötig lange Bauteildrähte.
     </p>
     <div class="step-media">
-      <img src="assets/T-01-step-03-einkleben.jpg"
+      <img src="assets/T-01-step-02-einkleben.jpg"
            alt="Bauteile ins Gehäuse einkleben"
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">🏠</span>
         <strong>Bild folgt</strong>
-        <small>docs/assets/T-01-step-03-einkleben.jpg</small>
-      </div>
-    </div>
-  </li>
-
-  <li class="build-step">
-    <h3>Leitungen kürzen</h3>
-    <p>
-      Überstehende Drahtenden auf die nötige Länge kürzen - das vermeidet
-      Kabelsalat im Gehäuse und erleichtert den Zusammenbau.
-    </p>
-    <div class="step-media">
-      <img src="assets/T-01-step-04-kuerzen.jpg"
-           alt="Leitungen kürzen"
-           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
-      <div class="media-placeholder">
-        <span class="placeholder-icon">✂️</span>
-        <strong>Bild folgt</strong>
-        <small>docs/assets/T-01-step-04-kuerzen.jpg</small>
+        <small>docs/assets/T-01-step-02-einkleben.jpg</small>
       </div>
     </div>
   </li>
@@ -182,13 +159,13 @@ NodeMCU v1.0                      ST7789 1,9" 170×320
       Kanten nach unten in den Standfuß führen.
     </p>
     <div class="step-media">
-      <img src="assets/T-01-step-05-mast-faden.jpg"
+      <img src="assets/T-01-step-03-mast-faden.jpg"
            alt="Display-Leitungen durch den Mast führen"
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">🧵</span>
         <strong>Bild folgt</strong>
-        <small>docs/assets/T-01-step-05-mast-faden.jpg</small>
+        <small>docs/assets/T-01-step-03-mast-faden.jpg</small>
       </div>
     </div>
   </li>
@@ -196,24 +173,22 @@ NodeMCU v1.0                      ST7789 1,9" 170×320
   <li class="build-step">
     <h3>Komponenten verlöten</h3>
     <p>
-      Jetzt alle Anschlüsse verlöten: USB-C-Breakout an <code>VIN</code>/<code>GND</code>,
-      ESP, Display, Buzzer (<code>GPIO4</code>), Taster (<code>GPIO0</code>) und LDR-Teiler.
+      Jetzt alle Anschlüsse verlöten: USB-C-Breakout an <code>VIN</code>/<code>GND</code> (anschließend einkleben).
+      Taster und Display verlöten. Widerstände an Summer und LDR löten und mit ESP verbinden.
       Polung und die LDR-Peak-Spannung (~1 V) laut Schaltplan prüfen.
     </p>
     <div class="step-tip">
-      <strong>Display-Tipp:</strong> Der <code>RES</code>-Pin des Displays kommt
-      an den <strong>Board-RST</strong> (kein GPIO) - der Reset passiert einmal
-      beim Boot. <code>BL (GPIO16)</code> <strong>nicht</strong> an 3,3 V legen,
-      sonst ist später kein Software-Dimmen mehr möglich.
+      <strong>Achtung: </strong> Beachte und prüfe die korrekte Verdrahtung bevor das Board mit Spannung versorgt wird. 
+      Nutze ein Multimeter um Durchgang zu prüfen und Kurzschlüsse zwischen Masse und der Versorgungsspannung auszuschließen.
     </div>
     <div class="step-media">
-      <img src="assets/T-01-step-06-verloeten.jpg"
+      <img src="assets/T-01-step-04-verloeten.jpg"
            alt="Komponenten verlöten"
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">🔧</span>
         <strong>Bild folgt</strong>
-        <small>docs/assets/T-01-step-06-verloeten.jpg</small>
+        <small>docs/assets/T-01-step-04-verloeten.jpg</small>
       </div>
     </div>
   </li>
@@ -227,31 +202,30 @@ NodeMCU v1.0                      ST7789 1,9" 170×320
     </p>
     <div class="step-tip">
       <strong>Check vor dem Einschalten:</strong>
-      <ul class="check-list">
-        <li><code>3V3</code>/<code>GND</code> nirgends vertauscht</li>
-        <li>Taster (<code>GPIO0</code>) beim Einschalten <strong>nicht gedrückt</strong> halten</li>
-        <li>Display nur mit <strong>3,3 V</strong> versorgen (nicht 5 V)</li>
-        <li>LDR-Teiler auf <strong>≤ 1 V Peak</strong> ausgelegt</li>
-        <li>USB-C-Breakout mit <strong>5,1 kΩ auf CC1/CC2</strong> (für USB-C-zu-USB-C-Betrieb)</li>
+      <ul>
+        <li><label><input type="checkbox"><code>3V3</code>/<code>GND</code> nirgends vertauscht</label></li>
+        <li><label><input type="checkbox">Taster beim Einschalten <strong>nicht gedrückt</strong> halten</label></li>
+        <li><label><input type="checkbox">Display nur mit <strong>3,3 V</strong> versorgen (nicht 5 V)</label></li>
+        <li><label><input type="checkbox">LDR-Teiler auf <strong>≤ 1 V Peak</strong> ausgelegt</label></li>
       </ul>
     </div>
     <div class="step-tip">
       <strong>Bestanden, wenn …</strong>
-      <ul class="check-list">
-        <li>das Display ein <strong>Testbild</strong> zeigt</li>
-        <li>der <strong>Buzzer</strong> einen Ton ausgibt (Selbsttest)</li>
-        <li>der <strong>Taster</strong> eine sichtbare Reaktion auslöst (LED/Seriell)</li>
-        <li>der <strong>LDR-Wert</strong> sich mit dem Licht ändert (Seriell-Monitor)</li>
+      <ul>
+        <li><label><input type="checkbox">die Testsequenz auf dem <strong>Display</strong> läuft</label></li>
+        <li><label><input type="checkbox">der <strong>Buzzer</strong> deutlich ertönt</label></li>
+        <li><label><input type="checkbox">der <strong>Taster</strong> eine sichtbare Reaktion auslöst</label></li>
+        <li><label><input type="checkbox">der <strong>LDR-Wert</strong> sich mit dem Licht ändert</label></li>
       </ul>
     </div>
     <div class="step-media">
-      <img src="assets/T-01-step-07-einschalt-test.jpg"
+      <img src="assets/T-01-step-05-einschalt-test.jpg"
            alt="Erster Einschalt-Test"
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">🔌</span>
         <strong>Bild folgt</strong>
-        <small>docs/assets/T-01-step-07-einschalt-test.jpg</small>
+        <small>docs/assets/T-01-step-05-einschalt-test.jpg</small>
       </div>
     </div>
   </li>
@@ -264,69 +238,31 @@ NodeMCU v1.0                      ST7789 1,9" 170×320
       Aussparung.
     </p>
     <div class="step-media">
-      <img src="assets/T-01-step-08-display-einkleben.jpg"
+      <img src="assets/T-01-step-06-display-einkleben.jpg"
            alt="Display einkleben"
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">🖼️</span>
         <strong>Bild folgt</strong>
-        <small>docs/assets/T-01-step-08-display-einkleben.jpg</small>
+        <small>docs/assets/T-01-step-06-display-einkleben.jpg</small>
       </div>
     </div>
   </li>
 
   <li class="build-step">
-    <h3>Oberteil montieren - Display-Halter an den Mast, Hut aufsetzen</h3>
+    <h3>Montage - Display-Gehäuse, Mast und Hut</h3>
     <p>
       Den Display-Halter an den Mast schrauben und das Oberteil zusammensetzen
-      (Mast + Hut). Keine Kabel einklemmen.
+      (Mast + Hut). Keine Kabel einklemmen. Zuletzt den Mast von unten an die Basis schrauben.
     </p>
     <div class="step-media">
-      <img src="assets/T-01-step-09-oberteil.jpg"
+      <img src="assets/T-01-step-07-oberteil.jpg"
            alt="Oberteil montieren"
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">🧱</span>
         <strong>Bild folgt</strong>
-        <small>docs/assets/T-01-step-09-oberteil.jpg</small>
-      </div>
-    </div>
-  </li>
-
-  <li class="build-step">
-    <h3>Sockel montieren - Mast eindrehen, ESP festschrauben</h3>
-    <p>
-      Den Mast in den Sockel schrauben und den ESP am Sockel festschrauben -
-      damit sitzt die Elektronik sauber im unteren Gehäuseteil.
-    </p>
-    <div class="step-media">
-      <img src="assets/T-01-step-10-sockel.jpg"
-           alt="Sockel montieren"
-           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
-      <div class="media-placeholder">
-        <span class="placeholder-icon">🏗️</span>
-        <strong>Bild folgt</strong>
-        <small>docs/assets/T-01-step-10-sockel.jpg</small>
-      </div>
-    </div>
-  </li>
-
-  <li class="build-step">
-    <h3>Endkontrolle - erneut einschalten</h3>
-    <p>
-      Den fertigen Aufbau noch einmal mit Strom versorgen und den
-      Funktionstest wiederholen. Jetzt läuft das Kit im Gehäuse über die
-      externe USB-C-Buchse an <code>VIN</code>/<code>GND</code> - der Micro-USB
-      bleibt nur zum Flashen/Seriell und frei zugänglich.
-    </p>
-    <div class="step-media">
-      <img src="assets/T-01-step-11-endkontrolle.jpg"
-           alt="Endkontrolle im fertigen Aufbau"
-           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
-      <div class="media-placeholder">
-        <span class="placeholder-icon">✅</span>
-        <strong>Bild folgt</strong>
-        <small>docs/assets/T-01-step-11-endkontrolle.jpg</small>
+        <small>docs/assets/T-01-step-07-oberteil.jpg</small>
       </div>
     </div>
   </li>
