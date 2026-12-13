@@ -1,28 +1,28 @@
-<h2>Echte Abfahrten abrufen (VVS EFA-API)</h2>
+<h2>Display zum Laufen bringen (LovyanGFX)</h2>
 <p class="lead">
-  Jetzt kommt Internet aufs Board: Du richtest <code>secrets.h</code> ein,
-  baust ein WLAN-Modul, ermittelst deine Haltestellen-ID, holst per HTTPS echte
-  Abfahrten von der VVS-EFA-API – und gibst sie gefiltert im Seriell-Monitor aus.
+  Jetzt bekommt das Kit ein Gesicht: Du bindest LovyanGFX ein, baust ein
+  eigenes Display-Modul, testest Farben, zeichnest Bus- und Bahn-Symbole und
+  endest mit einer statischen Abfahrtsanzeige auf dem 1,9″-Panel.
 </p>
 
 <div class="two-col-cards">
   <div class="info-box">
     <h3>Voraussetzungen</h3>
     <ul>
-      <li>Schritt 4 abgeschlossen – das Projekt baut und läuft</li>
-      <li>Board in WLAN-Reichweite</li>
-      <li>Zugangsdaten für dein WLAN liegen bereit</li>
+      <li>Schritt 3 abgeschlossen – <code>config.h</code> mit Pins ausgefüllt</li>
+      <li>Display verdrahtet laut README: <code>CS/D5</code>, <code>DC/D1</code>, <code>BL/D0</code>, SCK/MOSI fest auf <code>D5/D7</code></li>
+      <li>Display-RES am Board-<code>RST</code> (<code>PIN_RST = -1</code>)</li>
     </ul>
   </div>
 
   <div class="info-box">
     <h3>Dateien in diesem Modul</h3>
     <ul>
-      <li><code>include/secrets.h</code> – WLAN-Zugangsdaten (nie committen!)</li>
-      <li><code>platformio.ini</code> – ArduinoJson</li>
-      <li><code>net_manager.h/.cpp</code> – gemeinsames WLAN-Modul</li>
-      <li><code>efa_client.h/.cpp</code> – EFA-Client (JSON-Fetch + Filter)</li>
-      <li><code>include/config.h</code> – <code>STATIONS[]</code> + <code>EFA_BASE_URL</code></li>
+      <li><code>platformio.ini</code> – Bibliothek einbinden</li>
+      <li><code>include/config.h</code> – Display-Pins &amp; Panel-Geometrie</li>
+      <li><code>display_manager.h/.cpp</code> – Display-Modul</li>
+      <li><code>display_figures.h/.cpp</code> – Bus-/Bahn-Symbole</li>
+      <li><code>src/main.cpp</code> – Farbtest, dann statisches Board</li>
     </ul>
   </div>
 </div>
@@ -34,345 +34,307 @@
 <ol class="build-steps">
 
   <li class="build-step">
-    <h3><code>secrets.h</code> anlegen &amp; <code>.gitignore</code> prüfen</h3>
-    <p>Die Zugangsdaten (WLAN, später OTA-Token) kommen in eine ignorierte Datei:</p>
-    <pre><code>copy include\secrets.example.h include\secrets.h</code></pre>
-    <p>Dann in <code>include/secrets.h</code> das WLAN eintragen:</p>
-    <pre><code>#define WIFI_SSID     "dein-wlan"
-#define WIFI_PASSWORD "dein-passwort"</code></pre>
+    <h3>LovyanGFX in <code>platformio.ini</code> einbinden</h3>
+    <p>Die Bibliothek zu <code>lib_deps</code> hinzufügen:</p>
+    <pre><code>[env:esp8266]
+platform = espressif8266
+board = nodemcuv2
+framework = arduino
+monitor_speed = 115200
+
+lib_deps =
+    lovyan03/LovyanGFX@^1.2.7</code></pre>
     <div class="step-tip">
-      <strong>Wichtig:</strong> <code>include/secrets.h</code> steht bereits in
-      <code>.gitignore</code> – die Datei darf <strong>nie</strong> committet
-      werden (Zugangsdaten!).
+      <strong>Warum LovyanGFX?</strong> Schneller SPI-Treiber für ST7789, gute
+      Fonts, Sprites und Software-Backlight – die Referenz-Firmware nutzt
+      dieselbe Bibliothek, der Lerncode bleibt kompatibel.
     </div>
   </li>
 
   <li class="build-step">
-    <h3>ArduinoJson in <code>platformio.ini</code> ergänzen</h3>
-    <p>Für das JSON-Parsing kommt ArduinoJson zu LovyanGFX dazu:</p>
-    <pre><code>lib_deps =
-    lovyan03/LovyanGFX@^1.2.7
-    bblanchon/ArduinoJson@^7.4.3</code></pre>
-    <div class="step-tip">
-      <code>ESP8266HTTPClient</code> und <code>WiFiClientSecure</code> sind im
-      Arduino-Core enthalten – kein Extra-Paket nötig.
-    </div>
-  </li>
-
-  <li class="build-step">
-    <h3>Gemeinsames WLAN-Modul (<code>net_manager.h</code> / <code>.cpp</code>)</h3>
+    <h3>Display-Abschnitt in <code>config.h</code> ergänzen</h3>
     <p>
-      WLAN braucht auch OTA (Schritt 6) – deshalb liegt der Verbindungs-Code in
-      einem eigenen Modul statt in <code>main.cpp</code>.
+      CS/DC/BL kennst du aus Schritt 2.4 – hier kommen SPI, Reset und die
+      Panel-Geometrie dazu:
     </p>
-    <p><code>include/net_manager.h</code>:</p>
+    <pre><code>// ===== Display (ST7789 170x320, SPI) =====
+// SPI-Bus (HW-SPI, fest)
+constexpr int PIN_SCK  = 14; // D5 (fest)
+constexpr int PIN_MOSI = 13; // D7 (fest)
+constexpr int PIN_MISO = -1; // kein MISO nötig
+// Steuerleitungen (aus 2.4 übernehmen!)
+constexpr int PIN_DC   = ; // ?? D/C – Lösung: 5 (D1)
+constexpr int PIN_CS   = ; // ?? Chip Select – Lösung: 15 (D8)
+constexpr int PIN_RST  = -1; // RES am HW-RST
+constexpr int PIN_BL   = ; // ?? Backlight – Lösung: 16 (D0)
+// GPIO12 nach SPI-Init freigeben (für spätere Nutzung)
+constexpr int PIN_GPIO12_FREE = 12;
+
+// SPI-Takt (8 MHz stabil für Dupont-Verdrahtung)
+constexpr int TFT_SPI_FREQ = 8000000;
+
+// Panel-Geometrie (Treiber 240x320, sichtbar 170x320)
+constexpr int TFT_MEM_WIDTH  = 240;
+constexpr int TFT_MEM_HEIGHT = 320;
+constexpr int TFT_WIDTH      = 170;
+constexpr int TFT_HEIGHT     = 320;
+constexpr int TFT_OFFSET_X   = 35;
+constexpr int TFT_OFFSET_Y   = 0;
+constexpr bool TFT_INVERT    = true;
+constexpr bool TFT_RGB_ORDER = false;
+constexpr int  TFT_ROTATION  = 1; // Querformat</code></pre>
+    <div class="step-tip">Erst selbst eintragen – erst danach die Lösung öffnen:</div>
+    <details class="spoiler">
+      <summary>🔍 Lösung (erst nach eigenem Versuch öffnen)</summary>
+      <table class="clean-table">
+        <tr><td><code>PIN_DC</code></td><td><code>5</code></td><td><code>D1</code> – nicht D6/GPIO12 (frei für andere Zwecke)</td></tr>
+        <tr><td><code>PIN_CS</code></td><td><code>15</code></td><td><code>D8</code></td></tr>
+        <tr><td><code>PIN_BL</code></td><td><code>16</code></td><td><code>D0</code> – Software-Dimmen möglich</td></tr>
+      </table>
+    </details>
+  </li>
+
+  <li class="build-step">
+    <h3>Display-Modul bauen (<code>display_manager.h</code> / <code>.cpp</code>)</h3>
+    <p><code>include/display_manager.h</code>:</p>
     <pre><code>#pragma once
 #include &lt;Arduino.h&gt;
-
-class NetManager {
-public:
-  bool connectWifi(unsigned long timeoutMs = 15000);
-  bool isConnected() const;
-};</code></pre>
-    <p><code>src/net_manager.cpp</code>:</p>
-    <pre><code>#include "net_manager.h"
-#include "secrets.h"
-#include &lt;ESP8266WiFi.h&gt;
-
-bool NetManager::connectWifi(unsigned long timeoutMs) {
-  WiFi.mode(WIFI_STA);
-  WiFi.persistent(false);
-  WiFi.setAutoReconnect(true);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-
-  const unsigned long start = millis();
-  while (WiFi.status() != WL_CONNECTED &amp;&amp; (millis() - start) &lt; timeoutMs) {
-    delay(250);
-  }
-  if (WiFi.status() != WL_CONNECTED) {
-    Serial.println("WLAN: keine Verbindung");
-    return false;
-  }
-  Serial.println("WLAN verbunden: " + WiFi.localIP().toString());
-  return true;
-}
-
-bool NetManager::isConnected() const {
-  return WiFi.status() == WL_CONNECTED;
-}</code></pre>
-    <div class="step-tip">
-      Der Name <code>NetManager</code> ist absichtlich gewählt – er vermeidet
-      einen Namenskonflikt mit dem Arduino-Core des ESP8266 (siehe AGENTS.md).
-    </div>
-  </li>
-
-  <li class="build-step">
-    <h3>Vorabtest: WLAN verbindet</h3>
-    <p><code>src/main.cpp</code>:</p>
-    <pre><code>#include &lt;Arduino.h&gt;
-#include "net_manager.h"
-
-NetManager net;
-
-void setup() {
-  Serial.begin(115200);
-  net.connectWifi();
-}
-
-void loop() {
-  delay(1000);
-}</code></pre>
-    <div class="step-tip">
-      <strong>Bestanden, wenn …</strong> „WLAN verbunden: 192.168.…“ im Monitor
-      erscheint.
-    </div>
-    <div class="step-media">
-      <img src="assets/step-04-wlan.jpg"
-           alt="WLAN verbunden im Seriell-Monitor"
-           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
-      <div class="media-placeholder">
-        <span class="placeholder-icon">📶</span>
-        <strong>Bild folgt – „WLAN verbunden: 192.168…“</strong>
-        <small>docs/assets/step-04-wlan.jpg</small>
-      </div>
-    </div>
-  </li>
-
-  <li class="build-step">
-    <h3>Haltestellen-ID am PC ermitteln (Windows)</h3>
-    <p>PowerShell (mit <code>Invoke-RestMethod</code>):</p>
-    <pre><code>$r = Invoke-RestMethod "https://www3.vvs.de/mngvvs/XML_STOPFINDER_REQUEST?outputFormat=rapidJSON&amp;type_sf=stop&amp;name_sf=Sielmingen%20Kantstrasse"
-$r.locations | ForEach-Object { "$($_.name)`tstopId=$($_.properties.stopId)`tid=$($_.id)" }</code></pre>
-    <p>Ausgabe z. B.:</p>
-    <pre><code>Sielmingen, Kantstraße   stopId=5002033   id=de:08116:2033</code></pre>
-    <div class="step-tip">
-      In <code>config.h</code> kommt die <strong>numerische <code>stopId</code></strong>
-      (ohne <code>de:</code>-Präfix) in den <code>STATIONS[]</code>-Eintrag –
-      hier <code>"5002033"</code> für „Sielmingen, Kantstraße“. Die
-      <code>id</code> (DHID) ist die moderne Form; die Firmware nutzt die
-      <code>stopId</code>.
-    </div>
-    <p><code>STATIONS[]</code> in <code>include/config.h</code>:</p>
-    <pre><code>const StationConfig STATIONS[] = {
-  // stopId     Kurz  Linie  Ziel(e)                Plattform
-  { "5002033",  "SI", "74", DIR_DEGERLOCH, "" }, // Sielmingen, Kantstraße
-};</code></pre>
-    <div class="step-media">
-      <img src="assets/step-05-stopfinder.jpg"
-           alt="PowerShell-Ausgabe des Stopfinders"
-           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
-      <div class="media-placeholder">
-        <span class="placeholder-icon">🔎</span>
-        <strong>Bild folgt – PowerShell: stopId ermitteln</strong>
-        <small>docs/assets/step-05-stopfinder.jpg</small>
-      </div>
-    </div>
-  </li>
-
-  <li class="build-step">
-    <h3>Abfahrt-Endpunkt &amp; Fair Use</h3>
-    <ul class="check-list">
-      <li><strong>Finden:</strong> <code>XML_STOPFINDER_REQUEST</code> sucht die Haltestelle</li>
-      <li><strong>Abfahrten:</strong> <code>XML_DM_REQUEST</code> – steht in <code>config.h</code> schon als <code>EFA_BASE_URL</code> (z. B. VVS: <code>https://www3.vvs.de/mngvvs/XML_DM_REQUEST</code>)</li>
-      <li>Der Client setzt <code>limit=FETCH_LIMIT</code> und <code>name_dm=&lt;stopId&gt;</code> – die <strong>Richtung filtert er lokal</strong> über <code>STATIONS[].lineFilter</code> und <code>destinationAny</code> (EFA liefert die Haltestellen-Richtung oft unzuverlässig, siehe ADR001)</li>
-    </ul>
-    <div class="step-tip">
-      <strong>RAM beachten:</strong> <code>FETCH_LIMIT</code> klein halten
-      (Projektwert 6): Die Antwort muss unter ~30 KB bleiben (der ESP8266 hat
-      nur ~40 KB nutzbaren SRAM). Angezeigt werden maximal
-      <code>MAX_DEPARTURES</code> (4) Abfahrten.
-    </div>
-    <div class="step-tip">
-      <strong>Fair Use:</strong> Die EFA-Schnittstelle ist inoffiziell. Das
-      Abfrage-Intervall von <strong>45 s</strong> (<code>FETCH_INTERVAL_MS</code>)
-      nicht unterbieten, den User-Agent im Code setzen und nur die nötigen
-      Haltestellen abfragen – nicht die API mit Requests überfluten.
-    </div>
-  </li>
-
-  <li class="build-step">
-    <h3>Systemzeit per NTP (für Minuten)</h3>
-    <p>
-      Der ESP8266 hat <strong>keine Uhr</strong> – die Systemzeit muss nach dem
-      WLAN-Verbinden per NTP geholt werden. Für die Seriell-Ausgabe in Schritt 9
-      noch nicht zwingend, aber Schritt 7 (Minuten im Board) braucht sie. Also
-      jetzt schon einbauen:
-    </p>
-    <pre><code>// Nach erfolgreichem WLAN (im setup bzw. nach net.connectWifi()):
-configTime(0, 0, "pool.ntp.org", "time.nist.gov");
-
-// Optional: bis zu 10 s auf eine gültige Systemzeit warten:
-const unsigned long start = millis();
-while (time(nullptr) &lt; 1700000000 &amp;&amp; (millis() - start) &lt; 10000) {
-  delay(250);
-}
-const time_t now = time(nullptr);
-Serial.printf("Systemzeit: %s", ctime(&amp;now));</code></pre>
-    <div class="step-tip">
-      <code>configTime()</code> ist im ESP8266-Kern enthalten – keine Bibliothek
-      nötig. Im Seriell-Monitor sollte die aktuelle Uhrzeit erscheinen.
-    </div>
-  </li>
-
-  <li class="build-step">
-    <h3>EFA-Client bauen (<code>efa_client.h</code> / <code>.cpp</code>)</h3>
-    <p><code>include/efa_client.h</code>:</p>
-    <pre><code>#pragma once
-#include &lt;Arduino.h&gt;
-#include &lt;vector&gt;
+#include &lt;stdint.h&gt;
 #include "config.h"
 
-struct Departure {
-  String line;        // z. B. "74"
-  String destination; // z. B. "Bernhausen Bahnhof"
-  String stationCode; // z. B. "SI"
-  String platform;    // z. B. "Gleis 1" oder ""
-};
-
-class EfaClient {
+class DisplayManager {
 public:
-  bool fetchDepartures(std::vector&lt;Departure&gt;&amp; out);
-  const String&amp; lastError() const { return _lastError; }
+  void init();
+  void clear(uint16_t color = COL_BLACK);
+  void fill(uint16_t color);   // Vollbild (Test)
+  void drawString(const char* text, int x, int y,
+                  uint8_t size = 2, uint16_t color = COL_WHITE);
+  void setRotation(int rotation);
+  int width() const;
+  int height() const;
 private:
-  String _lastError;
+  bool _initialized = false;
 };</code></pre>
-    <p><code>src/efa_client.cpp</code>:</p>
-    <pre><code>#include "efa_client.h"
-#include &lt;ArduinoJson.h&gt;
-#include &lt;ESP8266HTTPClient.h&gt;
-#include &lt;WiFiClientSecure.h&gt;
+    <p><code>src/display_manager.cpp</code>:</p>
+    <pre><code>#include &lt;Arduino.h&gt;
+#define LGFX_USE_V1
+#include &lt;LovyanGFX.hpp&gt;
+#include "config.h"
+#include "display_manager.h"
 
-static bool lineMatches(const String&amp; line, const char* filter) {
-  if (!filter || !*filter) return true;
-  return line.equalsIgnoreCase(filter);
+// Panel-Konfiguration (ST7789 170x320) – Werte aus config.h
+class LGFX : public lgfx::LGFX_Device {
+  lgfx::Panel_ST7789 _panel;
+  lgfx::Bus_SPI      _bus;
+public:
+  LGFX() {
+    auto b = _bus.config();      // SPI-Bus
+    b.pin_sclk    = PIN_SCK;
+    b.pin_mosi    = PIN_MOSI;
+    b.pin_miso    = PIN_MISO;
+    b.pin_dc      = PIN_DC;
+    b.freq_write  = TFT_SPI_FREQ;
+    _bus.config(b);
+    _panel.setBus(&_bus);
+
+    auto p = _panel.config();    // Panel
+    p.pin_cs       = PIN_CS;
+    p.pin_rst      = PIN_RST;
+    p.memory_width = TFT_MEM_WIDTH;
+    p.memory_height= TFT_MEM_HEIGHT;
+    p.panel_width  = TFT_WIDTH;
+    p.panel_height = TFT_HEIGHT;
+    p.offset_x     = TFT_OFFSET_X;
+    p.offset_y     = TFT_OFFSET_Y;
+    p.invert       = TFT_INVERT;
+    p.rgb_order    = TFT_RGB_ORDER;
+    _panel.config(p);
+    setPanel(&_panel);
+  }
+};
+LGFX tft;
+
+void DisplayManager::init() {
+  pinMode(PIN_BL, OUTPUT);   // Backlight an
+  digitalWrite(PIN_BL, HIGH);
+
+  tft.init();
+  pinMode(PIN_GPIO12_FREE, OUTPUT); // GPIO12 nach SPI-Init freigeben
+  tft.setRotation(TFT_ROTATION);
+  tft.fillScreen(COL_BLACK);
+  _initialized = true;
 }
 
-static bool destinationMatches(const String&amp; dest, const char* const* any) {
-  if (!any || !any[0]) return true;
-  String d = dest; d.toLowerCase();
-  for (const char* const* p = any; *p; ++p) {
-    if (d.indexOf(String(*p).toLowerCase()) &gt;= 0) return true;
-  }
-  return false;
+void DisplayManager::clear(uint16_t color) {
+  if (_initialized) tft.fillScreen(color);
 }
 
-bool EfaClient::fetchDepartures(std::vector&lt;Departure&gt;&amp; out) {
-  out.clear();
-  WiFiClientSecure client;
-  client.setInsecure();               // kein CA-Pinning (Hinweis: s. README)
-  client.setBufferSizes(2048, 512);   // spart Heap
+void DisplayManager::fill(uint16_t color) {
+  if (_initialized) tft.fillScreen(color);
+}
 
-  String url = String(EFA_BASE_URL);
-  url += "?outputFormat=rapidJSON&amp;type_dm=stop&amp;mode=direct&amp;useRealtime=1";
-  url += "&amp;limit=" + String(FETCH_LIMIT);
-  url += "&amp;name_dm=" + String(STATIONS[0].stopId);
+void DisplayManager::drawString(const char* text, int x, int y,
+                                uint8_t size, uint16_t color) {
+  if (!_initialized) return;
+  tft.setTextSize(size);
+  tft.setTextColor(color);
+  tft.setCursor(x, y);
+  tft.println(text);
+}
 
-  HTTPClient http;
-  http.setTimeout(9000);
-  http.setUserAgent("catch-it-esp8266/1.2");
-  if (!http.begin(client, url)) { _lastError = "HTTP begin fehlgeschlagen"; return false; }
+void DisplayManager::setRotation(int rotation) {
+  if (_initialized) tft.setRotation(rotation);
+}
 
-  const int code = http.GET();
-  if (code != HTTP_CODE_OK) { _lastError = "HTTP " + String(code); http.end(); return false; }
-
-  // WICHTIG: kein getString()/getStream() über TLS (bricht auf dem ESP8266 ab,
-  // siehe AGENTS.md) – Antwort chunked über readBytes() lesen. Die Referenz-
-  // Firmware nutzt stattdessen writeToStream() mit einem eigenen StringSink-
-  // Stream (siehe src/efa_client.cpp) – Hauptsache: nie getString() über TLS.
-  String body;
-  body.reserve(http.getSize() &gt; 0 ? http.getSize() + 1 : 4096);
-  WiFiClient* stream = http.getStreamPtr();
-  stream-&gt;setTimeout(1500);
-  uint8_t buf[512];
-  while (stream-&gt;available() || client.connected()) {
-    const size_t n = stream-&gt;readBytes(buf, sizeof(buf));
-    if (n &gt; 0) body.concat(reinterpret_cast&lt;const char*&gt;(buf), n);
-    else if (!client.connected()) break;
-    yield();
-  }
-  http.end();
-
-  if (body.length() == 0) { _lastError = "Leere Antwort"; return false; }
-
-  JsonDocument filter;                       // nur benötigte Felder einlesen
-  filter["stopEvents"][0]["transportation"]["number"] = true;
-  filter["stopEvents"][0]["transportation"]["destination"]["name"] = true;
-  filter["stopEvents"][0]["location"]["properties"]["platformName"] = true;
-
-  JsonDocument doc;
-  const DeserializationError err =
-      deserializeJson(doc, body, DeserializationOption::Filter(filter));
-  body = String();                           // RAM sofort freigeben
-  if (err) { _lastError = String("JSON: ") + err.c_str(); return false; }
-
-  int taken = 0;
-  for (JsonObject event : doc["stopEvents"].as&lt;JsonArray&gt;()) {
-    if (taken &gt;= MAX_DEPARTURES) break;
-
-    String line = event["transportation"]["number"] | "?";
-    String destination = event["transportation"]["destination"]["name"] | "?";
-    String platform = event["location"]["properties"]["platformName"] | "";
-
-    // lokaler Filter: Linie + Ziel (EFA ignoriert direction_dm, s. ADR001)
-    if (!lineMatches(line, STATIONS[0].lineFilter)) continue;
-    if (!destinationMatches(destination, STATIONS[0].destinationAny)) continue;
-
-    out.push_back({ line, destination, STATIONS[0].shortCode, platform });
-    ++taken;
-  }
-  return true;
-}</code></pre>
+int DisplayManager::width()  const { return tft.width();  }
+int DisplayManager::height() const { return tft.height(); }</code></pre>
   </li>
 
   <li class="build-step">
-    <h3>Abruf, Erfolgsmeldung &amp; Seriell-Ausgabe</h3>
+    <h3>Farbtest – Display wechselt alle 5 s die Farbe</h3>
     <p><code>src/main.cpp</code>:</p>
     <pre><code>#include &lt;Arduino.h&gt;
-#include &lt;vector&gt;
-#include "net_manager.h"
-#include "efa_client.h"
+#include "config.h"
+#include "display_manager.h"
 
-NetManager net;
-EfaClient efa;
+DisplayManager display;
 
 void setup() {
   Serial.begin(115200);
-  net.connectWifi();
+  display.init();
 }
 
 void loop() {
-  if (!net.isConnected()) {
-    Serial.println("Kein WLAN");
-    delay(5000);
-    return;
-  }
-
-  std::vector&lt;Departure&gt; deps;
-  if (efa.fetchDepartures(deps)) {                       // JSON geladen?
-    Serial.printf("Geladen: %zu Abfahrten\n", deps.size());
-    for (const Departure&amp; d : deps) {                    // gefilterte Zeilen
-      Serial.printf("  [%s] Linie %s -&gt; %s (%s)\n",
-                    d.stationCode.c_str(), d.line.c_str(),
-                    d.destination.c_str(), d.platform.c_str());
-    }
-  } else {
-    Serial.println("Fehler: " + efa.lastError());
-  }
-  delay(FETCH_INTERVAL_MS);
+  display.fill(COL_RED);
+  delay(5000);
+  display.fill(COL_BLUE);
+  delay(5000);
 }</code></pre>
     <div class="step-tip">
-      <strong>Bestanden, wenn …</strong> „Geladen: n Abfahrten“ erscheint und
-      nur die gefilterten Linien (z. B. Linie 74 Richtung Bernhausen/Degerloch)
-      aufgelistet werden.
+      <strong>Bestanden, wenn …</strong> das Display abwechselnd rot und blau
+      zeigt (alle 5 s). Anschließend weiter mit Text + Symbolen.
     </div>
     <div class="step-media">
-      <img src="assets/step-09-abfahrten.jpg"
-           alt="Geladene Abfahrten im Seriell-Monitor"
+      <img src="assets/T-05-step-04-farbtest.jpg"
+           alt="Farbtest auf dem Display"
+           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+      <div class="media-placeholder">
+        <span class="placeholder-icon">🎨</span>
+        <strong>Bild folgt – Farbtest (rot/blau) auf dem Panel</strong>
+        <small>docs/assets/T-05-step-04-farbtest.jpg</small>
+      </div>
+    </div>
+  </li>
+
+  <li class="build-step">
+    <h3>Text &amp; Verkehrsmittel-Symbole (<code>display_figures</code>)</h3>
+    <p>
+      Damit <code>main.cpp</code> schlank bleibt, kommen die Zeichen-Helfer in
+      ein eigenes Modul. Die Funktionen zeichnen auf eine beliebige
+      Zeichenfläche (<code>lgfx::LGFX_Base&amp;</code>) – so funktionieren sie
+      später auch mit dem Zeilen-Sprite der Referenz.
+    </p>
+    <p><code>include/display_figures.h</code>:</p>
+    <pre><code>#pragma once
+#include &lt;LovyanGFX.hpp&gt;
+
+void drawBusIcon(lgfx::LGFX_Base&amp; g, int x, int y, uint16_t bgCol);
+void drawTrainIcon(lgfx::LGFX_Base&amp; g, int x, int y, uint16_t bgCol);</code></pre>
+    <p><code>src/display_figures.cpp</code>:</p>
+    <pre><code>#include "display_figures.h"
+
+void drawBusIcon(lgfx::LGFX_Base&amp; g, int x, int y, uint16_t bgCol) {
+  g.fillRoundRect(x, y, 13, 14, 2, COL_WHITE);  // Bus-Karosserie
+  g.fillRect(x + 2, y + 3, 9, 5, bgCol);        // Fenster
+  g.fillCircle(x + 3, y + 11, 1, bgCol);        // Räder
+  g.fillCircle(x + 9, y + 11, 1, bgCol);
+}
+
+void drawTrainIcon(lgfx::LGFX_Base&amp; g, int x, int y, uint16_t bgCol) {
+  g.fillRoundRect(x, y, 15, 10, 2, COL_WHITE);  // Wagenkasten
+  g.fillRect(x + 2, y + 2, 11, 3, bgCol);       // Fensterband
+  g.fillCircle(x + 3, y + 11, 2, bgCol);        // Räder
+  g.fillCircle(x + 11, y + 11, 2, bgCol);
+}</code></pre>
+    <p>
+      Damit <code>main.cpp</code> auf die Zeichenfläche kommt, braucht
+      <code>display_manager.h</code> einen Zugriff auf das Panel – oben
+      zusätzlich <code>#include &lt;LovyanGFX.hpp&gt;</code> ergänzen:
+    </p>
+    <pre><code>#include &lt;LovyanGFX.hpp&gt;   // oben in display_manager.h ergänzen
+
+lgfx::LGFX_Base&amp; displayPanel(); // Zugriff für display_figures</code></pre>
+    <p><code>display_manager.cpp</code> (ergänzen):</p>
+    <pre><code>lgfx::LGFX_Base&amp; displayPanel() { return tft; }</code></pre>
+    <div class="step-media">
+      <img src="assets/T-05-step-05-symbole.jpg"
+           alt="Text und Symbole auf dem Display"
+           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+      <div class="media-placeholder">
+        <span class="placeholder-icon">🚌</span>
+        <strong>Bild folgt – Text + Bus-/Bahn-Symbole</strong>
+        <small>docs/assets/T-05-step-05-symbole.jpg</small>
+      </div>
+    </div>
+  </li>
+
+  <li class="build-step">
+    <h3>Statische Abfahrtsanzeige</h3>
+    <p>
+      Jetzt Badge (Linie), Ziel und Minuten als statisches Layout – drei Zeilen:
+    </p>
+    <pre><code>#include &lt;Arduino.h&gt;
+#include "config.h"
+#include "display_manager.h"
+#include "display_figures.h"
+
+DisplayManager display;
+
+struct Row {
+  const char* line; const char* dest; int minutes; bool isTrain;
+};
+
+void drawRow(int y, const Row&amp; r) {
+  // 1) Linien-Badge links
+  const uint16_t badgeCol = r.isTrain ? COL_RED : COL_BLUE;
+  display.drawString(r.line, 10, y, 2, badgeCol);
+  if (r.isTrain) drawTrainIcon(displayPanel(), 58, y + 2, badgeCol);
+  else           drawBusIcon(displayPanel(), 58, y + 2, badgeCol);
+  // 2) Ziel + 3) Minuten
+  display.drawString(r.dest,    80, y, 2, COL_WHITE);
+  display.drawString(String(r.minutes).c_str(), 260, y, 2, COL_WHITE);
+}
+
+void setup() {
+  Serial.begin(115200);
+  display.init();
+  display.clear();
+
+  const Row rows[] = {
+    { "74", "Bernhausen", 3,  false },
+    { "S2", "Schorndorf", 12, true  },
+    { "74", "Degerloch",  25, false },
+  };
+  for (int i = 0; i &lt; 3; ++i) drawRow(i * 50, rows[i]);
+}
+
+void loop() {
+  // statisches Bild – später kommt hier die EFA-Aktualisierung hin
+}</code></pre>
+    <div class="step-tip">
+      <strong>Design-Tipp:</strong> Ein komplettes Layout (Badge + Ziel +
+      Minuten) rendert die Referenz in ein Zeilen-Sprite
+      (<code>drawDepartureRow</code>/<code>renderBoard</code>) – das ergibt
+      flackerarmes Scrollen. Das gestalten wir in Schritt 7.
+    </div>
+    <div class="step-media">
+      <img src="assets/T-05-step-06-board.jpg"
+           alt="Statische Abfahrtsanzeige auf dem Display"
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">🚏</span>
-        <strong>Bild folgt – „Geladen: n Abfahrten“</strong>
-        <small>docs/assets/step-09-abfahrten.jpg</small>
+        <strong>Bild folgt – statische Abfahrtsanzeige</strong>
+        <small>docs/assets/T-05-step-06-board.jpg</small>
       </div>
     </div>
   </li>
@@ -381,14 +343,10 @@ void loop() {
     <h3>Commit &amp; Tag</h3>
     <p>Den Zwischenstand sichern:</p>
     <pre><code>git add -A
-git commit -m "tutorial: EFA – secrets, Stopfinder, JSON-Fetch &amp; Filter"
+git commit -m "tutorial: Display – LovyanGFX, Farbtest, Symbole, statisches Board"
 git tag T05_01
 git push
 git push --tags</code></pre>
-    <div class="step-tip">
-      Achtung: In <code>git commit -m</code> steht ein echtes
-      <code>&amp;</code> – im Terminal einfach so tippen.
-    </div>
   </li>
 </ol>
 
@@ -397,16 +355,16 @@ git push --tags</code></pre>
 <div class="task-card">
   <h3>„Geschafft“ – woran du es erkennst</h3>
   <ul>
-    <li><code>secrets.h</code> ist aus der Vorlage erstellt, WLAN eingetragen, <strong>nicht committet</strong>,</li>
-    <li>ArduinoJson ist in <code>platformio.ini</code> ergänzt,</li>
-    <li>das WLAN-Modul <code>net_manager.h/.cpp</code> ist angelegt und verbindet („WLAN verbunden: …“),</li>
-    <li>die Haltestellen-ID ist per PowerShell ermittelt und in <code>config.h</code> eingetragen,</li>
-    <li>die Systemzeit ist per NTP synchronisiert („Systemzeit: …“),</li>
-    <li>JSON wird geladen („Geladen: n Abfahrten“) und gefilterte Zeilen erscheinen,</li>
+    <li>LovyanGFX ist in <code>platformio.ini</code> eingebunden,</li>
+    <li>der Display-Abschnitt in <code>config.h</code> ist ergänzt (Pins selbst eingetragen),</li>
+    <li><code>display_manager.h/.cpp</code> kompiliert und läuft,</li>
+    <li>der Farbtest wechselt alle 5 s die Farbe,</li>
+    <li>Text + Bus-/Bahn-Symbole sind sichtbar (<code>display_figures</code>),</li>
+    <li>die statische Abfahrtsanzeige (Badge/Ziel/Minuten) ist sichtbar,</li>
     <li>Commit + Tag <code>T05_01</code> sind gesetzt und gepusht.</li>
   </ul>
   <p class="lead">
     Hake das Modul unten als erledigt ab und weiter geht’s mit
-    <strong>T06 – GitLab CI &amp; OTA</strong>.
+    <strong>T06 – VVS EFA-API</strong>.
   </p>
 </div>

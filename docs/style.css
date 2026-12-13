@@ -589,7 +589,7 @@ code {
   display: inline-block;
 }
 
-/* Etappen-Karten (T00–T07) */
+/* Etappen-Karten (T01–T08) */
 .module-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
@@ -642,7 +642,7 @@ code {
   font-weight: 500;
 }
 
-/* ===== T00: Bau-Anleitung (Schritt-für-Schritt) ===== */
+/* ===== T01: Bau-Anleitung (Schritt-für-Schritt) ===== */
 .build-steps {
   list-style: none;
   counter-reset: build-step;

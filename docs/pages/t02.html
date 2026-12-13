@@ -1,30 +1,36 @@
-<h2>PlatformIO-Projekt aufsetzen &amp; Hello World</h2>
+<h2>Repository einrichten &amp; erster Commit</h2>
 <p class="lead">
-  Jetzt wird programmiert: Du richtest dein eigenes PlatformIO-Projekt ein,
-  lernst die Ordnerstruktur und <code>platformio.ini</code> kennen, bringst ein
-  <em>Hello World</em> aufs Board und trägst die Pins selbst in
-  <code>include/config.h</code> ein.
+  Mit Git sicherst du jeden funktionierenden Stand – so kannst du mutig
+  experimentieren und jederzeit zurück. In 9 Schritten klonst du das Kit,
+  machst deinen ersten Commit und lernst Branches, Merge Requests und Tags
+  kennen.
 </p>
 
 <div class="two-col-cards">
   <div class="info-box">
     <h3>Voraussetzungen</h3>
     <ul>
-      <li><strong>PlatformIO installiert</strong> – VS-Code-Erweiterung <em>PlatformIO IDE</em> (empfohlen) oder CLI (<code>pip install platformio</code>)</li>
-      <li><strong>USB-Treiber des Boards geprüft</strong> (CP2102 oder CH340, siehe Schritt 1)</li>
-      <li>Schritt 1 (Git) abgeschlossen – du arbeitest auf deinem Branch <code>tutorial</code></li>
+      <li><strong>Git lokal installiert</strong> (Kommandozeile erreichbar)</li>
+      <li><strong>Account auf GitLab</strong> (oder GitHub) mit HTTPS-Zugangsdaten (Token)</li>
+      <li><strong>Zugriff auf das Vorlagen-Repo</strong> – per Fork oder Template</li>
     </ul>
   </div>
 
   <div class="info-box">
-    <h3>Links</h3>
+    <h3>Lernmaterial &amp; Links</h3>
     <ul>
-      <li>PlatformIO installieren: <a href="https://platformio.org/install" target="_blank" rel="noopener">platformio.org/install</a></li>
-      <li>VS Code: <a href="https://code.visualstudio.com/Download" target="_blank" rel="noopener">code.visualstudio.com/Download</a></li>
-      <li>CP2102-Treiber (Silabs, Original-NodeMCU): <a href="https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers" target="_blank" rel="noopener">silabs.com</a></li>
-      <li>CH340-Treiber (WCH, Clones): <a href="https://www.wch.cn/downloads/CH341SER_EXE.html" target="_blank" rel="noopener">wch.cn</a></li>
+      <li>Git installieren: <a href="https://git-scm.com/downloads" target="_blank" rel="noopener">git-scm.com/downloads</a></li>
+      <li>Git-Grundlagen (offizielles Buch, deutsch): <a href="https://git-scm.com/book/de/v2" target="_blank" rel="noopener">git-scm.com/book/de/v2</a></li>
+      <li>GitLab-Tutorials (offizielle Doku): <a href="https://docs.gitlab.com/ee/tutorials/" target="_blank" rel="noopener">docs.gitlab.com/ee/tutorials</a></li>
     </ul>
   </div>
+</div>
+
+<div class="step-tip">
+  <strong>GitHub statt GitLab?</strong> Kein Problem fürs Lernen – alle
+  Git-Befehle sind identisch. Ein <em>Merge Request</em> (GitLab) heißt bei
+  GitHub <em>Pull Request</em>. Nur <strong>Schritt 6</strong> (CI/OTA) ist
+  GitLab-spezifisch; für die Schritte 1–5 spielt die Plattform keine Rolle.
 </div>
 
 <hr class="divider" />
@@ -34,212 +40,170 @@
 <ol class="build-steps">
 
   <li class="build-step">
-    <h3>Entwicklungsumgebung installieren</h3>
+    <h3>Fork erstellen (oder Template verwenden)</h3>
     <p>
-      VS Code installieren, dann im Erweiterungs-Marketplace die
-      <strong>PlatformIO IDE</strong> (Autor: PlatformIO) installieren und VS
-      Code neu starten – danach gibt es unten die Leiste mit den
-      Board-/Upload-Symbolen.
+      Im GitLab-Projekt des Kits auf <strong>Fork</strong> klicken (oben rechts).
+      Empfehlung fürs Lernen: <strong>Fork des Vorlagen-Repos</strong> – du
+      startest mit einem funktionierenden Stand inklusive <code>starter</code>-Branch
+      und kannst später Updates vom Original ziehen. Ein leeres, eigenes Repo
+      ist nur sinnvoll, wenn zusätzlich <code>git init</code> von Grund auf
+      geübt werden soll.
     </p>
     <div class="step-media">
-      <img src="assets/step-01-vscode-pio.jpg"
-           alt="PlatformIO-IDE in VS Code installieren"
+      <img src="assets/T-02-step-01-fork.jpg"
+           alt="Fork-Button im GitLab-Vorlagen-Repo"
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
-        <span class="placeholder-icon">🧩</span>
-        <strong>Bild folgt – PlatformIO-IDE installieren</strong>
-        <small>docs/assets/step-01-vscode-pio.jpg</small>
+        <span class="placeholder-icon">🍴</span>
+        <strong>Bild folgt – Fork-Button (GitLab-UI)</strong>
+        <small>docs/assets/T-02-step-01-fork.jpg</small>
       </div>
     </div>
   </li>
 
   <li class="build-step">
-    <h3>USB-Treiber prüfen &amp; Port ermitteln</h3>
+    <h3>Lokal klonen (HTTPS)</h3>
     <p>
-      Ohne passenden Treiber findet PlatformIO das Board nicht. Am
-      <strong>Original-NodeMCU</strong> sitzt ein <strong>CP2102</strong>-Chip
-      (Silabs, meist kein Zusatztreiber unter Windows), bei günstigen
-      <strong>Clones</strong> oft ein <strong>CH340</strong> (Treiber von WCH;
-      Linux bringt den <code>ch341</code>-Kernel-Treiber mit).
+      Die HTTPS-URL aus dem <strong>Clone-Button</strong> deines Forks kopieren
+      und das Repo lokal klonen. Beim ersten Push wirst du nach
+      Benutzername/Token gefragt.
     </p>
-    <p>
-      Welcher Chip es ist, verrät die Aufschrift am Board oder der Windows-
-      <strong>Geräte-Manager</strong> unter „Ports (COM &amp; LPT)“.
-    </p>
-    <ul class="check-list">
-      <li><strong>Windows:</strong> Port merken als <code>COMx</code></li>
-      <li><strong>Linux:</strong> <code>pio device list</code> zeigt <code>/dev/ttyUSB0</code>; bei „Permission denied“: <code>sudo usermod -aG dialout $USER</code> und neu anmelden</li>
-    </ul>
+    <pre><code>git clone &lt;DEINE-FORK-URL&gt;
+cd catch-it</code></pre>
     <div class="step-media">
-      <img src="assets/step-02-treiber.jpg"
-           alt="USB-Treiber im Geräte-Manager"
+      <img src="assets/T-02-step-02-clone.jpg"
+           alt="Clone-URL aus der GitLab-Oberfläche kopieren"
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
-        <span class="placeholder-icon">🔌</span>
-        <strong>Bild folgt – Geräte-Manager / pio device list</strong>
-        <small>docs/assets/step-02-treiber.jpg</small>
+        <span class="placeholder-icon">📋</span>
+        <strong>Bild folgt – Clone-URL (GitLab-UI)</strong>
+        <small>docs/assets/T-02-step-02-clone.jpg</small>
       </div>
     </div>
   </li>
 
   <li class="build-step">
-    <h3>Projektstruktur anlegen</h3>
+    <h3>Git-Identität setzen</h3>
     <p>
-      Ein PlatformIO-Projekt besteht mindestens aus diesen Ordnern und Dateien:
+      Git will wissen, wer die Commits schreibt – einmalig pro Rechner
+      konfigurieren:
     </p>
-    <pre><code>catch-it/
-├── platformio.ini   # Projekt-Konfiguration (Board, Framework, Baudrate)
-├── src/             # Quellcode (main.cpp)
-├── include/         # Header/Schnittstellen (config.h)
-├── lib/             # eigene Bibliotheken (erst mal leer)
-├── test/            # Unit-Tests (erst mal leer)
-├── .gitignore       # was nie ins Repo soll (siehe Schritt 1)
-└── README.md        # Projektbeschreibung</code></pre>
-    <p>Windows-CMD (im Projektordner ausführen):</p>
-    <pre><code>mkdir catch-it
-cd catch-it
-mkdir src
-mkdir include
-mkdir lib
-mkdir test
-type nul &gt; platformio.ini
-type nul &gt; src\main.cpp
-type nul &gt; include\config.h
-type nul &gt; .gitignore
-type nul &gt; README.md</code></pre>
-    <p>Und den minimalen <code>.gitignore</code> anlegen:</p>
-    <pre><code>.pio/              # Build-Artefakte
-include/secrets.h  # Zugangsdaten (Kopie der Vorlage, s. u.)
-.env               # DevContainer-Umgebung</code></pre>
+    <pre><code>git config user.name "Dein Name"
+git config user.email "deine@email.de"</code></pre>
+  </li>
+
+  <li class="build-step">
+    <h3>Eigenen Branch anlegen</h3>
+    <p>
+      Arbeite nie direkt auf <code>main</code>, sondern auf einem eigenen
+      Branch – so bleiben <code>main</code>/<code>starter</code> sauber und du
+      übst das Branching direkt:
+    </p>
+    <pre><code>git checkout -b tutorial</code></pre>
+  </li>
+
+  <li class="build-step">
+    <h3>README bearbeiten</h3>
+    <p>
+      Ergänze in der <code>README.md</code> eine persönliche Notiz (darf
+      rudimentär sein) – ein erster eigener Text im Repo. Speichern nicht
+      vergessen!
+    </p>
     <div class="step-tip">
-      <strong>Merke:</strong> <code>include/secrets.h</code> entsteht erst in
-      <strong>Schritt 5</strong> als Kopie der Vorlage
-      <code>include/secrets.example.h</code> (die bleibt im Repo – deine Datei mit
-      den echten Zugangsdaten nie!).
-    </div>
-    <div class="step-tip">
-      <strong>Schneller Weg:</strong> <code>pio project init --board nodemcuv2</code>
-      erstellt die komplette Struktur selbst. Fürs Lernen lohnt es aber, einmal von
-      Hand anzulegen, um zu verstehen, wofür jeder Ordner da ist.
-    </div>
-    <div class="step-media">
-      <img src="assets/step-03-struktur.jpg"
-           alt="Ordnerstruktur im VS-Code-Explorer"
-           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
-      <div class="media-placeholder">
-        <span class="placeholder-icon">📁</span>
-        <strong>Bild folgt – Ordnerstruktur (VS Code)</strong>
-        <small>docs/assets/step-03-struktur.jpg</small>
-      </div>
+      <strong>Merke:</strong> <code>include/secrets.h</code> und
+      <code>.env</code> werden <strong>nie</strong> committet – sie enthalten
+      Zugangsdaten und sind per <code>.gitignore</code> geschützt.
     </div>
   </li>
 
   <li class="build-step">
-    <h3><code>platformio.ini</code> füllen</h3>
-    <p>Den Inhalt der <code>platformio.ini</code> ersetzen:</p>
-    <pre><code>[env:esp8266]            ; Umgebungs-Name (frei wählbar)
-platform = espressif8266 ; ESP8266-Plattform (nicht ESP32!)
-board = nodemcuv2        ; NodeMCU v1.0 (ESP-12E)
-framework = arduino      ; Arduino-Framework
-monitor_speed = 115200   ; Seriell-Monitor Baudrate</code></pre>
-    <ul class="check-list">
-      <li><strong><code>platform</code>:</strong> Chip-Familie – hier <strong>ESP8266</strong>, nicht ESP32</li>
-      <li><strong><code>board</code>:</strong> konkretes Board (<code>nodemcuv2</code> = NodeMCU v1.0)</li>
-      <li><strong><code>monitor_speed</code>:</strong> muss zu <code>Serial.begin(115200)</code> im Code passen</li>
-    </ul>
-  </li>
-
-  <li class="build-step">
-    <h3>Hello World schreiben &amp; flashen</h3>
-    <p><code>src/main.cpp</code>:</p>
-    <pre><code>#include &lt;Arduino.h&gt;
-
-void setup() {
-  Serial.begin(115200);
-  Serial.println("Hello World!");
-}
-
-void loop() {
-  // Hier passiert später mehr …
-}</code></pre>
-    <p>Kompilieren, flashen und die Ausgabe ansehen:</p>
-    <pre><code>pio run -t upload        # kompilieren + aufs Board flashen
-pio device monitor       # Seriell-Ausgabe ansehen</code></pre>
-    <div class="step-tip">
-      <strong>Bestanden, wenn …</strong> im Seriell-Monitor
-      <code>Hello World!</code> erscheint. Beim Flashen den Taster an
-      <code>GPIO0</code> <strong>nicht gedrückt halten</strong> (Boot-/Flash-Modus).
-    </div>
-    <div class="step-media">
-      <img src="assets/step-04-hello-world.jpg"
-           alt="Hello World im Seriell-Monitor"
-           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
-      <div class="media-placeholder">
-        <span class="placeholder-icon">💬</span>
-        <strong>Bild folgt – „Hello World!“ im Monitor</strong>
-        <small>docs/assets/step-04-hello-world.jpg</small>
-      </div>
-    </div>
-  </li>
-
-  <li class="build-step">
-    <h3><code>include/config.h</code> – Pins selbst eintragen</h3>
+    <h3>Ersten Commit machen</h3>
     <p>
-      Nur die Namen sind vorgegeben – die Pin-Nummern kommen aus dem Schaltplan:
+      Die Änderung in die Staging-Area nehmen und mit einer aussagekräftigen
+      Nachricht committen:
     </p>
-    <pre><code>#pragma once
-#include &lt;Arduino.h&gt;
-
-// Display (ST7789, SPI)
-constexpr int PIN_CS     = ; // Chip Select – ??
-constexpr int PIN_DC     = ; // Data/Command – ??
-constexpr int PIN_BL     = ; // Backlight – ??
-// Peripherie
-constexpr int PIN_BUTTON = ; // Taster – ??
-constexpr int PIN_BUZZER = ; // passiver Piezo – ??
-constexpr int PIN_LDR    = ; // Lichtsensor (analog) – ??</code></pre>
-    <div class="step-tip">Erst selbst eintragen – erst danach die Lösung öffnen:</div>
-    <details class="spoiler">
-      <summary>🔍 Lösung (erst nach eigenem Versuch öffnen)</summary>
-      <table class="clean-table">
-        <tr><td><code>PIN_CS</code></td><td><code>D8</code></td><td><code>GPIO 15</code></td></tr>
-        <tr><td><code>PIN_DC</code></td><td><code>D1</code></td><td><code>GPIO 5</code> – nicht D6/GPIO12 (frei für andere Zwecke)</td></tr>
-        <tr><td><code>PIN_BL</code></td><td><code>D0</code></td><td><code>GPIO 16</code> – Software-Dimmen möglich</td></tr>
-        <tr><td><code>PIN_BUTTON</code></td><td><code>D3</code></td><td><code>GPIO 0</code> – boot-kritisch, <code>INPUT_PULLUP</code></td></tr>
-        <tr><td><code>PIN_BUZZER</code></td><td><code>D2</code></td><td><code>GPIO 4</code> – passiver Piezo</td></tr>
-        <tr><td><code>PIN_LDR</code></td><td><code>A0</code></td><td>analog – nur 0–1 V (Teiler)</td></tr>
-      </table>
-    </details>
+    <pre><code>git add README.md
+git commit -m "docs: erste Notiz"</code></pre>
   </li>
 
   <li class="build-step">
-    <h3>Commit &amp; Tag</h3>
-    <p>Den Zwischenstand sichern:</p>
-    <pre><code>git add -A
-git commit -m "tutorial: PIO-Setup, Hello World, config.h"
-git tag T02_01
-git push
+    <h3>Branch pushen</h3>
+    <p>
+      Den Branch zum ersten Mal hochladen – mit <code>-u</code> merkt sich Git
+      das Ziel für spätere Pushes:
+    </p>
+    <pre><code>git push -u origin tutorial</code></pre>
+  </li>
+
+  <li class="build-step">
+    <h3>Zurück in <code>main</code> mergen</h3>
+    <p>
+      <strong>Variante A – per Merge Request (empfohlen):</strong> In der
+      GitLab-UI einen Merge Request von <code>tutorial</code> nach
+      <code>main</code> anlegen und mergen (GitHub: Pull Request).
+    </p>
+    <p>
+      <strong>Variante B – lokal:</strong>
+    </p>
+    <pre><code>git checkout main
+git pull
+git merge tutorial
+git push</code></pre>
+    <div class="step-media">
+      <img src="assets/T-02-step-08-merge-request.jpg"
+           alt="Merge Request in der GitLab-UI"
+           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+      <div class="media-placeholder">
+        <span class="placeholder-icon">🔀</span>
+        <strong>Bild folgt – Merge Request (GitLab-UI)</strong>
+        <small>docs/assets/T-02-step-08-merge-request.jpg</small>
+      </div>
+    </div>
+  </li>
+
+  <li class="build-step">
+    <h3>Tag setzen</h3>
+    <p>
+      Der fertige Zwischenstand bekommt den Tag <code>T02_01</code> – so bleibt
+      jeder Zwischenstand wiederauffindbar:
+    </p>
+    <pre><code>git tag T02_01
 git push --tags</code></pre>
-    <div class="step-tip">
-      Der Tag <code>T02_01</code> markiert den fertigen Zwischenstand von Schritt 2.
-      Konvention <code>TXX_YY</code>: XX = Schritt-Nummer, YY = laufende Nummer.
-    </div>
   </li>
 </ol>
 
 <hr class="divider" />
 
+<details class="spoiler">
+  <summary>📋 Alle Git-Befehle von T02 auf einen Blick</summary>
+  <pre><code>git clone &lt;DEINE-FORK-URL&gt;
+cd catch-it
+git config user.name "Dein Name"
+git config user.email "deine@email.de"
+git checkout -b tutorial
+# README.md bearbeiten ...
+git add README.md
+git commit -m "docs: erste Notiz"
+git push -u origin tutorial
+# Merge Request anlegen ODER lokal:
+git checkout main
+git pull
+git merge tutorial
+git push
+git tag T02_01
+git push --tags</code></pre>
+</details>
+
 <div class="task-card">
   <h3>„Geschafft“ – woran du es erkennst</h3>
   <ul>
-    <li>die Ordnerstruktur ist angelegt,</li>
-    <li>die <code>platformio.ini</code> ist verstanden und befüllt,</li>
-    <li><em>Hello World</em> läuft auf dem Board („Hello World!“ im Seriell-Monitor),</li>
-    <li><code>config.h</code> ist selbst ausgefüllt und mit der Lösung verglichen,</li>
-    <li>Commit + Tag <code>T02_01</code> sind gesetzt und gepusht.</li>
+    <li>ein lokaler Clone deines Forks existiert,</li>
+    <li>die Git-Identität (Name + E-Mail) gesetzt ist,</li>
+    <li>der eigene Branch <code>tutorial</code> angelegt und gepusht wurde,</li>
+    <li>die README-Änderung committet und zurück in <code>main</code> gemergt ist.</li>
   </ul>
   <p class="lead">
     Hake das Modul unten als erledigt ab und weiter geht’s mit
-    <strong>T03 – Hardware-Tests</strong>.
+    <strong>T03 – PlatformIO &amp; Struktur</strong>.
   </p>
 </div>

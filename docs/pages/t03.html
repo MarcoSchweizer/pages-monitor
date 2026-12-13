@@ -1,27 +1,28 @@
-<h2>Hardware-Tests – GPIO, Audio &amp; Button</h2>
+<h2>PlatformIO-Projekt aufsetzen &amp; Hello World</h2>
 <p class="lead">
-  Jetzt werden Module gebaut: Du bündelst GPIO-Lesen/-Setzen und die Töne des
-  Buzzers in eigenen <code>.h</code>/<code>.cpp</code>-Dateien, liest den LDR
-  aus und bindest den Taster per <strong>Interrupt</strong> statt Polling ein –
-  inklusive eines Bestätigungstons bei jedem Tastendruck.
+  Jetzt wird programmiert: Du richtest dein eigenes PlatformIO-Projekt ein,
+  lernst die Ordnerstruktur und <code>platformio.ini</code> kennen, bringst ein
+  <em>Hello World</em> aufs Board und trägst die Pins selbst in
+  <code>include/config.h</code> ein.
 </p>
 
 <div class="two-col-cards">
   <div class="info-box">
     <h3>Voraussetzungen</h3>
     <ul>
-      <li>Schritt 2 abgeschlossen – <code>config.h</code> mit Pins ausgefüllt</li>
-      <li>Taster an <code>GPIO0</code> (<code>INPUT_PULLUP</code>) verdrahtet</li>
-      <li>Buzzer an <code>GPIO4</code>, LDR an <code>A0</code> verdrahtet</li>
+      <li><strong>PlatformIO installiert</strong> – VS-Code-Erweiterung <em>PlatformIO IDE</em> (empfohlen) oder CLI (<code>pip install platformio</code>)</li>
+      <li><strong>USB-Treiber des Boards geprüft</strong> (CP2102 oder CH340, siehe Schritt 1)</li>
+      <li>Schritt 1 (Git) abgeschlossen – du arbeitest auf deinem Branch <code>tutorial</code></li>
     </ul>
   </div>
 
   <div class="info-box">
-    <h3>Dateien in diesem Modul</h3>
+    <h3>Links</h3>
     <ul>
-      <li><code>include/gpio.h</code> + <code>src/gpio.cpp</code> – Ein-/Ausgänge (get/set)</li>
-      <li><code>include/audio.h</code> + <code>src/audio.cpp</code> – <code>tone()</code> + Ton-Sequenz</li>
-      <li><code>src/main.cpp</code> – LDR ausgeben, Button-Interrupt verdrahten</li>
+      <li>PlatformIO installieren: <a href="https://platformio.org/install" target="_blank" rel="noopener">platformio.org/install</a></li>
+      <li>VS Code: <a href="https://code.visualstudio.com/Download" target="_blank" rel="noopener">code.visualstudio.com/Download</a></li>
+      <li>CP2102-Treiber (Silabs, Original-NodeMCU): <a href="https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers" target="_blank" rel="noopener">silabs.com</a></li>
+      <li>CH340-Treiber (WCH, Clones): <a href="https://www.wch.cn/downloads/CH341SER_EXE.html" target="_blank" rel="noopener">wch.cn</a></li>
     </ul>
   </div>
 </div>
@@ -33,203 +34,196 @@
 <ol class="build-steps">
 
   <li class="build-step">
-    <h3>GPIO-Modul anlegen (<code>gpio.h</code> / <code>gpio.cpp</code>)</h3>
+    <h3>Entwicklungsumgebung installieren</h3>
     <p>
-      Das GPIO-Modul bündelt alles Ein-/Aus-Lesen und -Setzen. „get“ = Zustände
-      lesen (Button, LDR), „set“ = Ausgänge schreiben (LED). Das behält
-      <code>main.cpp</code> schlank.
+      VS Code installieren, dann im Erweiterungs-Marketplace die
+      <strong>PlatformIO IDE</strong> (Autor: PlatformIO) installieren und VS
+      Code neu starten – danach gibt es unten die Leiste mit den
+      Board-/Upload-Symbolen.
     </p>
-    <p><code>include/gpio.h</code>:</p>
-    <pre><code>#pragma once
-#include &lt;Arduino.h&gt;
-
-void gpioInit();
-bool gpioReadButton(); // true = gedrückt
-int  gpioReadLdr();    // 0..1023
-void gpioSetLed(bool on); // Beispiel für „set“ (Onboard-LED, GPIO2)</code></pre>
-    <p><code>src/gpio.cpp</code>:</p>
-    <pre><code>#include "gpio.h"
-#include "config.h"
-
-void gpioInit() {
-  pinMode(PIN_BUTTON, INPUT_PULLUP); // GPIO0 gegen GND
-  pinMode(PIN_LED, OUTPUT);          // GPIO2 = Onboard-LED
-}
-
-bool gpioReadButton() {
-  return digitalRead(PIN_BUTTON) == LOW; // Pull-up: gedrückt = LOW
-}
-
-int gpioReadLdr() {
-  return analogRead(PIN_LDR); // A0, 0..1023
-}
-
-void gpioSetLed(bool on) {
-  digitalWrite(PIN_LED, on ? HIGH : LOW);
-}</code></pre>
-    <div class="step-tip">
-      Dafür braucht <code>config.h</code> noch <code>PIN_LED</code> (GPIO2/D4,
-      Onboard-LED – siehe Schritt 2.4):
-      <pre><code>constexpr int PIN_LED = 2; // D4 – Onboard-LED (GPIO2)</code></pre>
-    </div>
-  </li>
-
-  <li class="build-step">
-    <h3>Audio-Modul anlegen (<code>audio.h</code> / <code>audio.cpp</code>)</h3>
-    <p>
-      Hier leben der <code>tone()</code>-Wrapper <strong>und</strong> die
-      Ton-Sequenzen. Hauptsache: Der Aufrufer nutzt nur den abstrakten Namen,
-      nicht die Noten.
-    </p>
-    <p><code>include/audio.h</code>:</p>
-    <pre><code>#pragma once
-#include &lt;Arduino.h&gt;
-
-void audioInit();
-void audioPlayTone(int frequency, int durationMs);
-void audioPlayButtonTone(); // abstrakter Name</code></pre>
-    <p><code>src/audio.cpp</code>:</p>
-    <pre><code>#include "audio.h"
-#include "config.h"
-
-void audioInit() {
-  pinMode(PIN_BUZZER, OUTPUT);
-}
-
-void audioPlayTone(int frequency, int durationMs) {
-  tone(PIN_BUZZER, frequency, durationMs);
-  delay(durationMs + 10);
-  noTone(PIN_BUZZER);
-}
-
-// Abstrakter Name – die eigentliche Melodie liegt NUR hier.
-void audioPlayButtonTone() {
-  audioPlayTone(880, 80);   // Bestätigungston
-  delay(60);
-  audioPlayTone(1175, 120); // zweiter Ton
-}</code></pre>
-  </li>
-
-  <li class="build-step">
-    <h3>LDR auslesen &amp; testen</h3>
-    <p>
-      Zwischenstand in <code>src/main.cpp</code> – nur der LDR im Seriell-Monitor:
-    </p>
-    <pre><code>#include &lt;Arduino.h&gt;
-#include "gpio.h"
-
-void setup() {
-  Serial.begin(115200);
-  gpioInit();
-}
-
-void loop() {
-  int ldr = gpioReadLdr();
-  Serial.printf("LDR: %d\n", ldr); // ändert sich mit dem Licht
-  delay(500);
-}</code></pre>
-    <div class="step-tip">
-      <strong>Bestanden, wenn …</strong> der LDR-Wert erscheint und sich ändert,
-      wenn du die Hand über den Sensor hältst bzw. Licht darauf richtest.
-    </div>
     <div class="step-media">
-      <img src="assets/step-03-ldr.jpg"
-           alt="LDR-Werte im Seriell-Monitor"
+      <img src="assets/T-03-step-01-vscode-pio.jpg"
+           alt="PlatformIO-IDE in VS Code installieren"
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
-        <span class="placeholder-icon">💡</span>
-        <strong>Bild folgt – LDR-Werte im Seriell-Monitor</strong>
-        <small>docs/assets/step-03-ldr.jpg</small>
+        <span class="placeholder-icon">🧩</span>
+        <strong>Bild folgt – PlatformIO-IDE installieren</strong>
+        <small>docs/assets/T-03-step-01-vscode-pio.jpg</small>
       </div>
     </div>
   </li>
 
   <li class="build-step">
-    <h3>Button-Interrupt: Flag statt Seriell in der ISR</h3>
+    <h3>USB-Treiber prüfen &amp; Port ermitteln</h3>
     <p>
-      Ein Interrupt ruft eine Funktion bei <em>Änderung</em> auf (kein Polling).
-      Wichtig: <strong>Die ISR muss kurz sein</strong> – kein <code>Serial</code>
-      darin! Stattdessen setzt sie nur ein Flag, das in <code>loop()</code>
-      abgearbeitet wird.
+      Ohne passenden Treiber findet PlatformIO das Board nicht. Am
+      <strong>Original-NodeMCU</strong> sitzt ein <strong>CP2102</strong>-Chip
+      (Silabs, meist kein Zusatztreiber unter Windows), bei günstigen
+      <strong>Clones</strong> oft ein <strong>CH340</strong> (Treiber von WCH;
+      Linux bringt den <code>ch341</code>-Kernel-Treiber mit).
     </p>
-    <pre><code>volatile bool buttonHit = false; // wird in der ISR gesetzt
-
-void ICACHE_RAM_ATTR onButtonPressed() { // ISR: nur Flag setzen!
-  buttonHit = true;
-}</code></pre>
-    <p>Und im <code>setup()</code> den Interrupt registrieren:</p>
-    <pre><code>attachInterrupt(digitalPinToInterrupt(PIN_BUTTON), onButtonPressed, FALLING);</code></pre>
-    <div class="step-tip">
-      <strong>Warum Flag statt Seriell in der ISR?</strong> Die ISR unterbricht
-      den normalen Ablauf; teure Aufrufe (<code>Serial</code>,
-      <code>delay</code>) können dort stören. Flag setzen → im <code>loop()</code>
-      reagieren ist die saubere Lösung.
-    </div>
-    <div class="step-tip">
-      <strong>Entprellen (Debouncing):</strong> Ein Taster „prellt“ beim
-      Ein-/Ausschalten. Für den Anfang genügt das Flag; sauberes Entprellen
-      kommt in Schritt 7 / Level 4.
+    <p>
+      Welcher Chip es ist, verrät die Aufschrift am Board oder der Windows-
+      <strong>Geräte-Manager</strong> unter „Ports (COM &amp; LPT)“.
+    </p>
+    <ul class="check-list">
+      <li><strong>Windows:</strong> Port merken als <code>COMx</code></li>
+      <li><strong>Linux:</strong> <code>pio device list</code> zeigt <code>/dev/ttyUSB0</code>; bei „Permission denied“: <code>sudo usermod -aG dialout $USER</code> und neu anmelden</li>
+    </ul>
+    <div class="step-media">
+      <img src="assets/T-03-step-02-treiber.jpg"
+           alt="USB-Treiber im Geräte-Manager"
+           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+      <div class="media-placeholder">
+        <span class="placeholder-icon">🔌</span>
+        <strong>Bild folgt – Geräte-Manager / pio device list</strong>
+        <small>docs/assets/T-03-step-02-treiber.jpg</small>
+      </div>
     </div>
   </li>
 
   <li class="build-step">
-    <h3>Alles zusammen: Ton bei Tastendruck</h3>
-    <p>Vollständiges <code>src/main.cpp</code>:</p>
+    <h3>Projektstruktur anlegen</h3>
+    <p>
+      Ein PlatformIO-Projekt besteht mindestens aus diesen Ordnern und Dateien:
+    </p>
+    <pre><code>catch-it/
+├── platformio.ini   # Projekt-Konfiguration (Board, Framework, Baudrate)
+├── src/             # Quellcode (main.cpp)
+├── include/         # Header/Schnittstellen (config.h)
+├── lib/             # eigene Bibliotheken (erst mal leer)
+├── test/            # Unit-Tests (erst mal leer)
+├── .gitignore       # was nie ins Repo soll (siehe Schritt 1)
+└── README.md        # Projektbeschreibung</code></pre>
+    <p>Windows-CMD (im Projektordner ausführen):</p>
+    <pre><code>mkdir catch-it
+cd catch-it
+mkdir src
+mkdir include
+mkdir lib
+mkdir test
+type nul &gt; platformio.ini
+type nul &gt; src\main.cpp
+type nul &gt; include\config.h
+type nul &gt; .gitignore
+type nul &gt; README.md</code></pre>
+    <p>Und den minimalen <code>.gitignore</code> anlegen:</p>
+    <pre><code>.pio/              # Build-Artefakte
+include/secrets.h  # Zugangsdaten (Kopie der Vorlage, s. u.)
+.env               # DevContainer-Umgebung</code></pre>
+    <div class="step-tip">
+      <strong>Merke:</strong> <code>include/secrets.h</code> entsteht erst in
+      <strong>Schritt 5</strong> als Kopie der Vorlage
+      <code>include/secrets.example.h</code> (die bleibt im Repo – deine Datei mit
+      den echten Zugangsdaten nie!).
+    </div>
+    <div class="step-tip">
+      <strong>Schneller Weg:</strong> <code>pio project init --board nodemcuv2</code>
+      erstellt die komplette Struktur selbst. Fürs Lernen lohnt es aber, einmal von
+      Hand anzulegen, um zu verstehen, wofür jeder Ordner da ist.
+    </div>
+    <div class="step-media">
+      <img src="assets/T-03-step-03-struktur.jpg"
+           alt="Ordnerstruktur im VS-Code-Explorer"
+           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+      <div class="media-placeholder">
+        <span class="placeholder-icon">📁</span>
+        <strong>Bild folgt – Ordnerstruktur (VS Code)</strong>
+        <small>docs/assets/T-03-step-03-struktur.jpg</small>
+      </div>
+    </div>
+  </li>
+
+  <li class="build-step">
+    <h3><code>platformio.ini</code> füllen</h3>
+    <p>Den Inhalt der <code>platformio.ini</code> ersetzen:</p>
+    <pre><code>[env:esp8266]            ; Umgebungs-Name (frei wählbar)
+platform = espressif8266 ; ESP8266-Plattform (nicht ESP32!)
+board = nodemcuv2        ; NodeMCU v1.0 (ESP-12E)
+framework = arduino      ; Arduino-Framework
+monitor_speed = 115200   ; Seriell-Monitor Baudrate</code></pre>
+    <ul class="check-list">
+      <li><strong><code>platform</code>:</strong> Chip-Familie – hier <strong>ESP8266</strong>, nicht ESP32</li>
+      <li><strong><code>board</code>:</strong> konkretes Board (<code>nodemcuv2</code> = NodeMCU v1.0)</li>
+      <li><strong><code>monitor_speed</code>:</strong> muss zu <code>Serial.begin(115200)</code> im Code passen</li>
+    </ul>
+  </li>
+
+  <li class="build-step">
+    <h3>Hello World schreiben &amp; flashen</h3>
+    <p><code>src/main.cpp</code>:</p>
     <pre><code>#include &lt;Arduino.h&gt;
-#include "config.h"
-#include "gpio.h"
-#include "audio.h"
-
-volatile bool buttonHit = false; // wird in der ISR gesetzt
-
-void ICACHE_RAM_ATTR onButtonPressed() { // ISR: nur Flag setzen!
-  buttonHit = true;
-}
 
 void setup() {
   Serial.begin(115200);
-  gpioInit();
-  audioInit();
-  attachInterrupt(digitalPinToInterrupt(PIN_BUTTON), onButtonPressed, FALLING);
+  Serial.println("Hello World!");
 }
 
 void loop() {
-  int ldr = gpioReadLdr();
-  Serial.printf("LDR: %d\n", ldr);
-
-  if (buttonHit) {          // Flag im Hauptprogramm abarbeiten
-    buttonHit = false;
-    Serial.println("Button gedrückt!");
-    audioPlayButtonTone();  // abstrakter Name aus audio.cpp
-  }
-
-  delay(50);
+  // Hier passiert später mehr …
 }</code></pre>
+    <p>Kompilieren, flashen und die Ausgabe ansehen:</p>
+    <pre><code>pio run -t upload        # kompilieren + aufs Board flashen
+pio device monitor       # Seriell-Ausgabe ansehen</code></pre>
     <div class="step-tip">
-      <strong>Bestanden, wenn …</strong> jeder Tastendruck eine sichtbare
-      Meldung <em>und</em> die Ton-Sequenz aus <code>audio.cpp</code> auslöst –
-      während der LDR-Wert weiter im Monitor läuft.
+      <strong>Bestanden, wenn …</strong> im Seriell-Monitor
+      <code>Hello World!</code> erscheint. Beim Flashen den Taster an
+      <code>GPIO0</code> <strong>nicht gedrückt halten</strong> (Boot-/Flash-Modus).
     </div>
     <div class="step-media">
-      <img src="assets/step-05-button-ton.jpg"
-           alt="Button gedrückt-Meldung und LDR im Seriell-Monitor"
+      <img src="assets/T-03-step-04-hello-world.jpg"
+           alt="Hello World im Seriell-Monitor"
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
-        <span class="placeholder-icon">🔔</span>
-        <strong>Bild folgt – „Button gedrückt!“ + LDR im Monitor</strong>
-        <small>docs/assets/step-05-button-ton.jpg</small>
+        <span class="placeholder-icon">💬</span>
+        <strong>Bild folgt – „Hello World!“ im Monitor</strong>
+        <small>docs/assets/T-03-step-04-hello-world.jpg</small>
       </div>
     </div>
+  </li>
+
+  <li class="build-step">
+    <h3><code>include/config.h</code> – Pins selbst eintragen</h3>
+    <p>
+      Nur die Namen sind vorgegeben – die Pin-Nummern kommen aus dem Schaltplan:
+    </p>
+    <pre><code>#pragma once
+#include &lt;Arduino.h&gt;
+
+// Display (ST7789, SPI)
+constexpr int PIN_CS     = ; // Chip Select – ??
+constexpr int PIN_DC     = ; // Data/Command – ??
+constexpr int PIN_BL     = ; // Backlight – ??
+// Peripherie
+constexpr int PIN_BUTTON = ; // Taster – ??
+constexpr int PIN_BUZZER = ; // passiver Piezo – ??
+constexpr int PIN_LDR    = ; // Lichtsensor (analog) – ??</code></pre>
+    <div class="step-tip">Erst selbst eintragen – erst danach die Lösung öffnen:</div>
+    <details class="spoiler">
+      <summary>🔍 Lösung (erst nach eigenem Versuch öffnen)</summary>
+      <table class="clean-table">
+        <tr><td><code>PIN_CS</code></td><td><code>D8</code></td><td><code>GPIO 15</code></td></tr>
+        <tr><td><code>PIN_DC</code></td><td><code>D1</code></td><td><code>GPIO 5</code> – nicht D6/GPIO12 (frei für andere Zwecke)</td></tr>
+        <tr><td><code>PIN_BL</code></td><td><code>D0</code></td><td><code>GPIO 16</code> – Software-Dimmen möglich</td></tr>
+        <tr><td><code>PIN_BUTTON</code></td><td><code>D3</code></td><td><code>GPIO 0</code> – boot-kritisch, <code>INPUT_PULLUP</code></td></tr>
+        <tr><td><code>PIN_BUZZER</code></td><td><code>D2</code></td><td><code>GPIO 4</code> – passiver Piezo</td></tr>
+        <tr><td><code>PIN_LDR</code></td><td><code>A0</code></td><td>analog – nur 0–1 V (Teiler)</td></tr>
+      </table>
+    </details>
   </li>
 
   <li class="build-step">
     <h3>Commit &amp; Tag</h3>
     <p>Den Zwischenstand sichern:</p>
     <pre><code>git add -A
-git commit -m "tutorial: HW-Test – GPIO/Audio-Modul, LDR, Button-Interrupt"
+git commit -m "tutorial: PIO-Setup, Hello World, config.h"
 git tag T03_01
 git push
 git push --tags</code></pre>
+    <div class="step-tip">
+      Der Tag <code>T03_01</code> markiert den fertigen Zwischenstand von Schritt 2.
+      Konvention <code>TXX_YY</code>: XX = Schritt-Nummer, YY = laufende Nummer.
+    </div>
   </li>
 </ol>
 
@@ -238,15 +232,14 @@ git push --tags</code></pre>
 <div class="task-card">
   <h3>„Geschafft“ – woran du es erkennst</h3>
   <ul>
-    <li><code>gpio.h</code>/<code>gpio.cpp</code> mit get-Funktionen (Button, LDR) sind angelegt,</li>
-    <li><code>audio.h</code>/<code>audio.cpp</code> mit Ton-Funktion + Sequenz (abstrakter Name) sind angelegt,</li>
-    <li>der LDR-Wert erscheint im Seriell-Monitor und ändert sich mit dem Licht,</li>
-    <li>der Button-Druck setzt ein Flag (die ISR bleibt kurz),</li>
-    <li>der Button-Druck spielt die Ton-Sequenz aus <code>audio.cpp</code> ab,</li>
+    <li>die Ordnerstruktur ist angelegt,</li>
+    <li>die <code>platformio.ini</code> ist verstanden und befüllt,</li>
+    <li><em>Hello World</em> läuft auf dem Board („Hello World!“ im Seriell-Monitor),</li>
+    <li><code>config.h</code> ist selbst ausgefüllt und mit der Lösung verglichen,</li>
     <li>Commit + Tag <code>T03_01</code> sind gesetzt und gepusht.</li>
   </ul>
   <p class="lead">
     Hake das Modul unten als erledigt ab und weiter geht’s mit
-    <strong>T04 – Display &amp; Design</strong>.
+    <strong>T04 – Hardware-Tests</strong>.
   </p>
 </div>
