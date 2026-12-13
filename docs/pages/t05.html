@@ -9,7 +9,7 @@
   <div class="info-box">
     <h3>Voraussetzungen</h3>
     <ul>
-      <li>Schritt 3 abgeschlossen – <code>config.h</code> mit Pins ausgefüllt</li>
+      <li>Schritt 3 abgeschlossen - <code>config.h</code> mit Pins ausgefüllt</li>
       <li>Display verdrahtet laut README: <code>CS/D5</code>, <code>DC/D1</code>, <code>BL/D0</code>, SCK/MOSI fest auf <code>D5/D7</code></li>
       <li>Display-RES am Board-<code>RST</code> (<code>PIN_RST = -1</code>)</li>
     </ul>
@@ -18,11 +18,11 @@
   <div class="info-box">
     <h3>Dateien in diesem Modul</h3>
     <ul>
-      <li><code>platformio.ini</code> – Bibliothek einbinden</li>
-      <li><code>include/config.h</code> – Display-Pins &amp; Panel-Geometrie</li>
-      <li><code>display_manager.h/.cpp</code> – Display-Modul</li>
-      <li><code>display_figures.h/.cpp</code> – Bus-/Bahn-Symbole</li>
-      <li><code>src/main.cpp</code> – Farbtest, dann statisches Board</li>
+      <li><code>platformio.ini</code> - Bibliothek einbinden</li>
+      <li><code>include/config.h</code> - Display-Pins &amp; Panel-Geometrie</li>
+      <li><code>display_manager.h/.cpp</code> - Display-Modul</li>
+      <li><code>display_figures.h/.cpp</code> - Bus-/Bahn-Symbole</li>
+      <li><code>src/main.cpp</code> - Farbtest, dann statisches Board</li>
     </ul>
   </div>
 </div>
@@ -46,7 +46,7 @@ lib_deps =
     lovyan03/LovyanGFX@^1.2.7</code></pre>
     <div class="step-tip">
       <strong>Warum LovyanGFX?</strong> Schneller SPI-Treiber für ST7789, gute
-      Fonts, Sprites und Software-Backlight – die Referenz-Firmware nutzt
+      Fonts, Sprites und Software-Backlight - die Referenz-Firmware nutzt
       dieselbe Bibliothek, der Lerncode bleibt kompatibel.
     </div>
   </li>
@@ -54,7 +54,7 @@ lib_deps =
   <li class="build-step">
     <h3>Display-Abschnitt in <code>config.h</code> ergänzen</h3>
     <p>
-      CS/DC/BL kennst du aus Schritt 2.4 – hier kommen SPI, Reset und die
+      CS/DC/BL kennst du aus Schritt 2.4 - hier kommen SPI, Reset und die
       Panel-Geometrie dazu:
     </p>
     <pre><code>// ===== Display (ST7789 170x320, SPI) =====
@@ -63,10 +63,10 @@ constexpr int PIN_SCK  = 14; // D5 (fest)
 constexpr int PIN_MOSI = 13; // D7 (fest)
 constexpr int PIN_MISO = -1; // kein MISO nötig
 // Steuerleitungen (aus 2.4 übernehmen!)
-constexpr int PIN_DC   = ; // ?? D/C – Lösung: 5 (D1)
-constexpr int PIN_CS   = ; // ?? Chip Select – Lösung: 15 (D8)
+constexpr int PIN_DC   = ; // ?? D/C - Lösung: 5 (D1)
+constexpr int PIN_CS   = ; // ?? Chip Select - Lösung: 15 (D8)
 constexpr int PIN_RST  = -1; // RES am HW-RST
-constexpr int PIN_BL   = ; // ?? Backlight – Lösung: 16 (D0)
+constexpr int PIN_BL   = ; // ?? Backlight - Lösung: 16 (D0)
 // GPIO12 nach SPI-Init freigeben (für spätere Nutzung)
 constexpr int PIN_GPIO12_FREE = 12;
 
@@ -83,13 +83,13 @@ constexpr int TFT_OFFSET_Y   = 0;
 constexpr bool TFT_INVERT    = true;
 constexpr bool TFT_RGB_ORDER = false;
 constexpr int  TFT_ROTATION  = 1; // Querformat</code></pre>
-    <div class="step-tip">Erst selbst eintragen – erst danach die Lösung öffnen:</div>
+    <div class="step-tip">Erst selbst eintragen - erst danach die Lösung öffnen:</div>
     <details class="spoiler">
       <summary>🔍 Lösung (erst nach eigenem Versuch öffnen)</summary>
       <table class="clean-table">
-        <tr><td><code>PIN_DC</code></td><td><code>5</code></td><td><code>D1</code> – nicht D6/GPIO12 (frei für andere Zwecke)</td></tr>
+        <tr><td><code>PIN_DC</code></td><td><code>5</code></td><td><code>D1</code> - nicht D6/GPIO12 (frei für andere Zwecke)</td></tr>
         <tr><td><code>PIN_CS</code></td><td><code>15</code></td><td><code>D8</code></td></tr>
-        <tr><td><code>PIN_BL</code></td><td><code>16</code></td><td><code>D0</code> – Software-Dimmen möglich</td></tr>
+        <tr><td><code>PIN_BL</code></td><td><code>16</code></td><td><code>D0</code> - Software-Dimmen möglich</td></tr>
       </table>
     </details>
   </li>
@@ -122,7 +122,7 @@ private:
 #include "config.h"
 #include "display_manager.h"
 
-// Panel-Konfiguration (ST7789 170x320) – Werte aus config.h
+// Panel-Konfiguration (ST7789 170x320) - Werte aus config.h
 class LGFX : public lgfx::LGFX_Device {
   lgfx::Panel_ST7789 _panel;
   lgfx::Bus_SPI      _bus;
@@ -191,7 +191,7 @@ int DisplayManager::height() const { return tft.height(); }</code></pre>
   </li>
 
   <li class="build-step">
-    <h3>Farbtest – Display wechselt alle 5 s die Farbe</h3>
+    <h3>Farbtest - Display wechselt alle 5 s die Farbe</h3>
     <p><code>src/main.cpp</code>:</p>
     <pre><code>#include &lt;Arduino.h&gt;
 #include "config.h"
@@ -220,7 +220,7 @@ void loop() {
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">🎨</span>
-        <strong>Bild folgt – Farbtest (rot/blau) auf dem Panel</strong>
+        <strong>Bild folgt - Farbtest (rot/blau) auf dem Panel</strong>
         <small>docs/assets/T-05-step-04-farbtest.jpg</small>
       </div>
     </div>
@@ -231,7 +231,7 @@ void loop() {
     <p>
       Damit <code>main.cpp</code> schlank bleibt, kommen die Zeichen-Helfer in
       ein eigenes Modul. Die Funktionen zeichnen auf eine beliebige
-      Zeichenfläche (<code>lgfx::LGFX_Base&amp;</code>) – so funktionieren sie
+      Zeichenfläche (<code>lgfx::LGFX_Base&amp;</code>) - so funktionieren sie
       später auch mit dem Zeilen-Sprite der Referenz.
     </p>
     <p><code>include/display_figures.h</code>:</p>
@@ -258,7 +258,7 @@ void drawTrainIcon(lgfx::LGFX_Base&amp; g, int x, int y, uint16_t bgCol) {
 }</code></pre>
     <p>
       Damit <code>main.cpp</code> auf die Zeichenfläche kommt, braucht
-      <code>display_manager.h</code> einen Zugriff auf das Panel – oben
+      <code>display_manager.h</code> einen Zugriff auf das Panel - oben
       zusätzlich <code>#include &lt;LovyanGFX.hpp&gt;</code> ergänzen:
     </p>
     <pre><code>#include &lt;LovyanGFX.hpp&gt;   // oben in display_manager.h ergänzen
@@ -272,7 +272,7 @@ lgfx::LGFX_Base&amp; displayPanel(); // Zugriff für display_figures</code></pre
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">🚌</span>
-        <strong>Bild folgt – Text + Bus-/Bahn-Symbole</strong>
+        <strong>Bild folgt - Text + Bus-/Bahn-Symbole</strong>
         <small>docs/assets/T-05-step-05-symbole.jpg</small>
       </div>
     </div>
@@ -281,7 +281,7 @@ lgfx::LGFX_Base&amp; displayPanel(); // Zugriff für display_figures</code></pre
   <li class="build-step">
     <h3>Statische Abfahrtsanzeige</h3>
     <p>
-      Jetzt Badge (Linie), Ziel und Minuten als statisches Layout – drei Zeilen:
+      Jetzt Badge (Linie), Ziel und Minuten als statisches Layout - drei Zeilen:
     </p>
     <pre><code>#include &lt;Arduino.h&gt;
 #include "config.h"
@@ -319,12 +319,12 @@ void setup() {
 }
 
 void loop() {
-  // statisches Bild – später kommt hier die EFA-Aktualisierung hin
+  // statisches Bild - später kommt hier die EFA-Aktualisierung hin
 }</code></pre>
     <div class="step-tip">
       <strong>Design-Tipp:</strong> Ein komplettes Layout (Badge + Ziel +
       Minuten) rendert die Referenz in ein Zeilen-Sprite
-      (<code>drawDepartureRow</code>/<code>renderBoard</code>) – das ergibt
+      (<code>drawDepartureRow</code>/<code>renderBoard</code>) - das ergibt
       flackerarmes Scrollen. Das gestalten wir in Schritt 7.
     </div>
     <div class="step-media">
@@ -333,7 +333,7 @@ void loop() {
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">🚏</span>
-        <strong>Bild folgt – statische Abfahrtsanzeige</strong>
+        <strong>Bild folgt - statische Abfahrtsanzeige</strong>
         <small>docs/assets/T-05-step-06-board.jpg</small>
       </div>
     </div>
@@ -343,7 +343,7 @@ void loop() {
     <h3>Commit &amp; Tag</h3>
     <p>Den Zwischenstand sichern:</p>
     <pre><code>git add -A
-git commit -m "tutorial: Display – LovyanGFX, Farbtest, Symbole, statisches Board"
+git commit -m "tutorial: Display - LovyanGFX, Farbtest, Symbole, statisches Board"
 git tag T05_01
 git push
 git push --tags</code></pre>
@@ -353,7 +353,7 @@ git push --tags</code></pre>
 <hr class="divider" />
 
 <div class="task-card">
-  <h3>„Geschafft“ – woran du es erkennst</h3>
+  <h3>„Geschafft“ - woran du es erkennst</h3>
   <ul>
     <li>LovyanGFX ist in <code>platformio.ini</code> eingebunden,</li>
     <li>der Display-Abschnitt in <code>config.h</code> ist ergänzt (Pins selbst eingetragen),</li>
@@ -365,6 +365,6 @@ git push --tags</code></pre>
   </ul>
   <p class="lead">
     Hake das Modul unten als erledigt ab und weiter geht’s mit
-    <strong>T06 – VVS EFA-API</strong>.
+    <strong>T06 - VVS EFA-API</strong>.
   </p>
 </div>

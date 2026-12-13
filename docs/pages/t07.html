@@ -1,21 +1,21 @@
 <h2>Automatische Updates per Funk (GitLab CI + OTA)</h2>
 <p class="lead">
   Ab jetzt bleibt das Gehäuse zu: GitLab baut bei jedem Push eine neue Firmware
-  und legt sie in der Package Registry ab – das Board prüft regelmäßig auf eine
+  und legt sie in der Package Registry ab - das Board prüft regelmäßig auf eine
   neuere Version und aktualisiert sich <strong>ohne USB-Kabel</strong> (OTA).
 </p>
 
 <div class="step-tip">
   <strong>Warum OTA vor Schritt 7?</strong> Sobald die Pipeline läuft, landen
   alle weiteren Änderungen (auch aus Schritt 7) per Merge Request + Pipeline auf
-  dem Board – und nie wieder per USB-Kabel.
+  dem Board - und nie wieder per USB-Kabel.
 </div>
 
 <div class="two-col-cards">
   <div class="info-box">
     <h3>Voraussetzungen</h3>
     <ul>
-      <li>Schritt 5 abgeschlossen – <code>net_manager.h/.cpp</code> läuft</li>
+      <li>Schritt 5 abgeschlossen - <code>net_manager.h/.cpp</code> läuft</li>
       <li><strong>GitLab-Projekt</strong> mit <code>main</code>-Branch im Zugriff</li>
       <li><code>secrets.h</code> hat Platz für GitLab-Zugangsdaten (<code>GITLAB_HOST</code>, <code>PROJECT_ID</code>, <code>DEPLOY_USER</code>, <code>DEPLOY_TOKEN</code> …)</li>
     </ul>
@@ -24,11 +24,11 @@
   <div class="info-box">
     <h3>Dateien in diesem Modul</h3>
     <ul>
-      <li><code>.gitlab-ci.yml</code> – Pipeline (build + publish)</li>
-      <li><code>ota_manager.h/.cpp</code> – OTA-Handler (Version vergleichen, flashen)</li>
-      <li><code>include/secrets.h</code> – GitLab-Zugangsdaten + WLAN</li>
-      <li><code>include/config.h</code> – <code>FIRMWARE_VERSION</code>, <code>OTA_*</code>-Intervalle</li>
-      <li><code>src/main.cpp</code> – regelmäßiger OTA-Check</li>
+      <li><code>.gitlab-ci.yml</code> - Pipeline (build + publish)</li>
+      <li><code>ota_manager.h/.cpp</code> - OTA-Handler (Version vergleichen, flashen)</li>
+      <li><code>include/secrets.h</code> - GitLab-Zugangsdaten + WLAN</li>
+      <li><code>include/config.h</code> - <code>FIRMWARE_VERSION</code>, <code>OTA_*</code>-Intervalle</li>
+      <li><code>src/main.cpp</code> - regelmäßiger OTA-Check</li>
     </ul>
   </div>
 </div>
@@ -46,7 +46,7 @@
     </p>
     <ol>
       <li>Name z. B. <code>esp8266-ota</code></li>
-      <li>Scopes: <strong><code>read_package_registry</code></strong> (nur Lesen – nie <code>write_*</code>!)</li>
+      <li>Scopes: <strong><code>read_package_registry</code></strong> (nur Lesen - nie <code>write_*</code>!)</li>
       <li><strong>Generate</strong>. Der Token wird nur <strong>einmal</strong> angezeigt → sofort kopieren.</li>
     </ol>
     <p>Der Token dient nur dem OTA-Download aus der Package Registry.</p>
@@ -56,7 +56,7 @@
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">🔑</span>
-        <strong>Bild folgt – Deploy-Token (GitLab-UI)</strong>
+        <strong>Bild folgt - Deploy-Token (GitLab-UI)</strong>
         <small>docs/assets/T-07-step-01-deploy-token.jpg</small>
       </div>
     </div>
@@ -75,7 +75,7 @@
     </table>
     <div class="step-tip">
       <strong>„Protected“-Häkchen setzen!</strong> Dann stehen die Variablen nur
-      auf geschützten Branches (z. B. <code>main</code>) zur Verfügung – genau
+      auf geschützten Branches (z. B. <code>main</code>) zur Verfügung - genau
       das wollen wir. Geschützte Variablen sind die Grundlage, dass in der CI
       <code>secrets.h</code> aus Variablen erzeugt werden kann.
     </div>
@@ -85,7 +85,7 @@
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">🧾</span>
-        <strong>Bild folgt – CI/CD-Variablen (GitLab-UI)</strong>
+        <strong>Bild folgt - CI/CD-Variablen (GitLab-UI)</strong>
         <small>docs/assets/T-07-step-02-ci-variablen.jpg</small>
       </div>
     </div>
@@ -161,12 +161,12 @@ publish_ota:
     <div class="step-tip">
       Die CI liest die Version direkt aus <code>config.h</code>
       (<code>FIRMWARE_VERSION</code>) und erzeugt <code>secrets.h</code> aus den
-      CI-Variablen – kein Zugangsdaten-Commit nötig. Erster Lauf: Push auf
+      CI-Variablen - kein Zugangsdaten-Commit nötig. Erster Lauf: Push auf
       <code>main</code> → Pipeline in <strong>Build → Pipelines</strong> prüfen.
     </div>
     <div class="step-tip">
       Die Referenz-Pipeline im Repo baut zusätzlich einen <code>dev</code>-Kanal
-      (Paket <code>esp8266-firmware-dev</code>) – der Lernstand hier zeigt die
+      (Paket <code>esp8266-firmware-dev</code>) - der Lernstand hier zeigt die
       schlanke Basisversion für <code>main</code>.
     </div>
     <div class="step-media">
@@ -175,7 +175,7 @@ publish_ota:
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">🚀</span>
-        <strong>Bild folgt – Pipeline-Lauf (grün)</strong>
+        <strong>Bild folgt - Pipeline-Lauf (grün)</strong>
         <small>docs/assets/T-07-step-03-pipeline.jpg</small>
       </div>
     </div>
@@ -187,11 +187,11 @@ publish_ota:
       GitLab → <strong>Settings → Repository → Protected branches</strong>:
     </p>
     <ul class="check-list">
-      <li>Branch: <code>main</code>, <strong>Allowed to push: „No one“</strong> – keine direkten Commits!</li>
-      <li><strong>Allowed to merge: Maintainers</strong> – nur über Merge Requests</li>
+      <li>Branch: <code>main</code>, <strong>Allowed to push: „No one“</strong> - keine direkten Commits!</li>
+      <li><strong>Allowed to merge: Maintainers</strong> - nur über Merge Requests</li>
     </ul>
     <p>
-      Ohne Protection könnte jemand direkt auf <code>main</code> schieben –
+      Ohne Protection könnte jemand direkt auf <code>main</code> schieben -
       übers Merge-Request-Tor kommen nur geprüfte Änderungen durch. Zusammen mit
       den „Protected“-Variablen aus Schritt 2 sind erst beide Bausteine sicher.
     </p>
@@ -206,7 +206,7 @@ publish_ota:
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">🛡️</span>
-        <strong>Bild folgt – Protected branches (GitLab-UI)</strong>
+        <strong>Bild folgt - Protected branches (GitLab-UI)</strong>
         <small>docs/assets/T-07-step-04-branch-protection.jpg</small>
       </div>
     </div>
@@ -314,12 +314,12 @@ bool OtaManager::checkAndApply() {
   <li class="build-step">
     <h3>Intervall festlegen &amp; in <code>main.cpp</code> einbinden</h3>
     <p>
-      In <code>include/config.h</code> anlegen – <strong>erst kurz zum Testen</strong>,
+      In <code>include/config.h</code> anlegen - <strong>erst kurz zum Testen</strong>,
       dann der finale Takt:
     </p>
     <pre><code>// ── Testphase: alle 5 Minuten prüfen (siehe 6.7) …
 constexpr unsigned long OTA_CHECK_INTERVAL_MS = 5UL * 60UL * 1000UL;</code></pre>
-    <p>Final (so steht es auch in der Referenz-Firmware – drei Konstanten):</p>
+    <p>Final (so steht es auch in der Referenz-Firmware - drei Konstanten):</p>
     <pre><code>constexpr unsigned long OTA_INITIAL_DELAY_MS  = 60UL * 1000UL;                 // nach Boot warten
 constexpr unsigned long OTA_CHECK_INTERVAL_MS = 24UL * 60UL * 60UL * 1000UL;   // danach täglich
 constexpr unsigned long OTA_RETRY_MS          = 5UL * 60UL * 1000UL;           // nach Fehlversuch</code></pre>
@@ -353,7 +353,7 @@ void loop() {
     <div class="step-tip">
       So bleibt der ESP im 24-h-Rhythmus, versucht es nach einem Fehlschlag aber
       <code>OTA_RETRY_MS</code> (5 min) später erneut. Solange du in Schritt 7
-      testest, reicht das 5-Minuten-Intervall – du musst nicht bis zum nächsten
+      testest, reicht das 5-Minuten-Intervall - du musst nicht bis zum nächsten
       Tag warten.
     </div>
   </li>
@@ -362,7 +362,7 @@ void loop() {
     <h3>Test: Pipeline + automatisches Update</h3>
     <ol>
       <li>
-        <code>FIRMWARE_VERSION</code> in <code>include/config.h</code> erhöhen –
+        <code>FIRMWARE_VERSION</code> in <code>include/config.h</code> erhöhen -
         suche die Zeile <code>#define FIRMWARE_VERSION "0.1.0"</code> (im
         OTA-Abschnitt von <code>config.h</code>) und setze z. B.
         <code>"0.2.0"</code>. <strong>Nur</strong> eine höhere Semver-Nummer löst
@@ -390,7 +390,7 @@ Firmware-Version: 0.2.0            ← nach dem Neustart</code></pre>
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">📡</span>
-        <strong>Bild folgt – „[OTA] Update …“ im Monitor</strong>
+        <strong>Bild folgt - „[OTA] Update …“ im Monitor</strong>
         <small>docs/assets/T-07-step-07-ota-update.jpg</small>
       </div>
     </div>
@@ -400,7 +400,7 @@ Firmware-Version: 0.2.0            ← nach dem Neustart</code></pre>
     <h3>Commit &amp; Tag</h3>
     <p>Den Zwischenstand sichern:</p>
     <pre><code>git add -A
-git commit -m "tutorial: OTA – CI, Package Registry, OtaManager"
+git commit -m "tutorial: OTA - CI, Package Registry, OtaManager"
 git tag T07_01
 git push
 git push --tags</code></pre>
@@ -410,7 +410,7 @@ git push --tags</code></pre>
 <hr class="divider" />
 
 <div class="task-card">
-  <h3>„Geschafft“ – woran du es erkennst</h3>
+  <h3>„Geschafft“ - woran du es erkennst</h3>
   <ul>
     <li>Deploy-Token (<code>read_package_registry</code>) erstellt und gesichert,</li>
     <li>CI/CD-Variablen (<code>DEPLOY_USER</code>, <code>DEPLOY_TOKEN</code>, <code>WIFI_*</code>) mit „Protected“ angelegt,</li>
@@ -422,6 +422,6 @@ git push --tags</code></pre>
   </ul>
   <p class="lead">
     Hake das Modul unten als erledigt ab und weiter geht’s mit
-    <strong>T08 – Alles kombinieren</strong>.
+    <strong>T08 - Alles kombinieren</strong>.
   </p>
 </div>

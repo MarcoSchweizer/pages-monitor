@@ -1,15 +1,15 @@
-<h2>Alles kombinieren – Zustandsautomat &amp; Gesamtsystem</h2>
+<h2>Alles kombinieren - Zustandsautomat &amp; Gesamtsystem</h2>
 <p class="lead">
   Jetzt läuft das komplette Kit: Ein nicht-blockierender Zustandsautomat holt
   alle 45 s Abfahrten, prüft alle 24 h auf OTA-Updates und bindet Button und
-  LDR sauber ein – ohne dass sich die Teile gegenseitig blockieren.
+  LDR sauber ein - ohne dass sich die Teile gegenseitig blockieren.
 </p>
 
 <div class="two-col-cards">
   <div class="info-box">
     <h3>Voraussetzungen</h3>
     <ul>
-      <li>Steps 2–6 umgesetzt: <code>gpio</code>, <code>audio</code>, <code>net_manager</code>, <code>display_manager</code>, <code>display_figures</code>, <code>efa_client</code>, <code>ota_manager</code></li>
+      <li>Steps 2-6 umgesetzt: <code>gpio</code>, <code>audio</code>, <code>net_manager</code>, <code>display_manager</code>, <code>display_figures</code>, <code>efa_client</code>, <code>ota_manager</code></li>
       <li>WLAN + Haltestellen laufen (Schritt 5)</li>
       <li>OTA-Pipeline steht (Schritt 6)</li>
     </ul>
@@ -18,9 +18,9 @@
   <div class="info-box">
     <h3>Dateien in diesem Modul</h3>
     <ul>
-      <li><code>src/main.cpp</code> – Zustandsautomat (States + Aktionen)</li>
-      <li><code>include/config.h</code> – finale Takt-Werte (45 s / 24 h)</li>
-      <li><code>include/display_manager.h</code> – <code>renderBoard()</code> (Referenz) fürs Board-Rendering</li>
+      <li><code>src/main.cpp</code> - Zustandsautomat (States + Aktionen)</li>
+      <li><code>include/config.h</code> - finale Takt-Werte (45 s / 24 h)</li>
+      <li><code>include/display_manager.h</code> - <code>renderBoard()</code> (Referenz) fürs Board-Rendering</li>
       <li>Ausblick Level 3/4: Dimmen, Snooze &amp; Einstellungen</li>
     </ul>
   </div>
@@ -35,7 +35,7 @@
   <li class="build-step">
     <h3>Erst nachdenken: welche Zustände?</h3>
     <p>
-      Nicht jede „Aktion“ ist ein Zustand – und die Liste ist offen zum
+      Nicht jede „Aktion“ ist ein Zustand - und die Liste ist offen zum
       Diskutieren:
     </p>
     <table class="clean-table">
@@ -51,7 +51,7 @@
     </table>
     <div class="step-tip">
       Es gibt bewusst <strong>keine</strong> parallelen Zustände: EFA- und
-      OTA-Verkehr nutzen beide TLS-Puffer (ESP8266 hat nur ~40 KB Heap) – nie
+      OTA-Verkehr nutzen beide TLS-Puffer (ESP8266 hat nur ~40 KB Heap) - nie
       gleichzeitig. Blockieren nur der Fetch/Update; die <code>loop()</code>
       bleibt sonst nicht-blockierend.
     </div>
@@ -61,7 +61,7 @@
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">🔁</span>
-        <strong>Bild folgt – State-Diagramm</strong>
+        <strong>Bild folgt - State-Diagramm</strong>
         <small>docs/assets/T-08-step-01-state-diagramm.jpg</small>
       </div>
     </div>
@@ -158,7 +158,7 @@ void loop() {
       if (now - lastFetchMs &gt;= FETCH_INTERVAL_MS) gotoState(State::Fetch);
       // 2) OTA-Check fällig (24 h)?
       if (now - lastOtaCheckMs &gt;= OTA_CHECK_INTERVAL_MS) gotoState(State::CheckUpdate);
-      // 3) Ereignisse: LDR-Dimmen (Schritt 5), Button (Schritt 6) – nicht-blockierend
+      // 3) Ereignisse: LDR-Dimmen (Schritt 5), Button (Schritt 6) - nicht-blockierend
       delay(50);
       break;
     }
@@ -168,7 +168,7 @@ void loop() {
       <strong>Warum kein <code>delay(FETCH_INTERVAL_MS)</code>?</strong> Dann
       würde der Button nie abgefragt und das Dimmen nie laufen. Der
       Zustandsautomat fragt in <code>Idle</code> regelmäßig ab, <strong>ob</strong>
-      etwas fällig ist – so bleibt alles nebenläufig.
+      etwas fällig ist - so bleibt alles nebenläufig.
     </div>
   </li>
 
@@ -216,7 +216,7 @@ while (time(nullptr) &lt; 1700000000 &amp;&amp; (millis() - start) &lt; 10000) d
     <div class="step-tip">
       Wenn dein vereinfachter EFA-Client aus Schritt 5 noch keine
       <code>departureEpoch</code>/<code>isRealtime</code> liefert, übernimm für
-      diesen Schritt den vollständigen Client aus der Referenz – er parst die
+      diesen Schritt den vollständigen Client aus der Referenz - er parst die
       Zeiten bereits. Das Rendering selbst übernimmt die Referenz
       (<code>renderBoard</code> in <code>display_manager.h</code>, siehe
       Design-Tipp aus Schritt 4).
@@ -227,7 +227,7 @@ while (time(nullptr) &lt; 1700000000 &amp;&amp; (millis() - start) &lt; 10000) d
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">🚏</span>
-        <strong>Bild folgt – Live-Board mit Minuten</strong>
+        <strong>Bild folgt - Live-Board mit Minuten</strong>
         <small>docs/assets/T-08-step-03-board.jpg</small>
       </div>
     </div>
@@ -236,7 +236,7 @@ while (time(nullptr) &lt; 1700000000 &amp;&amp; (millis() - start) &lt; 10000) d
   <li class="build-step">
     <h3>Taktung final: 45 s Abfahrten, 24 h Updates</h3>
     <p>
-      Die Werte stehen bereits in <code>config.h</code> – genau richtig (finale
+      Die Werte stehen bereits in <code>config.h</code> - genau richtig (finale
       Werte der Referenz-Firmware):
     </p>
     <pre><code>constexpr unsigned long OTA_INITIAL_DELAY_MS  = 60UL * 1000UL;        // nach Boot warten
@@ -245,16 +245,16 @@ constexpr unsigned long OTA_RETRY_MS          = 5UL * 60UL * 1000UL;   // nach F
 constexpr unsigned long FETCH_INTERVAL_MS     = 45UL * 1000UL;         // Abfahrten</code></pre>
     <div class="step-tip">
       Ablauf in der Referenz: erster OTA-Check <code>OTA_INITIAL_DELAY_MS</code>
-      (60 s) nach dem Boot, danach alle 24 h – nach einem Fehlschlag erneut nach
+      (60 s) nach dem Boot, danach alle 24 h - nach einem Fehlschlag erneut nach
       <code>OTA_RETRY_MS</code> (5 min). Die Abfahrten kommen alle 45 s.
     </div>
     <p>Optional: <strong>einmal täglich neu starten</strong> (im <code>CheckUpdate</code>-State), um Heap-Fragmentierung zu vermeiden:</p>
-    <pre><code>// nach dem OTA-Check – nur wenn kein Update nötig war:
+    <pre><code>// nach dem OTA-Check - nur wenn kein Update nötig war:
 ESP.restart();   // setzt alle Timer zurück, RAM ist frisch</code></pre>
   </li>
 
   <li class="build-step">
-    <h3>LDR-Dimming (Nachtmodus, Level 3) – Konzept</h3>
+    <h3>LDR-Dimming (Nachtmodus, Level 3) - Konzept</h3>
     <p>
       Im <code>Idle</code>-State periodisch (z. B. alle 5 s) den LDR lesen und
       die Display-Helligkeit anpassen:
@@ -268,7 +268,7 @@ void updateBrightness() {
   const int ldr = analogRead(PIN_LDR);              // 0..1023
   if (!isDark &amp;&amp; ldr &lt; LDR_DARK_THRESHOLD)  isDark = true;   // einschalten
   else if (isDark &amp;&amp; ldr &gt; LDR_LIGHT_THRESHOLD) isDark = false; // ausschalten
-  // nur bei Änderung ausgeben/setzen – spart CPU, kein Flackern:
+  // nur bei Änderung ausgeben/setzen - spart CPU, kein Flackern:
   // display.setBrightness(isDark ? 16 : 255);
 }</code></pre>
     <div class="step-tip">
@@ -279,7 +279,7 @@ void updateBrightness() {
     </div>
     <div class="step-tip">
       <strong>Hinweis für später:</strong> <code>GPIO16</code> (BL) kann
-      <strong>kein natives PWM</strong> – sauberes Dimmen löst du später per
+      <strong>kein natives PWM</strong> - sauberes Dimmen löst du später per
       Software-PWM oder digitalem Ein/Aus (Level-3-Umsetzung).
     </div>
     <div class="step-media">
@@ -288,17 +288,17 @@ void updateBrightness() {
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">🌙</span>
-        <strong>Bild folgt – Nachtmodus (gedimmt)</strong>
+        <strong>Bild folgt - Nachtmodus (gedimmt)</strong>
         <small>docs/assets/T-08-step-05-nachtmodus.jpg</small>
       </div>
     </div>
   </li>
 
   <li class="build-step">
-    <h3>Button &amp; Einstellungen (Level 4) – Ausblick</h3>
+    <h3>Button &amp; Einstellungen (Level 4) - Ausblick</h3>
     <p>
       <strong>Nicht-blockierendes Entprellen (<code>millis()</code> statt
-      <code>delay</code>) – schon jetzt relevant:</strong> Der Zustandsautomat
+      <code>delay</code>) - schon jetzt relevant:</strong> Der Zustandsautomat
       darf nie blockieren; das simple <code>delay(250)</code> aus Schritt 3 ist
       nur für den Mini-Test okay.
     </p>
@@ -320,7 +320,7 @@ void pollButton() {                  // im Idle-State aufrufen
 }</code></pre>
     <p>Der eigentliche Funktionsumfang bleibt bewusst unscharf (wird später mit KI-Unterstützung umgesetzt):</p>
     <ul class="check-list">
-      <li><strong>kurzer Druck:</strong> Snooze – Piezo-Ton für X min unterdrücken</li>
+      <li><strong>kurzer Druck:</strong> Snooze - Piezo-Ton für X min unterdrücken</li>
       <li><strong>Doppeltipp:</strong> Ton Ein/Aus; Anzeige nur bei Änderung auf dem Display</li>
       <li><strong>langer Druck (hold):</strong> Einstellungen betreten/verlassen</li>
       <li>in den Einstellungen z. B.: <strong>Alarmzeit vor Abfahrt</strong> (wie viele Minuten vorher piepen), ggf. Helligkeit</li>
@@ -331,7 +331,7 @@ void pollButton() {                  // im Idle-State aufrufen
     <h3>Commit &amp; Tag</h3>
     <p>Den finalen Zwischenstand sichern:</p>
     <pre><code>git add -A
-git commit -m "tutorial: Kombinieren – Zustandsautomat, 45s/24h-Takt, Dimmen"
+git commit -m "tutorial: Kombinieren - Zustandsautomat, 45s/24h-Takt, Dimmen"
 git tag T08_01
 git push
 git push --tags</code></pre>
@@ -341,18 +341,18 @@ git push --tags</code></pre>
 <hr class="divider" />
 
 <div class="task-card">
-  <h3>„Geschafft“ – woran du es erkennst</h3>
+  <h3>„Geschafft“ - woran du es erkennst</h3>
   <ul>
     <li>die Zustände sind diskutiert &amp; der Zustandsautomat in <code>main.cpp</code> läuft,</li>
     <li>die Abfahrten aktualisieren sich alle 45 s (<code>FETCH_INTERVAL_MS</code>),</li>
     <li>der OTA-Check läuft alle 24 h (erster Check nach <code>OTA_INITIAL_DELAY_MS</code>, Retry nach <code>OTA_RETRY_MS</code>),</li>
-    <li>die NTP-Zeit ist synchron – die Minuten stimmen im Board,</li>
+    <li>die NTP-Zeit ist synchron - die Minuten stimmen im Board,</li>
     <li>das LDR-Dimming (Konzept) ist eingebaut bzw. als Level-3-Aufgabe notiert,</li>
     <li>die Button-Indikationen (Snooze/Doppeltipp/Hold) sind als Level-4-Ausblick notiert,</li>
     <li>Commit + Tag <code>T08_01</code> sind gesetzt und gepusht.</li>
   </ul>
   <p class="lead">
-    Hake das Modul unten als erledigt ab – damit ist der komplette Lernpfad
+    Hake das Modul unten als erledigt ab - damit ist der komplette Lernpfad
     geschafft! 🎉
   </p>
 </div>

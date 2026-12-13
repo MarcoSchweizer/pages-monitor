@@ -589,7 +589,7 @@ code {
   display: inline-block;
 }
 
-/* Etappen-Karten (T01–T08) */
+/* Etappen-Karten (T01-T08) */
 .module-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));

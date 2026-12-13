@@ -73,28 +73,28 @@ nicht).
   `tft.init()` wieder freigegeben (`PIN_GPIO12_FREE`) und bleibt als normaler
   GPIO nutzbar. **Nicht** DC darauf legen (dafür ist GPIO5/D1).
 
-## Lernpfad (Quests) – Roadmap für das Kit
+## Lernpfad (Quests) - Roadmap für das Kit
 
 Der Bausatz ist in drei Phasen gegliedert. Ziel: Komplexität schrittweise,
 ohne Protokoll-/Hardware-Hürden.
 
-1. **Out-of-the-Box:** Zusammenstecken, einschalten – Startbildschirm + Live-
+1. **Out-of-the-Box:** Zusammenstecken, einschalten - Startbildschirm + Live-
    Abfahrten erscheinen. Kein Programmier-Zwang.
 2. **Spielwiese (`starter`-Branch):** Eine übersichtlich gehaltene `main.cpp`
    mit klaren Schnittstellen (`*Client`/Netz, Display) und gestuften Quests.
 3. **Referenz (`solution`-Branch):** Vollständig ausprogrammierte Version zum
    Vergleich oder als Endprodukt.
 
-### Quests (Level 1–4)
+### Quests (Level 1-4)
 
-- **Level 1 – Hello Hardware:** Taster per `digitalRead` auslesen; beim Drücken
+- **Level 1 - Hello Hardware:** Taster per `digitalRead` auslesen; beim Drücken
   einen Bestätigungston auf dem Buzzer ausgeben.
-- **Level 2 – „Catch-It“-Alarm:** Eine Abfahrt per Tastendruck auswählen. Wenn
+- **Level 2 - „Catch-It“-Alarm:** Eine Abfahrt per Tastendruck auswählen. Wenn
   die verbleibende Zeit (inkl. Echtzeit-Verspätung) unter die persönliche
   Laufzeit fällt (z. B. ≤ 4 min), akustisch alarmieren.
-- **Level 3 – Eigenes UI:** Verspätungs-Hervorhebung (+3 min orange/rot),
+- **Level 3 - Eigenes UI:** Verspätungs-Hervorhebung (+3 min orange/rot),
   Fortschrittsbalken für den Countdown, automatisches Dimmen (Nachtmodus).
-- **Level 4 – Smarte Extras:** Richtungsfilter (Doppelklick), kleine Start-
+- **Level 4 - Smarte Extras:** Richtungsfilter (Doppelklick), kleine Start-
   melodie auf dem Buzzer, Energiesparmodus per Tastendruck.
 
 ## Hardware (Bausatz-Komponenten)
@@ -107,7 +107,7 @@ ohne Protokoll-/Hardware-Hürden.
 - **Feedback:** passiver Piezo-Buzzer (`GPIO4`, PWM/`tone()`) — auf GPIO4 statt
   GPIO2, damit die Onboard-LED an GPIO2 nicht mitblinkt.
 - **Sensor (Level 3):** LDR an `A0` — einziger Analog-Input, misst nur
-  0–1,0 V (Spannungsteiler auf ~1 V Peak auslegen).
+  0-1,0 V (Spannungsteiler auf ~1 V Peak auslegen).
 - **Gehäuse:** 3D-Druck mit Aussparungen für Display, Taster, Schall und USB-C
 
 Taster (Button) und Buzzer sind **noch nicht** im Code angelegt — Lebenszeichen

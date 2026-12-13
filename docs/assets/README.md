@@ -1,42 +1,42 @@
 # Grafiken & Bilder
 
-Alle Bilder der Website liegen in diesem Ordner **`docs/assets/`** – GitLab
+Alle Bilder der Website liegen in diesem Ordner **`docs/assets/`** - GitLab
 Pages veröffentlicht `docs/` komplett nach `public/` (siehe `.gitlab-ci.yml`,
 Job `pages`). Relative Pfade wie `assets/…` in den Seiten-Fragmenten greifen
 also hier.
 
 ## Konventionen
 
-- **Dateinamen:** `{Seite}-{Index}-beschreibung.{format}` – `M` = Catch-It-
-  Übersicht (Index 00 = Titelbild, 01–07 = Stationen), `T01…T08` =
+- **Dateinamen:** `{Seite}-{Index}-beschreibung.{format}` - `M` = Catch-It-
+  Übersicht (Index 00 = Titelbild, 01-07 = Stationen), `T01…T08` =
   Tutorial-Modul (Index = Modulnummer). Beschreibung sprechend, kebab-case,
   ohne Umlaute/Leerzeichen.
 - **Format:** Fotos als `.jpg` mit moderater Komprimierung (unter ~300 KB);
   Schaltplan/Pinout als **`.svg`** (Vektor, verlustfrei skalierbar).
-- **Maße:** Fotos im Seitenverhältnis **16:9** aufnehmen/croppen – so füllt das
+- **Maße:** Fotos im Seitenverhältnis **16:9** aufnehmen/croppen - so füllt das
   Bild das Showcase auf der Catch-It-Übersicht aus.
 
 ## Dateien (Catch-It Übersicht)
 
-Die Stationen der Übersicht lesen die Bilder automatisch – **einfach die Datei
+Die Stationen der Übersicht lesen die Bilder automatisch - **einfach die Datei
 mit dem passenden Namen hier einlegen**, der Platzhalter verschwindet dann
 (kein Code-Ändern nötig):
 
 | Datei | Station / Verwendung |
 | :--- | :--- |
 | `M-00-catchit.jpg` | Titelbild (Startseite „Catch-It“) |
-| `M-01-einzelteile.jpg` | Einzelteile – Bausatz in Stücken (T01) |
-| `M-02-montiert.jpg` | Montiert – Gehäuse zu, Peripherie aus (T03) |
-| `M-03-buzzer.jpg` | Buzzer aktiv – Audio-/GPIO-Test (T04) |
-| `M-04-display.jpg` | Display aktiv – erstes Bild auf dem Panel (T05) |
-| `M-05-eta.jpg` | Live-Abfahrten – VVS-EFA-API (T06) |
-| `M-06-ota.jpg` | OTA – Funk-Updates über GitLab-CI (T07) |
-| `M-07-komplett.jpg` | Komplett – fertiger Abfahrtsmonitor (T08) |
+| `M-01-einzelteile.jpg` | Einzelteile - Bausatz in Stücken (T01) |
+| `M-02-montiert.jpg` | Montiert - Gehäuse zu, Peripherie aus (T03) |
+| `M-03-buzzer.jpg` | Buzzer aktiv - Audio-/GPIO-Test (T04) |
+| `M-04-display.jpg` | Display aktiv - erstes Bild auf dem Panel (T05) |
+| `M-05-eta.jpg` | Live-Abfahrten - VVS-EFA-API (T06) |
+| `M-06-ota.jpg` | OTA - Funk-Updates über GitLab-CI (T07) |
+| `M-07-komplett.jpg` | Komplett - fertiger Abfahrtsmonitor (T08) |
 
 Die Zuordnung Station → Etappe steht im Dashboard-Code
 (`docs/app.js`, `buildStages`).
 
-## Dateien (T01 – Bau-Anleitung)
+## Dateien (T01 - Bau-Anleitung)
 
 `schematic`/Pinout und die 11 Bauschritte greifen ebenfalls automatisch auf
 diese Namen zu (Platzhalter verschwindet, sobald die Datei liegt):
@@ -56,7 +56,7 @@ diese Namen zu (Platzhalter verschwindet, sobald die Datei liegt):
 | `T-01-step-10-sockel.jpg` | Mast in Sockel, ESP festschrauben |
 | `T-01-step-11-endkontrolle.jpg` | Endkontrolle im fertigen Gehäuse |
 
-## Dateien (T02 – Git & Repo)
+## Dateien (T02 - Git & Repo)
 
 Screenshots der GitLab-UI (Fork, Clone-URL, Merge Request); Terminal-Schritte
 kommen ohne Bild aus:
@@ -67,7 +67,7 @@ kommen ohne Bild aus:
 | `T-02-step-02-clone.jpg` | Clone-URL kopieren (GitLab-UI) |
 | `T-02-step-08-merge-request.jpg` | Merge Request `tutorial` → `main` (GitLab-UI) |
 
-## Dateien (T03 – PlatformIO & Struktur)
+## Dateien (T03 - PlatformIO & Struktur)
 
 Screenshots der Entwicklungsumgebung und der ersten Programmläufe:
 
@@ -78,7 +78,7 @@ Screenshots der Entwicklungsumgebung und der ersten Programmläufe:
 | `T-03-step-03-struktur.jpg` | Ordnerstruktur im VS-Code-Explorer |
 | `T-03-step-04-hello-world.jpg` | „Hello World!“ im Seriell-Monitor |
 
-## Dateien (T04 – Hardware-Tests)
+## Dateien (T04 - Hardware-Tests)
 
 Screenshots aus dem Seriell-Monitor (Terminal), keine Hardware-Fotos:
 
@@ -87,17 +87,17 @@ Screenshots aus dem Seriell-Monitor (Terminal), keine Hardware-Fotos:
 | `T-04-step-03-ldr.jpg` | LDR-Werte ändern sich mit dem Licht |
 | `T-04-step-05-button-ton.jpg` | „Button gedrückt!“ + LDR im Monitor |
 
-## Dateien (T05 – Display & Design)
+## Dateien (T05 - Display & Design)
 
 Fotos vom Display-Panel (abfotografiert, hell & scharf):
 
 | Datei | Inhalt |
 | :--- | :--- |
-| `T-05-step-04-farbtest.jpg` | Farbtest – Display wechselt rot/blau |
+| `T-05-step-04-farbtest.jpg` | Farbtest - Display wechselt rot/blau |
 | `T-05-step-05-symbole.jpg` | Text + Bus-/Bahn-Symbole sichtbar |
 | `T-05-step-06-board.jpg` | Statische Abfahrtsanzeige (Badge/Ziel/Minuten) |
 
-## Dateien (T06 – VVS EFA-API)
+## Dateien (T06 - VVS EFA-API)
 
 Screenshots aus Terminal/Seriell-Monitor:
 
@@ -107,7 +107,7 @@ Screenshots aus Terminal/Seriell-Monitor:
 | `T-06-step-05-stopfinder.jpg` | PowerShell-Ausgabe: `stopId` ermitteln |
 | `T-06-step-09-abfahrten.jpg` | „Geladen: n Abfahrten“ + gefilterte Zeilen |
 
-## Dateien (T07 – GitLab CI & OTA)
+## Dateien (T07 - GitLab CI & OTA)
 
 Screenshots aus der GitLab-UI und vom Seriell-Monitor:
 
@@ -119,7 +119,7 @@ Screenshots aus der GitLab-UI und vom Seriell-Monitor:
 | `T-07-step-04-branch-protection.jpg` | Protected branches (Settings → Repository) |
 | `T-07-step-07-ota-update.jpg` | Seriell-Monitor: „[OTA] Update …“ + neue Version |
 
-## Dateien (T08 – Alles kombinieren)
+## Dateien (T08 - Alles kombinieren)
 
 Fotos vom fertigen Gerät + ein Diagramm:
 

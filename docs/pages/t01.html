@@ -1,7 +1,7 @@
 <h2>Bausatz zusammenbauen &amp; prüfen</h2>
 <p class="lead">
   Bevor wir den ersten Code schreiben, bringen wir die Elektronik sicher ins
-  Gehäuse. Arbeite die 11 Schritte der Reihe nach ab – jedes Foto an den
+  Gehäuse. Arbeite die 11 Schritte der Reihe nach ab - jedes Foto an den
   markierten Stellen wird nachgereicht, ein Platzhalter zeigt dir, was kommen
   soll.
 </p>
@@ -10,7 +10,7 @@
   <div class="info-box">
     <h3>Stückliste</h3>
     <ul>
-      <li><strong>ESP8266 NodeMCU v1.0</strong> (ESP-12E) – das Herzstück</li>
+      <li><strong>ESP8266 NodeMCU v1.0</strong> (ESP-12E) - das Herzstück</li>
       <li><strong>1,9″-ST7789-SPI-Display</strong> (170×320, Querformat)</li>
       <li>taktiler <strong>Taster</strong> (<code>GPIO0</code>), passiver <strong>Piezo-Buzzer</strong> (<code>GPIO4</code>), <strong>LDR</strong>-Lichtsensor (<code>A0</code>)</li>
       <li><strong>USB-C-Breakout</strong> mit <strong>5,1-kΩ-Widerständen auf CC1/CC2</strong></li>
@@ -35,7 +35,7 @@
 <h3>Schaltplan &amp; Pinout</h3>
 <p>
   Ziel-Hardware ist der <strong>ESP8266 NodeMCU v1.0</strong> mit festem HW-SPI
-  (SCK=GPIO14, MOSI=GPIO13). Das ST7789 braucht kein MISO – <code>GPIO12 (D6)</code>
+  (SCK=GPIO14, MOSI=GPIO13). Das ST7789 braucht kein MISO - <code>GPIO12 (D6)</code>
   bleibt dadurch frei. Der Display-Reset (RES) liegt am Hardware-<code>RST</code>
   des Boards, nicht an einem GPIO.
 </p>
@@ -46,7 +46,7 @@
        onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
   <div class="media-placeholder">
     <span class="placeholder-icon">🔌</span>
-    <strong>Bild folgt – Schaltplan hier einlegen</strong>
+    <strong>Bild folgt - Schaltplan hier einlegen</strong>
     <small>docs/assets/T-01-schaltplan.svg</small>
   </div>
 </div>
@@ -55,7 +55,7 @@
   <tr><td>Display SCK / MOSI</td><td><code>D5 (GPIO14) / D7 (GPIO13)</code></td></tr>
   <tr><td>Display CS / DC</td><td><code>D8 (GPIO15) / D1 (GPIO5)</code></td></tr>
   <tr><td>Display RES</td><td><code>Board-RST</code> (kein GPIO, <code>PIN_RST = -1</code>)</td></tr>
-  <tr><td>Display BL (Backlight)</td><td><code>D0 (GPIO16)</code> – bleibt auf dem Pin fürs Dimmen</td></tr>
+  <tr><td>Display BL (Backlight)</td><td><code>D0 (GPIO16)</code> - bleibt auf dem Pin fürs Dimmen</td></tr>
   <tr><td>Taster</td><td><code>D3 (GPIO0, INPUT_PULLUP)</code></td></tr>
   <tr><td>Piezo-Buzzer</td><td><code>D2 (GPIO4, passiv / PWM)</code></td></tr>
   <tr><td>Lichtsensor (LDR)</td><td><code>A0 (ADC, Spannungsteiler ~1 V)</code></td></tr>
@@ -101,7 +101,7 @@ NodeMCU v1.0                      ST7789 1,9" 170×320
   <li class="build-step">
     <h3>Pin-Leisten auf den ESP löten</h3>
     <p>
-      Zuerst die Stiftleisten auf den NodeMCU v1.0 löten – erleichtert das
+      Zuerst die Stiftleisten auf den NodeMCU v1.0 löten - erleichtert das
       spätere Stecken und den Service. Den ESP dabei in einer
       Stiftleisten-Halterung (oder Brotbrettkante) aufrecht fixieren, damit die
       Pins gerade stehen.
@@ -159,7 +159,7 @@ NodeMCU v1.0                      ST7789 1,9" 170×320
   <li class="build-step">
     <h3>Leitungen kürzen</h3>
     <p>
-      Überstehende Drahtenden auf die nötige Länge kürzen – das vermeidet
+      Überstehende Drahtenden auf die nötige Länge kürzen - das vermeidet
       Kabelsalat im Gehäuse und erleichtert den Zusammenbau.
     </p>
     <div class="step-media">
@@ -177,7 +177,7 @@ NodeMCU v1.0                      ST7789 1,9" 170×320
   <li class="build-step">
     <h3>Display-Leitungen durch den Mast führen</h3>
     <p>
-      Die Kabel des Displays vor dem Verlöten durch den Mast (pole) fädeln – das
+      Die Kabel des Displays vor dem Verlöten durch den Mast (pole) fädeln - das
       Display selbst kommt zuletzt. Die Leitungen ungeklemmt und ohne scharfe
       Kanten nach unten in den Standfuß führen.
     </p>
@@ -202,7 +202,7 @@ NodeMCU v1.0                      ST7789 1,9" 170×320
     </p>
     <div class="step-tip">
       <strong>Display-Tipp:</strong> Der <code>RES</code>-Pin des Displays kommt
-      an den <strong>Board-RST</strong> (kein GPIO) – der Reset passiert einmal
+      an den <strong>Board-RST</strong> (kein GPIO) - der Reset passiert einmal
       beim Boot. <code>BL (GPIO16)</code> <strong>nicht</strong> an 3,3 V legen,
       sonst ist später kein Software-Dimmen mehr möglich.
     </div>
@@ -221,7 +221,7 @@ NodeMCU v1.0                      ST7789 1,9" 170×320
   <li class="build-step">
     <h3>Erster Einschalt-Test</h3>
     <p>
-      Das Board mit Strom versorgen – für den Test genügt der <strong>Micro-USB</strong>.
+      Das Board mit Strom versorgen - für den Test genügt der <strong>Micro-USB</strong>.
       Die <strong>Test-Firmware</strong> ist bereits aufgespielt. Für den Test
       die Lötstellen einmal per Durchgangsprüfung (Multimeter) gegenchecken.
     </p>
@@ -260,7 +260,7 @@ NodeMCU v1.0                      ST7789 1,9" 170×320
     <h3>Ausschalten &amp; Display einkleben</h3>
     <p>
       Bei Erfolg: Spannung wegnehmen, dann das Display vorsichtig in seinen
-      Halter einkleben – das Bildschirmglas liegt danach bündig in der
+      Halter einkleben - das Bildschirmglas liegt danach bündig in der
       Aussparung.
     </p>
     <div class="step-media">
@@ -276,7 +276,7 @@ NodeMCU v1.0                      ST7789 1,9" 170×320
   </li>
 
   <li class="build-step">
-    <h3>Oberteil montieren – Display-Halter an den Mast, Hut aufsetzen</h3>
+    <h3>Oberteil montieren - Display-Halter an den Mast, Hut aufsetzen</h3>
     <p>
       Den Display-Halter an den Mast schrauben und das Oberteil zusammensetzen
       (Mast + Hut). Keine Kabel einklemmen.
@@ -294,9 +294,9 @@ NodeMCU v1.0                      ST7789 1,9" 170×320
   </li>
 
   <li class="build-step">
-    <h3>Sockel montieren – Mast eindrehen, ESP festschrauben</h3>
+    <h3>Sockel montieren - Mast eindrehen, ESP festschrauben</h3>
     <p>
-      Den Mast in den Sockel schrauben und den ESP am Sockel festschrauben –
+      Den Mast in den Sockel schrauben und den ESP am Sockel festschrauben -
       damit sitzt die Elektronik sauber im unteren Gehäuseteil.
     </p>
     <div class="step-media">
@@ -312,11 +312,11 @@ NodeMCU v1.0                      ST7789 1,9" 170×320
   </li>
 
   <li class="build-step">
-    <h3>Endkontrolle – erneut einschalten</h3>
+    <h3>Endkontrolle - erneut einschalten</h3>
     <p>
       Den fertigen Aufbau noch einmal mit Strom versorgen und den
       Funktionstest wiederholen. Jetzt läuft das Kit im Gehäuse über die
-      externe USB-C-Buchse an <code>VIN</code>/<code>GND</code> – der Micro-USB
+      externe USB-C-Buchse an <code>VIN</code>/<code>GND</code> - der Micro-USB
       bleibt nur zum Flashen/Seriell und frei zugänglich.
     </p>
     <div class="step-media">
@@ -335,7 +335,7 @@ NodeMCU v1.0                      ST7789 1,9" 170×320
 <hr class="divider" />
 
 <div class="task-card">
-  <h3>„Geschafft“ – woran du es erkennst</h3>
+  <h3>„Geschafft“ - woran du es erkennst</h3>
   <p>Modul T01 ist abgeschlossen, wenn auf dem fertigen Aufbau:</p>
   <ul>
     <li>das Display im Gehäuse ein Testbild zeigt,</li>
@@ -346,6 +346,6 @@ NodeMCU v1.0                      ST7789 1,9" 170×320
   </ul>
   <p class="lead">
     Hake das Modul unten als erledigt ab und weiter geht’s mit
-    <strong>T02 – Git &amp; Repo</strong>.
+    <strong>T02 - Git &amp; Repo</strong>.
   </p>
 </div>

@@ -1,8 +1,8 @@
-<h2>Hardware-Tests – GPIO, Audio &amp; Button</h2>
+<h2>Hardware-Tests - GPIO, Audio &amp; Button</h2>
 <p class="lead">
   Jetzt werden Module gebaut: Du bündelst GPIO-Lesen/-Setzen und die Töne des
   Buzzers in eigenen <code>.h</code>/<code>.cpp</code>-Dateien, liest den LDR
-  aus und bindest den Taster per <strong>Interrupt</strong> statt Polling ein –
+  aus und bindest den Taster per <strong>Interrupt</strong> statt Polling ein -
   inklusive eines Bestätigungstons bei jedem Tastendruck.
 </p>
 
@@ -10,7 +10,7 @@
   <div class="info-box">
     <h3>Voraussetzungen</h3>
     <ul>
-      <li>Schritt 2 abgeschlossen – <code>config.h</code> mit Pins ausgefüllt</li>
+      <li>Schritt 2 abgeschlossen - <code>config.h</code> mit Pins ausgefüllt</li>
       <li>Taster an <code>GPIO0</code> (<code>INPUT_PULLUP</code>) verdrahtet</li>
       <li>Buzzer an <code>GPIO4</code>, LDR an <code>A0</code> verdrahtet</li>
     </ul>
@@ -19,9 +19,9 @@
   <div class="info-box">
     <h3>Dateien in diesem Modul</h3>
     <ul>
-      <li><code>include/gpio.h</code> + <code>src/gpio.cpp</code> – Ein-/Ausgänge (get/set)</li>
-      <li><code>include/audio.h</code> + <code>src/audio.cpp</code> – <code>tone()</code> + Ton-Sequenz</li>
-      <li><code>src/main.cpp</code> – LDR ausgeben, Button-Interrupt verdrahten</li>
+      <li><code>include/gpio.h</code> + <code>src/gpio.cpp</code> - Ein-/Ausgänge (get/set)</li>
+      <li><code>include/audio.h</code> + <code>src/audio.cpp</code> - <code>tone()</code> + Ton-Sequenz</li>
+      <li><code>src/main.cpp</code> - LDR ausgeben, Button-Interrupt verdrahten</li>
     </ul>
   </div>
 </div>
@@ -69,8 +69,8 @@ void gpioSetLed(bool on) {
 }</code></pre>
     <div class="step-tip">
       Dafür braucht <code>config.h</code> noch <code>PIN_LED</code> (GPIO2/D4,
-      Onboard-LED – siehe Schritt 2.4):
-      <pre><code>constexpr int PIN_LED = 2; // D4 – Onboard-LED (GPIO2)</code></pre>
+      Onboard-LED - siehe Schritt 2.4):
+      <pre><code>constexpr int PIN_LED = 2; // D4 - Onboard-LED (GPIO2)</code></pre>
     </div>
   </li>
 
@@ -102,7 +102,7 @@ void audioPlayTone(int frequency, int durationMs) {
   noTone(PIN_BUZZER);
 }
 
-// Abstrakter Name – die eigentliche Melodie liegt NUR hier.
+// Abstrakter Name - die eigentliche Melodie liegt NUR hier.
 void audioPlayButtonTone() {
   audioPlayTone(880, 80);   // Bestätigungston
   delay(60);
@@ -113,7 +113,7 @@ void audioPlayButtonTone() {
   <li class="build-step">
     <h3>LDR auslesen &amp; testen</h3>
     <p>
-      Zwischenstand in <code>src/main.cpp</code> – nur der LDR im Seriell-Monitor:
+      Zwischenstand in <code>src/main.cpp</code> - nur der LDR im Seriell-Monitor:
     </p>
     <pre><code>#include &lt;Arduino.h&gt;
 #include "gpio.h"
@@ -138,7 +138,7 @@ void loop() {
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">💡</span>
-        <strong>Bild folgt – LDR-Werte im Seriell-Monitor</strong>
+        <strong>Bild folgt - LDR-Werte im Seriell-Monitor</strong>
         <small>docs/assets/T-04-step-03-ldr.jpg</small>
       </div>
     </div>
@@ -148,7 +148,7 @@ void loop() {
     <h3>Button-Interrupt: Flag statt Seriell in der ISR</h3>
     <p>
       Ein Interrupt ruft eine Funktion bei <em>Änderung</em> auf (kein Polling).
-      Wichtig: <strong>Die ISR muss kurz sein</strong> – kein <code>Serial</code>
+      Wichtig: <strong>Die ISR muss kurz sein</strong> - kein <code>Serial</code>
       darin! Stattdessen setzt sie nur ein Flag, das in <code>loop()</code>
       abgearbeitet wird.
     </p>
@@ -207,7 +207,7 @@ void loop() {
 }</code></pre>
     <div class="step-tip">
       <strong>Bestanden, wenn …</strong> jeder Tastendruck eine sichtbare
-      Meldung <em>und</em> die Ton-Sequenz aus <code>audio.cpp</code> auslöst –
+      Meldung <em>und</em> die Ton-Sequenz aus <code>audio.cpp</code> auslöst -
       während der LDR-Wert weiter im Monitor läuft.
     </div>
     <div class="step-media">
@@ -216,7 +216,7 @@ void loop() {
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">🔔</span>
-        <strong>Bild folgt – „Button gedrückt!“ + LDR im Monitor</strong>
+        <strong>Bild folgt - „Button gedrückt!“ + LDR im Monitor</strong>
         <small>docs/assets/T-04-step-05-button-ton.jpg</small>
       </div>
     </div>
@@ -226,7 +226,7 @@ void loop() {
     <h3>Commit &amp; Tag</h3>
     <p>Den Zwischenstand sichern:</p>
     <pre><code>git add -A
-git commit -m "tutorial: HW-Test – GPIO/Audio-Modul, LDR, Button-Interrupt"
+git commit -m "tutorial: HW-Test - GPIO/Audio-Modul, LDR, Button-Interrupt"
 git tag T04_01
 git push
 git push --tags</code></pre>
@@ -236,7 +236,7 @@ git push --tags</code></pre>
 <hr class="divider" />
 
 <div class="task-card">
-  <h3>„Geschafft“ – woran du es erkennst</h3>
+  <h3>„Geschafft“ - woran du es erkennst</h3>
   <ul>
     <li><code>gpio.h</code>/<code>gpio.cpp</code> mit get-Funktionen (Button, LDR) sind angelegt,</li>
     <li><code>audio.h</code>/<code>audio.cpp</code> mit Ton-Funktion + Sequenz (abstrakter Name) sind angelegt,</li>
@@ -247,6 +247,6 @@ git push --tags</code></pre>
   </ul>
   <p class="lead">
     Hake das Modul unten als erledigt ab und weiter geht’s mit
-    <strong>T05 – Display &amp; Design</strong>.
+    <strong>T05 - Display &amp; Design</strong>.
   </p>
 </div>

@@ -10,9 +10,9 @@
   <div class="info-box">
     <h3>Voraussetzungen</h3>
     <ul>
-      <li><strong>PlatformIO installiert</strong> – VS-Code-Erweiterung <em>PlatformIO IDE</em> (empfohlen) oder CLI (<code>pip install platformio</code>)</li>
+      <li><strong>PlatformIO installiert</strong> - VS-Code-Erweiterung <em>PlatformIO IDE</em> (empfohlen) oder CLI (<code>pip install platformio</code>)</li>
       <li><strong>USB-Treiber des Boards geprüft</strong> (CP2102 oder CH340, siehe Schritt 1)</li>
-      <li>Schritt 1 (Git) abgeschlossen – du arbeitest auf deinem Branch <code>tutorial</code></li>
+      <li>Schritt 1 (Git) abgeschlossen - du arbeitest auf deinem Branch <code>tutorial</code></li>
     </ul>
   </div>
 
@@ -38,7 +38,7 @@
     <p>
       VS Code installieren, dann im Erweiterungs-Marketplace die
       <strong>PlatformIO IDE</strong> (Autor: PlatformIO) installieren und VS
-      Code neu starten – danach gibt es unten die Leiste mit den
+      Code neu starten - danach gibt es unten die Leiste mit den
       Board-/Upload-Symbolen.
     </p>
     <div class="step-media">
@@ -47,7 +47,7 @@
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">🧩</span>
-        <strong>Bild folgt – PlatformIO-IDE installieren</strong>
+        <strong>Bild folgt - PlatformIO-IDE installieren</strong>
         <small>docs/assets/T-03-step-01-vscode-pio.jpg</small>
       </div>
     </div>
@@ -76,7 +76,7 @@
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">🔌</span>
-        <strong>Bild folgt – Geräte-Manager / pio device list</strong>
+        <strong>Bild folgt - Geräte-Manager / pio device list</strong>
         <small>docs/assets/T-03-step-02-treiber.jpg</small>
       </div>
     </div>
@@ -114,7 +114,7 @@ include/secrets.h  # Zugangsdaten (Kopie der Vorlage, s. u.)
     <div class="step-tip">
       <strong>Merke:</strong> <code>include/secrets.h</code> entsteht erst in
       <strong>Schritt 5</strong> als Kopie der Vorlage
-      <code>include/secrets.example.h</code> (die bleibt im Repo – deine Datei mit
+      <code>include/secrets.example.h</code> (die bleibt im Repo - deine Datei mit
       den echten Zugangsdaten nie!).
     </div>
     <div class="step-tip">
@@ -128,7 +128,7 @@ include/secrets.h  # Zugangsdaten (Kopie der Vorlage, s. u.)
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">📁</span>
-        <strong>Bild folgt – Ordnerstruktur (VS Code)</strong>
+        <strong>Bild folgt - Ordnerstruktur (VS Code)</strong>
         <small>docs/assets/T-03-step-03-struktur.jpg</small>
       </div>
     </div>
@@ -143,7 +143,7 @@ board = nodemcuv2        ; NodeMCU v1.0 (ESP-12E)
 framework = arduino      ; Arduino-Framework
 monitor_speed = 115200   ; Seriell-Monitor Baudrate</code></pre>
     <ul class="check-list">
-      <li><strong><code>platform</code>:</strong> Chip-Familie – hier <strong>ESP8266</strong>, nicht ESP32</li>
+      <li><strong><code>platform</code>:</strong> Chip-Familie - hier <strong>ESP8266</strong>, nicht ESP32</li>
       <li><strong><code>board</code>:</strong> konkretes Board (<code>nodemcuv2</code> = NodeMCU v1.0)</li>
       <li><strong><code>monitor_speed</code>:</strong> muss zu <code>Serial.begin(115200)</code> im Code passen</li>
     </ul>
@@ -176,38 +176,38 @@ pio device monitor       # Seriell-Ausgabe ansehen</code></pre>
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">💬</span>
-        <strong>Bild folgt – „Hello World!“ im Monitor</strong>
+        <strong>Bild folgt - „Hello World!“ im Monitor</strong>
         <small>docs/assets/T-03-step-04-hello-world.jpg</small>
       </div>
     </div>
   </li>
 
   <li class="build-step">
-    <h3><code>include/config.h</code> – Pins selbst eintragen</h3>
+    <h3><code>include/config.h</code> - Pins selbst eintragen</h3>
     <p>
-      Nur die Namen sind vorgegeben – die Pin-Nummern kommen aus dem Schaltplan:
+      Nur die Namen sind vorgegeben - die Pin-Nummern kommen aus dem Schaltplan:
     </p>
     <pre><code>#pragma once
 #include &lt;Arduino.h&gt;
 
 // Display (ST7789, SPI)
-constexpr int PIN_CS     = ; // Chip Select – ??
-constexpr int PIN_DC     = ; // Data/Command – ??
-constexpr int PIN_BL     = ; // Backlight – ??
+constexpr int PIN_CS     = ; // Chip Select - ??
+constexpr int PIN_DC     = ; // Data/Command - ??
+constexpr int PIN_BL     = ; // Backlight - ??
 // Peripherie
-constexpr int PIN_BUTTON = ; // Taster – ??
-constexpr int PIN_BUZZER = ; // passiver Piezo – ??
-constexpr int PIN_LDR    = ; // Lichtsensor (analog) – ??</code></pre>
-    <div class="step-tip">Erst selbst eintragen – erst danach die Lösung öffnen:</div>
+constexpr int PIN_BUTTON = ; // Taster - ??
+constexpr int PIN_BUZZER = ; // passiver Piezo - ??
+constexpr int PIN_LDR    = ; // Lichtsensor (analog) - ??</code></pre>
+    <div class="step-tip">Erst selbst eintragen - erst danach die Lösung öffnen:</div>
     <details class="spoiler">
       <summary>🔍 Lösung (erst nach eigenem Versuch öffnen)</summary>
       <table class="clean-table">
         <tr><td><code>PIN_CS</code></td><td><code>D8</code></td><td><code>GPIO 15</code></td></tr>
-        <tr><td><code>PIN_DC</code></td><td><code>D1</code></td><td><code>GPIO 5</code> – nicht D6/GPIO12 (frei für andere Zwecke)</td></tr>
-        <tr><td><code>PIN_BL</code></td><td><code>D0</code></td><td><code>GPIO 16</code> – Software-Dimmen möglich</td></tr>
-        <tr><td><code>PIN_BUTTON</code></td><td><code>D3</code></td><td><code>GPIO 0</code> – boot-kritisch, <code>INPUT_PULLUP</code></td></tr>
-        <tr><td><code>PIN_BUZZER</code></td><td><code>D2</code></td><td><code>GPIO 4</code> – passiver Piezo</td></tr>
-        <tr><td><code>PIN_LDR</code></td><td><code>A0</code></td><td>analog – nur 0–1 V (Teiler)</td></tr>
+        <tr><td><code>PIN_DC</code></td><td><code>D1</code></td><td><code>GPIO 5</code> - nicht D6/GPIO12 (frei für andere Zwecke)</td></tr>
+        <tr><td><code>PIN_BL</code></td><td><code>D0</code></td><td><code>GPIO 16</code> - Software-Dimmen möglich</td></tr>
+        <tr><td><code>PIN_BUTTON</code></td><td><code>D3</code></td><td><code>GPIO 0</code> - boot-kritisch, <code>INPUT_PULLUP</code></td></tr>
+        <tr><td><code>PIN_BUZZER</code></td><td><code>D2</code></td><td><code>GPIO 4</code> - passiver Piezo</td></tr>
+        <tr><td><code>PIN_LDR</code></td><td><code>A0</code></td><td>analog - nur 0-1 V (Teiler)</td></tr>
       </table>
     </details>
   </li>
@@ -230,7 +230,7 @@ git push --tags</code></pre>
 <hr class="divider" />
 
 <div class="task-card">
-  <h3>„Geschafft“ – woran du es erkennst</h3>
+  <h3>„Geschafft“ - woran du es erkennst</h3>
   <ul>
     <li>die Ordnerstruktur ist angelegt,</li>
     <li>die <code>platformio.ini</code> ist verstanden und befüllt,</li>
@@ -240,6 +240,6 @@ git push --tags</code></pre>
   </ul>
   <p class="lead">
     Hake das Modul unten als erledigt ab und weiter geht’s mit
-    <strong>T04 – Hardware-Tests</strong>.
+    <strong>T04 - Hardware-Tests</strong>.
   </p>
 </div>

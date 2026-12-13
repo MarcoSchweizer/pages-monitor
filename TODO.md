@@ -5,52 +5,52 @@
 ### Erledigt
 - [x] `tutorial.md` als `tutorial.md` angelegt, Formatierung verbessert
       (Schritte als Gliederung, geordnete Listen, konsistente Schreibweise).
-- [x] **Schritt 0 – HW-Setup:** Schritt-für-Schritt-Plan dokumentiert
+- [x] **Schritt 0 - HW-Setup:** Schritt-für-Schritt-Plan dokumentiert
       (Pin-Leisten löten → Verdrahtung → Einkleben → Kürzen → Kabel durch den
       Mast → Komponenten verlöten → Einschalt-Test → Display einkleben → Gehäuse
       schrauben → Endkontrolle). Inhalt basiert auf dem beschriebenen Ablauf.
-- [x] **Schritt 0 – Lücken geschlossen:** Voraussetzungen ergänzt (Stückliste,
+- [x] **Schritt 0 - Lücken geschlossen:** Voraussetzungen ergänzt (Stückliste,
       Werkzeug), Sicherheits-Checkliste vor dem Einschalten (`3V3`/`GND`,
       `GPIO0`-Boot-Verhalten, 3,3 V Display, LDR-Teiler ≤ 1 V, USB-C 5,1 kΩ),
       konkrete Test-Kriterien (Display-Testbild, Buzzer, Taster, LDR) und
       Stromversorgungs-Hinweis (Micro-USB beim Test, USB-C an `VIN`/`GND` im
       Betrieb).
-- [x] **Schritt 1 – Setup (t01):** Git-Lernziel ausgearbeitet: Fork/Template
+- [x] **Schritt 1 - Setup (t01):** Git-Lernziel ausgearbeitet: Fork/Template
       Empfehlung (statt leerem Repo), Klonen, Git-Identität, eigener Branch,
       README-Edit → Commit → Push, Merge-Request optional, Secrets-Hinweis,
       „geschafft“-Checkliste.
-- [x] **Schritt 1 – offene Punkte geklärt:** Zugangsweg **HTTPS** festgelegt
+- [x] **Schritt 1 - offene Punkte geklärt:** Zugangsweg **HTTPS** festgelegt
       (kein SSH), **Zurückmergen** (Branch → README-Commit → Merge zurück in
       `main`) als fester Bestandteil ergänzt, **Git/GitLab-Install-Links**
       eingefügt, **GitHub-Hinweis** ergänzt (Befehle identisch; nur CI/OTA in
       Schritt 6 ist GitLab-spezifisch).
-- [x] **Schritt 2 – PIO-Setup (t02):** Ordnerstruktur + Windows-CMD/PowerShell
+- [x] **Schritt 2 - PIO-Setup (t02):** Ordnerstruktur + Windows-CMD/PowerShell
       zum Anlegen dokumentiert (inkl. minimalem `.gitignore`, `lib/`/`test/`),
       `platformio.ini` erklärungsbasiert zum Kopieren, Hello-World-Beispiel,
       `config.h`-Übung (nur Namen → Pins selbst eintragen, Lösung verdeckt).
 - [x] **Commit-&-Tag-Konvention `TXX_YY`:** als Git-Konvention oben bei
       „Steps“ dokumentiert und als feste Abschluss-Schritte in Schritt 1
       (`T01_01`), Schritt 2 (`T02_01`) und Schritt 3 (`T03_01`) ergänzt.
-- [x] **Schritt 3 – HW-Test (t03):** `gpio.h`/`gpio.cpp` (get-Funktionen für
+- [x] **Schritt 3 - HW-Test (t03):** `gpio.h`/`gpio.cpp` (get-Funktionen für
       Button/LDR + `gpioSetLed`) und `audio.h`/`audio.cpp` (tone-Wrapper +
       abstrakt benannte Ton-Sequenz) dokumentiert; LDR-Seriell-Ausgabe, Button
       per `attachInterrupt` mit Flag statt Seriell in der ISR, Ton bei
       Tastendruck über `main.cpp`; Hinweis zu kurzer ISR + Debouncing.
-- [x] **Schritt 4 – Display (t04):** LovyanGFX in `platformio.ini`,
+- [x] **Schritt 4 - Display (t04):** LovyanGFX in `platformio.ini`,
       Display-Abschnitt in `config.h` (Pins selbst eintragen + Lösung),
       `display_manager.h/.cpp` (init/fill/clear/drawString/rotation),
       Farbtest alle 5 s in `main.cpp`, `display_figures.h/.cpp` (Bus-/Bahn-
       Symbole auf `lgfx::LGFX_Base&`), statische Abfahrtsanzeige (Badge/Ziel/
       Minuten) in `main.cpp`, Hinweis auf Sprite-Rendering der Referenz (Step 7).
-- [x] **Schritt 5 – EFA (t05):** `secrets.h` anlegen (Windows-`copy`),
+- [x] **Schritt 5 - EFA (t05):** `secrets.h` anlegen (Windows-`copy`),
       ArduinoJson in `platformio.ini`, **gemeinsames WLAN-Modul
-      `net_manager.h/.cpp`** (statt `connectWifi()` in `main.cpp`) – wird auch
+      `net_manager.h/.cpp`** (statt `connectWifi()` in `main.cpp`) - wird auch
       von OTA (Schritt 6) genutzt, PowerShell-Befehl für
       `XML_STOPFINDER_REQUEST` (Funktion mit echter Antwort verifiziert:
       `stopId=5002033`, `id=de:08116:2033`), vereinfachter `efa_client.h/.cpp`
       mit chunked `readBytes()` statt `getString()` (TLS-Gotcha aus AGENTS.md),
       lokaler Linien-/Zielfilter, Seriell-Ausgabe in `main.cpp`, Commit+Tag `T05_01`.
-- [x] **Schritt 6 – OTA (t06):** Deploy-Token (`read_package_registry`) +
+- [x] **Schritt 6 - OTA (t06):** Deploy-Token (`read_package_registry`) +
       CI/CD-Variablen mit „Protected" (`DEPLOY_USER/TOKEN`, `WIFI_*`) inkl.
       Bild-Platzhalter, `.gitlab-ci.yml` (build + publish in die Package
       Registry, `version.txt` + `firmware.bin`, `Deduplicate: false`),
@@ -58,7 +58,7 @@
       .cpp` (Registry-URL, Semver-Vergleich, `ESP8266httpUpdate`), 5-min-Check-
       Intervall mit Wechsel auf 24 h in `config.h`, Update-Test mit
       Seriell-Versionsausgabe, Commit+Tag `T06_01`.
-- [x] **Schritt 7 – Kombinieren (t07):** **Zustands-Diskussion** (State vs.
+- [x] **Schritt 7 - Kombinieren (t07):** **Zustands-Diskussion** (State vs.
       Aktion: `init`/`connect_wifi`/`check_for_update`/`check_departures`/
       `idle` als States; `perform_update`/`render`/`dim_brightness` als
       Aktionen), nicht-blockierender Zustandsautomat in `main.cpp` (45-s-
@@ -66,13 +66,13 @@
       Board-Rendering, LDR-Dimming als Level-3-Konzept (GPIO16-PWM-Hinweis),
       Button/Einstellungen als Level-4-**Ausblick** (Snooze, Doppeltipp,
       Hold → Settings, Alarmzeit; später per AI), Commit+Tag `T07_01`.
-- [x] **Bewertung „Vollständigkeits-Check“ (Review) abgearbeitet – Teil 1
+- [x] **Bewertung „Vollständigkeits-Check“ (Review) abgearbeitet - Teil 1
       (bestätigt, nichts zu ändern):** Buzzer-Pin ist bereits korrekt
       `D2`/`GPIO4` (nicht `D6`), OTA-Klassen haben korrekt den `ESP8266`-
       Präfix, `NetManager` statt `NetworkManager` verwendet, TLS/RAM-
       Workaround (kein `getString()`) vorhanden; T00-Spannungs-/Boot-Pin-
       Hinweise standen schon.
-- [x] **Review – Teil 2 (Ergänzungen in `tutorial.md`):** USB-Treiber & Ports
+- [x] **Review - Teil 2 (Ergänzungen in `tutorial.md`):** USB-Treiber & Ports
       (2.0: CP2102/CH340, Geräte-Manager `COMx`, Linux `/dev/ttyUSB0` +
       `dialout`), Secrets-Vorlagen-Hinweis (2.1/.gitignore), Abfahr-Endpunkt
       `XML_DM_REQUEST` + Parameter/Fair Use + NTP-`configTime` (5.4b/5.4c),
@@ -80,9 +80,9 @@
       `OTA_INITIAL_DELAY_MS`/`OTA_CHECK_INTERVAL_MS`/`OTA_RETRY_MS` (6.6/7.4),
       `FIRMWARE_VERSION`-Bump erklärt (6.7), LDR-Hysterese (7.5),
       nicht-blockierendes Debounce per `millis()` (7.6). **Reihenfolge
-      T05–T07 bewusst beibehalten** (Review-Punkt 3 nicht befolgt, wie
+      T05-T07 bewusst beibehalten** (Review-Punkt 3 nicht befolgt, wie
       gewünscht).
-- [x] **USB-Treiber-Frage (t02):** beide Varianten dokumentiert – Original =
+- [x] **USB-Treiber-Frage (t02):** beide Varianten dokumentiert - Original =
       **CP2102** (Silabs-VCP-Treiber-Link), Clone = **CH340** (WCH-Link; Linux
       Kernel-Treiber vorhanden); Port-Erkennung (Windows Geräte-Manager,
       Linux `/dev/ttyUSB0`). Offen bleibt nur der Hardware-Abgleich am eigenen
@@ -107,11 +107,11 @@
       Monitor mit „[OTA] Update …".
 - [ ] **Bilder für Schritt 7 (t07):** State-Diagramm (Zustände/Übergänge),
       Foto/Nacht-Demo mit gedimmter Helligkeit, Screenshot „[OTA] Update …".
-- [ ] **Level 3 – LDR-Dimming (Nachtmodus):** Konzept inkl. Hysterese &
-      Schwellen in `config.h` steht (Tutorial 7.5) – offen bleibt die
+- [ ] **Level 3 - LDR-Dimming (Nachtmodus):** Konzept inkl. Hysterese &
+      Schwellen in `config.h` steht (Tutorial 7.5) - offen bleibt die
       **konkrete Umsetzung** am `GPIO16`/BL (kein natives PWM → Software-PWM
       oder digital Ein/Aus) inkl. Mapping auf Helligkeitsstufen.
-- [ ] **Level 4 – Button/Einstellungen:** nicht-blockierendes Debounce-Konzept
+- [ ] **Level 4 - Button/Einstellungen:** nicht-blockierendes Debounce-Konzept
       steht in 7.6; die eigentlichen Features (Snooze, Doppeltipp Ton Ein/Aus,
       Hold → Settings, Alarmzeit vor Abfahrt) werden später mit
       KI-Unterstützung umgesetzt (nicht vor Abschluss der Inhalts-Phase).
@@ -119,10 +119,10 @@
       (Schritt 6) auf GitHub Actions umstellen (aktuell GitLab-spezifisch).
 - [ ] **Bilder / IPT-Datei für Schritt 0:** Fotos oder das 3D-Modell (IPT)
       nachreichen und an den markierten Stellen (`_(Bild folgt)_`) in
-      `tutorial.md` einbauen. (Fotos kommen vom Nutzer – kein Agent-Auftrag.)
+      `tutorial.md` einbauen. (Fotos kommen vom Nutzer - kein Agent-Auftrag.)
 - [ ] **Bilder für Schritt 1 (t01):** Screenshots der GitLab-UI (Fork-Button,
       Clone-URL) an den markierten Stellen einbauen.
-- [ ] **Webseite erst nach finalem Inhalt anpassen:** `docs/pages/t00–t07.html`,
+- [ ] **Webseite erst nach finalem Inhalt anpassen:** `docs/pages/t00-t07.html`,
       `style.css` und `app.js` an den überarbeiteten Tutorial-Inhalt angleichen
       (nicht vor Abschluss der Inhalts-Phase).
 
@@ -139,7 +139,7 @@
 - [x] PoC-Testprogramme aus `src/` entfernt (Blieben nur als Beweis der
       Machbarkeit; die Firmware enthält alle Komponenten).
 
-### Noch offen – manuell in der GitLab-UI
+### Noch offen - manuell in der GitLab-UI
 - [x] **CI/CD-Variablen wieder auf „Protected“ stellen** (Settings → CI/CD →
       Variables: `DEPLOY_TOKEN`, `DEPLOY_USER`, `WIFI_PASSWORD`, `WIFI_SSID`).
       Grund: Geschützte Variablen laufen nur auf geschützten Branches

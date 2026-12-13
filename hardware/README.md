@@ -1,7 +1,7 @@
-# 3D-Druck – Quell- & Druckdateien (Gehäuse)
+# 3D-Druck - Quell- & Druckdateien (Gehäuse)
 
 Hier liegt das **Archiv** der 3D-Druck-Teile des Gehäuses (Quelldatei + export).
-Diese Dateien sind für die **Website nicht direkt anzeigbar** – die Bilder für
+Diese Dateien sind für die **Website nicht direkt anzeigbar** - die Bilder für
 die Seiten liegen in `docs/assets/` (siehe dessen `README.md`). Dieser Ordner
 ist die druck-/versionssichere Quelle.
 
@@ -35,6 +35,6 @@ hardware/
 
 ## Warum nicht `.ipt` direkt auf der Website?
 
-`.ipt` ist ein proprietäres Autodesk-Inventor-Format – Browser können es nicht
+`.ipt` ist ein proprietäres Autodesk-Inventor-Format - Browser können es nicht
 anzeigen. Für die Seiten nutzen wir deshalb gerenderte Bilder (`.jpg`), für
 Download-Zwecke bei Bedarf die `.stl` (z. B. per `model-viewer`).

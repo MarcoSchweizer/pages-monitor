@@ -8,10 +8,10 @@
 ## Steps
 
 > **Git-Konvention:** Nach jedem Software-Schritt wird committet und mit einem
-> Tag `TXX_YY` markiert (XX = Schritt-Nummer 01–07, YY = laufende Nummer, z. B.
+> Tag `TXX_YY` markiert (XX = Schritt-Nummer 01-07, YY = laufende Nummer, z. B.
 > `T02_01`). So bleiben alle Zwischenstände wiederauffindbar.
 
-### 0. HW-Setup – Löten, Verdrahten & Montage
+### 0. HW-Setup - Löten, Verdrahten & Montage
 
 **Voraussetzungen**
 - Schaltplan vorhanden (Pin-Übersicht siehe README → „Verdrahtung")
@@ -35,21 +35,21 @@
 > 📸 **Bilder folgen später:** Fotos bzw. die IPT-Datei (3D-Modell) werden
 > nachgereicht und hier an den markierten Stellen eingebaut.
 
-1. **Pin-Leisten auf den ESP löten** – zuerst die Stiftleisten auf den
+1. **Pin-Leisten auf den ESP löten** - zuerst die Stiftleisten auf den
    NodeMCU v1.0 löten; erleichtert das spätere Stecken/Service. _(Bild folgt)_
-2. **Verdrahtung legen** – Leitungen gemäß Schaltplan sortieren und auf Länge
+2. **Verdrahtung legen** - Leitungen gemäß Schaltplan sortieren und auf Länge
    bringen (Display, Buzzer, Taster, LDR, USB-C-Port). _(Bild folgt)_
-3. **Bauteile ins Gehäuse einkleben** – USB-Port, Taster, LDR und
+3. **Bauteile ins Gehäuse einkleben** - USB-Port, Taster, LDR und
    Lautsprecher (Piezo) in ihre Aussparungen einkleben. _(Bild folgt)_
-4. **Leitungen kürzen** – überstehende Drahtenden auf die nötige Länge kürzen
+4. **Leitungen kürzen** - überstehende Drahtenden auf die nötige Länge kürzen
    (vermeidet Kabelsalat im Gehäuse). _(Bild folgt)_
-5. **Display-Leitungen durch den Mast führen** – die Kabel des Displays vor dem
+5. **Display-Leitungen durch den Mast führen** - die Kabel des Displays vor dem
    Verlöten durch den Mast (pole) fädeln; das Display selbst kommt zuletzt.
    _(Bild folgt)_
-6. **Komponenten verlöten** – alle Anschlüsse (ESP, Display, Buzzer, Taster,
+6. **Komponenten verlöten** - alle Anschlüsse (ESP, Display, Buzzer, Taster,
    LDR, USB-C) verlöten; Polung und LDR-Teiler laut Schaltplan prüfen.
    _(Bild folgt)_
-7. **Erster Einschalt-Test** – Board mit Strom versorgen; die Test-Firmware ist
+7. **Erster Einschalt-Test** - Board mit Strom versorgen; die Test-Firmware ist
    schon aufgespielt. Stromquelle: Micro-USB genügt für den Test (im Gehäuse
    läuft das Kit später über die externe USB-C-Buchse an `VIN`/`GND`).
    - **Check vor dem Einschalten:** `3V3`/`GND` nirgends vertauscht, Taster
@@ -59,19 +59,19 @@
    - **Bestanden, wenn:** Display ein Testbild zeigt, der Buzzer einen Ton
      ausgibt, der Taster eine sichtbare Reaktion auslöst (LED/Seriell) und
      der LDR-Wert sich mit dem Licht ändert (Seriell-Monitor). _(Bild folgt)_
-8. **Bei Erfolg: ausschalten, Display einkleben** – Spannung weg, dann das
+8. **Bei Erfolg: ausschalten, Display einkleben** - Spannung weg, dann das
    Display in seinen Halter einkleben. _(Bild folgt)_
-9. **Display-Halter an den Mast schrauben, Hut aufsetzen** – Oberteil
+9. **Display-Halter an den Mast schrauben, Hut aufsetzen** - Oberteil
    zusammensetzen (Mast + Hut). _(Bild folgt)_
-10. **Mast in den Sockel schrauben, ESP am Sockel festschrauben** – unteres
+10. **Mast in den Sockel schrauben, ESP am Sockel festschrauben** - unteres
     Gehäuseteil montieren. _(Bild folgt)_
-11. **Erneut einschalten (Endkontrolle)** – finaler Funktionstest im fertigen
+11. **Erneut einschalten (Endkontrolle)** - finaler Funktionstest im fertigen
     Aufbau. _(Bild folgt)_
 
-### 1. Setup – Git: Klonen, erster Commit & Branch
+### 1. Setup - Git: Klonen, erster Commit & Branch
 
-**Ziel:** die ersten Git-Grundlagen sicher machen – klonen, branchen,
-committen, pushen, mergen – bevor am Code gearbeitet wird.
+**Ziel:** die ersten Git-Grundlagen sicher machen - klonen, branchen,
+committen, pushen, mergen - bevor am Code gearbeitet wird.
 
 **Installation & erste Schritte (Links)**
 - Git installieren: <https://git-scm.com/downloads>
@@ -80,14 +80,14 @@ committen, pushen, mergen – bevor am Code gearbeitet wird.
 
 **Voraussetzungen**
 - Git lokal installiert (siehe Links oben)
-- Account auf GitLab (oder GitHub – s. u.) mit HTTPS-Zugangsdaten (Token)
+- Account auf GitLab (oder GitHub - s. u.) mit HTTPS-Zugangsdaten (Token)
 - Zugriff auf das Vorlagen-Repo (Fork/Template nötig, s. u.)
 
 **GitHub statt GitLab?**
 Kein Problem fürs Lernen: Alle Git-Befehle sind identisch. `Merge Request`
 (GitLab) heißt bei GitHub `Pull Request`, die Oberfläche ist etwas anders.
-Nur die CI-/OTA-Schritte (**Schritt 6**) sind GitLab-spezifisch – die müssten
-bei einem Umzug angepasst werden. Für die Schritte 1–5 spielt die Plattform
+Nur die CI-/OTA-Schritte (**Schritt 6**) sind GitLab-spezifisch - die müssten
+bei einem Umzug angepasst werden. Für die Schritte 1-5 spielt die Plattform
 keine Rolle.
 
 **Eigenes Repo oder Fork/Template?**
@@ -95,30 +95,30 @@ Empfehlung fürs Lernen: **Fork des Vorlagen-Repos** (oder das Template
 verwenden). Man startet mit einem funktionierenden Stand inklusive
 `starter`-Branch, kann später Updates vom Original ziehen und vergleichen.
 Ein komplett leeres, eigenes Repo ist nur sinnvoll, wenn zusätzlich `git init`
-und alles von Grund auf geübt werden soll – für dieses Kit bringt das keinen
+und alles von Grund auf geübt werden soll - für dieses Kit bringt das keinen
 Mehrwert.
 
 **Schritte**
 1. **Fork erstellen** (GitLab: Fork-Button im Vorlagen-Repo) bzw. das
    Template verwenden. _(Bild folgt)_
-2. **Lokal klonen (HTTPS):** `git clone <deine-fork-url>` – die HTTPS-URL aus
+2. **Lokal klonen (HTTPS):** `git clone <deine-fork-url>` - die HTTPS-URL aus
    dem Clone-Button des Forks kopieren → in das Verzeichnis wechseln
    (`cd catch-it`). Beim ersten Push nach Benutzername/Token gefragt werden.
    _(Bild folgt)_
 3. **Git-Identität setzen:** `git config user.name "Dein Name"` und
    `git config user.email "deine@email.de"`.
-4. **Eigenen Branch anlegen:** `git checkout -b tutorial` – so bleiben
+4. **Eigenen Branch anlegen:** `git checkout -b tutorial` - so bleiben
    `main`/`starter` sauber und Branching wird direkt geübt.
 5. **README bearbeiten:** eine persönliche Notiz ergänzen (darf rudimentär sein).
 6. **Committen:** `git add README.md` → `git commit -m "docs: erste Notiz"`.
 7. **Branch pushen:** `git push -u origin tutorial`.
 8. **Zurück in `main` mergen:** in der GitLab-UI einen Merge Request anlegen
-   und mergen (üblich – GitLab: *Merge Request*, GitHub: *Pull Request*),
+   und mergen (üblich - GitLab: *Merge Request*, GitHub: *Pull Request*),
    oder lokal: `git checkout main` → `git pull` → `git merge tutorial` →
    `git push`.
 9. **Tag setzen:** `git tag T01_01` → `git push --tags`.
 
-> **Merke:** `include/secrets.h` und `.env` werden **nie** committet – sie sind
+> **Merke:** `include/secrets.h` und `.env` werden **nie** committet - sie sind
 > per `.gitignore` geschützt und enthalten Zugangsdaten.
 
 **Checkliste „geschafft“**
@@ -127,35 +127,35 @@ Mehrwert.
 - [ ] eigener Branch angelegt & gepusht
 - [ ] README-Änderung committet und zurück in `main` gemergt
 
-### 2. PIO-Setup – Projektstruktur & Hello World
+### 2. PIO-Setup - Projektstruktur & Hello World
 
-**Ziel:** ein eigenes PlatformIO-Projekt aufsetzen – Ordnerstruktur anlegen,
+**Ziel:** ein eigenes PlatformIO-Projekt aufsetzen - Ordnerstruktur anlegen,
 `platformio.ini` verstehen, `src/main.cpp` zum Laufen bringen und die Pins
 selbst in `include/config.h` eintragen.
 
 **Voraussetzungen**
 - PlatformIO installieren: VS-Code-Erweiterung **PlatformIO IDE** (empfohlen)
-  oder CLI (`pip install platformio`) – siehe <https://platformio.org/install>
+  oder CLI (`pip install platformio`) - siehe <https://platformio.org/install>
 - USB-Treiber des Boards prüfen (siehe 2.0)
 
 **2.0 Entwicklungsumgebung & USB-Treiber**
 
 1. **VS Code** installieren: <https://code.visualstudio.com/Download>
 2. Im Erweiterungs-Marketplace **PlatformIO IDE** (Autor: PlatformIO)
-   installieren und VS Code neu starten – dann gibt es unten die Leiste mit
+   installieren und VS Code neu starten - dann gibt es unten die Leiste mit
    den Board-/Upload-Symbolen.
-3. **USB-Treiber prüfen** – ohne passenden Treiber findet PlatformIO das Board
+3. **USB-Treiber prüfen** - ohne passenden Treiber findet PlatformIO das Board
    nicht, Upload/Monitor schlagen fehl:
-   - **Original-NodeMCU** (Silicon-Labs-Chip): **CP2102** – Windows braucht
+   - **Original-NodeMCU** (Silicon-Labs-Chip): **CP2102** - Windows braucht
      meist keinen Zusatztreiber; falls doch, offizieller VCP-Treiber:
      <https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers>
-   - **günstige Clones**: oft **CH340** – Treiber von WCH (Windows):
+   - **günstige Clones**: oft **CH340** - Treiber von WCH (Windows):
      <https://www.wch.cn/downloads/CH341SER_EXE.html>; Linux bringt den
      `ch341`-Treiber im Kernel mit (kein Nachinstallieren nötig)
    - Welcher Chip? Aufschrift am Board („CP2102"/„CH340") oder im Windows-
      **Geräte-Manager** unter „Ports (COM & LPT)" nachsehen.
 4. **Port merken:** Windows zeigt den Port als `COMx` an. Linux: `/dev/ttyUSB0`
-   – nachsehen mit `pio device list`; bei „Permission denied" den eigenen
+   - nachsehen mit `pio device list`; bei „Permission denied" den eigenen
    Nutzer in die Gruppe `dialout` aufnehmen (`sudo usermod -aG dialout $USER`)
    und neu anmelden.
 
@@ -212,14 +212,14 @@ include/secrets.h  # Zugangsdaten (Kopie der Vorlage, s. u.)
 ```
 
 > `include/secrets.h` entsteht in Schritt 5 als Kopie der **Vorlage**
-> `include/secrets.example.h` (die bleibt im Repo – deine Datei mit den echten
+> `include/secrets.example.h` (die bleibt im Repo - deine Datei mit den echten
 > Zugangsdaten nie!).
 
 > 💡 **Schneller Weg:** `pio project init --board nodemcuv2` erstellt die
 > komplette Struktur inkl. `platformio.ini` selbst. Fürs Lernen lohnt es aber,
 > einmal von Hand anzulegen, um zu verstehen, wofür jeder Ordner da ist.
 
-**2.2 `platformio.ini` Schritt für Schritt füllen** – Code kopieren
+**2.2 `platformio.ini` Schritt für Schritt füllen** - Code kopieren
 
 ```ini
 [env:esp8266]            ; Umgebungs-Name (frei wählbar)
@@ -229,11 +229,11 @@ framework = arduino      ; Arduino-Framework
 monitor_speed = 115200   ; Seriell-Monitor Baudrate
 ```
 
-- `platform`: Chip-Familie – hier **ESP8266**, nicht ESP32.
+- `platform`: Chip-Familie - hier **ESP8266**, nicht ESP32.
 - `board`: konkretes Board (`nodemcuv2` = NodeMCU v1.0).
 - `monitor_speed`: muss zu `Serial.begin(115200)` im Code passen.
 
-**2.3 `src/main.cpp` – Hello World**
+**2.3 `src/main.cpp` - Hello World**
 
 ```cpp
 #include <Arduino.h>
@@ -255,22 +255,22 @@ pio device monitor       # Seriell-Ausgabe ansehen
 
 > Beim Flashen den Taster an `GPIO0` nicht gedrückt halten (Boot-/Flash-Modus).
 
-**2.4 `include/config.h` – Pins selbst eintragen**
+**2.4 `include/config.h` - Pins selbst eintragen**
 
-Nur die Namen sind vorgegeben – die Pin-Nummern kommen aus dem Schaltplan:
+Nur die Namen sind vorgegeben - die Pin-Nummern kommen aus dem Schaltplan:
 
 ```cpp
 #pragma once
 #include <Arduino.h>
 
 // Display (ST7789, SPI)
-constexpr int PIN_CS     = ; // Chip Select – ??
-constexpr int PIN_DC     = ; // Data/Command – ??
-constexpr int PIN_BL     = ; // Backlight – ??
+constexpr int PIN_CS     = ; // Chip Select - ??
+constexpr int PIN_DC     = ; // Data/Command - ??
+constexpr int PIN_BL     = ; // Backlight - ??
 // Peripherie
-constexpr int PIN_BUTTON = ; // Taster – ??
-constexpr int PIN_BUZZER = ; // passiver Piezo – ??
-constexpr int PIN_LDR    = ; // Lichtsensor (analog) – ??
+constexpr int PIN_BUTTON = ; // Taster - ??
+constexpr int PIN_BUZZER = ; // passiver Piezo - ??
+constexpr int PIN_LDR    = ; // Lichtsensor (analog) - ??
 ```
 
 <details>
@@ -278,12 +278,12 @@ constexpr int PIN_LDR    = ; // Lichtsensor (analog) – ??
 
 | Konstante | Pin (D) | GPIO | Hinweis |
 | :--- | :--- | :--- | :--- |
-| `PIN_CS` | `D8` | `15` | – |
+| `PIN_CS` | `D8` | `15` | - |
 | `PIN_DC` | `D1` | `5` | nicht `D6`/`GPIO12` (frei für andere Zwecke) |
 | `PIN_BL` | `D0` | `16` | Software-Dimmen möglich |
 | `PIN_BUTTON` | `D3` | `0` | boot-kritisch, `INPUT_PULLUP` |
 | `PIN_BUZZER` | `D2` | `4` | passiver Piezo |
-| `PIN_LDR` | `A0` | analog | nur 0–1 V (Teiler) |
+| `PIN_LDR` | `A0` | analog | nur 0-1 V (Teiler) |
 
 </details>
 
@@ -307,10 +307,10 @@ git push --tags
 - [ ] `config.h` selbst ausgefüllt und mit der Lösung verglichen
 - [ ] Commit + Tag `T02_01` gesetzt und gepusht
 
-### 3. HW-Test – GPIO-, Audio-Modul, LDR & Button-Interrupt
+### 3. HW-Test - GPIO-, Audio-Modul, LDR & Button-Interrupt
 
-**Ziel:** erste eigene Module (`.h`/`.cpp`) bauen – GPIO-Handling (get/set),
-Audio mit abstrakt benannter Ton-Sequenz – und LDR + Button über `main.cpp`
+**Ziel:** erste eigene Module (`.h`/`.cpp`) bauen - GPIO-Handling (get/set),
+Audio mit abstrakt benannter Ton-Sequenz - und LDR + Button über `main.cpp`
 verdrahten. Interrupt statt Polling!
 
 **Voraussetzungen**
@@ -357,7 +357,7 @@ void gpioSetLed(bool on) {
 
 > Das GPIO-Modul bündelt alles ein/aus-Lesen und -Setzen. „get“ =
 > Zustände lesen, „set“ = Ausgänge schreiben. Dafür braucht es in
-> `config.h` noch `PIN_LED` (GPIO2/D4, Onboard-LED – siehe Schritt 2.4).
+> `config.h` noch `PIN_LED` (GPIO2/D4, Onboard-LED - siehe Schritt 2.4).
 
 **3.2 Audio-Modul: `include/audio.h` + `src/audio.cpp`**
 
@@ -391,7 +391,7 @@ void audioPlayTone(int frequency, int durationMs) {
   noTone(PIN_BUZZER);
 }
 
-// Abstrakter Name – die eigentliche Melodie liegt NUR hier.
+// Abstrakter Name - die eigentliche Melodie liegt NUR hier.
 void audioPlayButtonTone() {
   audioPlayTone(880, 80);   // Bestätigungston
   delay(60);
@@ -399,7 +399,7 @@ void audioPlayButtonTone() {
 }
 ```
 
-**3.3 LDR in `main.cpp` – Seriell-Ausgabe**
+**3.3 LDR in `main.cpp` - Seriell-Ausgabe**
 
 ```cpp
 #include <Arduino.h>
@@ -417,10 +417,10 @@ void loop() {
 }
 ```
 
-**3.4 Button-Interrupt – mit Flag statt Seriell in der ISR**
+**3.4 Button-Interrupt - mit Flag statt Seriell in der ISR**
 
 Ein Interrupt ruft eine Funktion bei *Änderung* auf (kein Polling). Wichtig:
-**Die ISR muss kurz sein** – kein `Serial` darin! Stattdessen setzt sie nur ein
+**Die ISR muss kurz sein** - kein `Serial` darin! Stattdessen setzt sie nur ein
 Flag, das in `loop()` abgearbeitet wird.
 
 **3.5 Ton bei Tastendruck über `main.cpp`**
@@ -469,7 +469,7 @@ void loop() {
 
 ```bash
 git add -A
-git commit -m "tutorial: HW-Test – GPIO/Audio-Modul, LDR, Button-Interrupt"
+git commit -m "tutorial: HW-Test - GPIO/Audio-Modul, LDR, Button-Interrupt"
 git tag T03_01
 git push
 git push --tags
@@ -483,15 +483,15 @@ git push --tags
 - [ ] Button-Druck spielt die Ton-Sequenz aus `audio.cpp` ab
 - [ ] Commit + Tag `T03_01` gesetzt und gepusht
 
-### 4. Display – LovyanGFX, Grundfunktionen & statisches Design
+### 4. Display - LovyanGFX, Grundfunktionen & statisches Design
 
-**Ziel:** das ST7789-Display (170×320) zum Laufen bringen – Bibliothek
+**Ziel:** das ST7789-Display (170×320) zum Laufen bringen - Bibliothek
 einbinden, eigenes Display-Modul bauen, Farbtest, Text + Verkehrsmittel-
 Symbole und am Ende eine statische Abfahrtsanzeige.
 
 **Voraussetzungen**
 - Schritt 3 abgeschlossen; `config.h` um die Display-Pins erweitert (s. 4.2)
-- Display verdrahtet laut README („Verdrahtung") – CS/D5, DC/D1, BL/D0 …
+- Display verdrahtet laut README („Verdrahtung") - CS/D5, DC/D1, BL/D0 …
 
 **4.1 LovyanGFX in `platformio.ini` einbinden**
 
@@ -507,12 +507,12 @@ lib_deps =
 ```
 
 > **Warum LovyanGFX?** Schneller SPI-Treiber für ST7789, gute Fonts,
-> Sprites und Software-Backlight – die Referenz-Firmware nutzt dieselbe
+> Sprites und Software-Backlight - die Referenz-Firmware nutzt dieselbe
 > Bibliothek, der Lerncode bleibt kompatibel.
 
 **4.2 Display-Abschnitt in `config.h` ergänzen**
 
-CS/DC/BL hast du in 2.4 schon eingetragen – hier kommen SPI, Reset und die
+CS/DC/BL hast du in 2.4 schon eingetragen - hier kommen SPI, Reset und die
 Panel-Geometrie dazu:
 
 ```cpp
@@ -522,10 +522,10 @@ constexpr int PIN_SCK  = 14; // D5 (fest)
 constexpr int PIN_MOSI = 13; // D7 (fest)
 constexpr int PIN_MISO = -1; // kein MISO nötig
 // Steuerleitungen (aus 2.4 übernehmen!)
-constexpr int PIN_DC   = ; // ?? D/C – Lösung: 5 (D1)
-constexpr int PIN_CS   = ; // ?? Chip Select – Lösung: 15 (D8)
+constexpr int PIN_DC   = ; // ?? D/C - Lösung: 5 (D1)
+constexpr int PIN_CS   = ; // ?? Chip Select - Lösung: 15 (D8)
 constexpr int PIN_RST  = -1; // RES am HW-RST
-constexpr int PIN_BL   = ; // ?? Backlight – Lösung: 16 (D0)
+constexpr int PIN_BL   = ; // ?? Backlight - Lösung: 16 (D0)
 // GPIO12 nach SPI-Init freigeben (für spätere Nutzung)
 constexpr int PIN_GPIO12_FREE = 12;
 
@@ -578,7 +578,7 @@ private:
 #include "config.h"
 #include "display_manager.h"
 
-// Panel-Konfiguration (ST7789 170x320) – Werte aus config.h
+// Panel-Konfiguration (ST7789 170x320) - Werte aus config.h
 class LGFX : public lgfx::LGFX_Device {
   lgfx::Panel_ST7789 _panel;
   lgfx::Bus_SPI      _bus;
@@ -646,7 +646,7 @@ int DisplayManager::width()  const { return tft.width();  }
 int DisplayManager::height() const { return tft.height(); }
 ```
 
-**4.4 Farbtest in `src/main.cpp` – Farbe wechselt alle 5 s**
+**4.4 Farbtest in `src/main.cpp` - Farbe wechselt alle 5 s**
 
 ```cpp
 #include <Arduino.h>
@@ -675,7 +675,7 @@ void loop() {
 
 Damit `main.cpp` schlank bleibt, kommen die Zeichen-Helfer (Bus, Bahn) in ein
 eigenes Modul. Die Funktionen zeichnen auf eine beliebige Zeichenfläche
-(`lgfx::LGFX_Base&`) – so funktionieren sie später auch mit dem
+(`lgfx::LGFX_Base&`) - so funktionieren sie später auch mit dem
 Zeilen-Sprite der Referenz.
 
 `display_figures.h`:
@@ -709,7 +709,7 @@ void drawTrainIcon(lgfx::LGFX_Base& g, int x, int y, uint16_t bgCol) {
 ```
 
 Damit `main.cpp` auf die Zeichenfläche kommt, braucht `display_manager.h` einen
-Zugriff auf das Panel – zusätzlich `#include <LovyanGFX.hpp>` oben ergänzen:
+Zugriff auf das Panel - zusätzlich `#include <LovyanGFX.hpp>` oben ergänzen:
 
 ```cpp
 #include <LovyanGFX.hpp>   // oben in display_manager.h ergänzen
@@ -725,7 +725,7 @@ lgfx::LGFX_Base& displayPanel() { return tft; }
 
 **4.6 Statische Abfahrtsanzeige in `main.cpp`**
 
-Jetzt Badge (Linie), Ziel und Minuten als statisches Layout – drei Zeilen:
+Jetzt Badge (Linie), Ziel und Minuten als statisches Layout - drei Zeilen:
 
 ```cpp
 #include <Arduino.h>
@@ -764,20 +764,20 @@ void setup() {
 }
 
 void loop() {
-  // statisches Bild – später kommt hier die EFA-Aktualisierung hin
+  // statisches Bild - später kommt hier die EFA-Aktualisierung hin
 }
 ```
 
 > **Design-Tipp:** Ein komplettes Layout (Badge + Ziel + Minuten) rendert die
 > Referenz in ein Zeilen-Sprite (`drawDepartureRow`/`renderBoard` in
-> `include/display_manager.h`) – das ergibt flackerarmes Scrollen. Das
+> `include/display_manager.h`) - das ergibt flackerarmes Scrollen. Das
 > gestalten wir in Schritt 7.
 
 **4.7 Commit & Tag**
 
 ```bash
 git add -A
-git commit -m "tutorial: Display – LovyanGFX, Farbtest, Symbole, statisches Board"
+git commit -m "tutorial: Display - LovyanGFX, Farbtest, Symbole, statisches Board"
 git tag T04_01
 git push
 git push --tags
@@ -792,7 +792,7 @@ git push --tags
 - [ ] Statische Abfahrtsanzeige (Badge/Ziel/Minuten) sichtbar
 - [ ] Commit + Tag `T04_01` gesetzt und gepusht
 
-### 5. EFA – Echte Abfahrten abrufen
+### 5. EFA - Echte Abfahrten abrufen
 
 **Ziel:** WLAN-Zugang einrichten (`secrets.h`), die Haltestellen-IDs am PC
 ermitteln, per HTTPS echte Abfahrten holen, lokal filtern und im
@@ -817,7 +817,7 @@ Dann in `include/secrets.h` WLAN eintragen:
 #define WIFI_PASSWORD "dein-passwort"
 ```
 
-Kontrolle: `include/secrets.h` steht bereits in `.gitignore` – die Datei darf
+Kontrolle: `include/secrets.h` steht bereits in `.gitignore` - die Datei darf
 **nie** committet werden (Zugangsdaten!).
 
 **5.2 Bibliothek in `platformio.ini` ergänzen**
@@ -835,7 +835,7 @@ kein Extra-Paket nötig.)
 
 **5.3 Gemeinsames WLAN-Modul: `include/net_manager.h` + `src/net_manager.cpp`**
 
-WLAN braucht auch OTA (Schritt 6) – deshalb legen wir den Verbindungs-Code in
+WLAN braucht auch OTA (Schritt 6) - deshalb legen wir den Verbindungs-Code in
 ein **eigenes Modul** statt in `main.cpp`. Der Name `NetManager` ist
 absichtlich gewählt (Namenskonflikt-Vermeidung mit Arduino-Core, s. AGENTS.md).
 
@@ -918,7 +918,7 @@ Sielmingen, Kantstraße   stopId=5002033   id=de:08116:2033
 ```
 
 > In `config.h` kommt die **numerische `stopId`** (ohne `de:`-Präfix) in den
-> `STATIONS[]`-Eintrag – hier `"5002033"` für „Sielmingen, Kantstraße". Die
+> `STATIONS[]`-Eintrag - hier `"5002033"` für „Sielmingen, Kantstraße". Die
 > `id` (DHID) ist die moderne Form; die Firmware nutzt die `stopId`.
 
 `STATIONS[]` in `include/config.h` (z. B. eine Haltestelle):
@@ -933,23 +933,23 @@ const StationConfig STATIONS[] = {
 **5.4b Abfahrt-Endpunkt & Fair Use**
 
 - Der Such-Endpunkt oben heißt `XML_STOPFINDER_REQUEST` (Haltestelle **finden**).
-  Abfahrten holt der **`XML_DM_REQUEST`** – der steht in `config.h` schon als
+  Abfahrten holt der **`XML_DM_REQUEST`** - der steht in `config.h` schon als
   `EFA_BASE_URL` (z. B. VVS: `https://www3.vvs.de/mngvvs/XML_DM_REQUEST`).
 - Der Client (5.5) setzt `limit=FETCH_LIMIT` und `name_dm=<stopId>`. Die
   **Richtung filtert er lokal** über `STATIONS[].lineFilter` und
-  `destinationAny` – EFA liefert die Haltestellen-Richtung oft unzuverlässig
+  `destinationAny` - EFA liefert die Haltestellen-Richtung oft unzuverlässig
   (siehe ADR001), die lokale Prüfung ist deshalb verlässlicher.
 - `FETCH_LIMIT` klein halten (Projektwert `6`): Die Antwort muss unter ~30 KB
   bleiben (der ESP8266 hat nur ~40 KB nutzbaren SRAM). Angezeigt werden
   maximal `MAX_DEPARTURES` (`4`) Abfahrten.
 - **Fair Use:** Die EFA-Schnittstelle ist inoffiziell. Das Abfrage-Intervall
   von **45 s** (`FETCH_INTERVAL_MS`) nicht unterbieten, den User-Agent im Code
-  setzen und nur die nötigen Haltestellen abfragen – nicht die API mit
+  setzen und nur die nötigen Haltestellen abfragen - nicht die API mit
   Requests überfluten.
 
 **5.4c Systemzeit per NTP (für Minuten)**
 
-Der ESP8266 hat **keine Uhr** – die Systemzeit muss nach dem WLAN-Verbinden
+Der ESP8266 hat **keine Uhr** - die Systemzeit muss nach dem WLAN-Verbinden
 per NTP geholt werden. Für die Seriell-Ausgabe in 5.5 noch nicht zwingend,
 aber Schritt 7 (Minuten im Board) braucht sie. Also jetzt schon einbauen:
 
@@ -966,7 +966,7 @@ const time_t now = time(nullptr);
 Serial.printf("Systemzeit: %s", ctime(&now));
 ```
 
-> `configTime()` ist im ESP8266-Kern enthalten – keine Bibliothek nötig.
+> `configTime()` ist im ESP8266-Kern enthalten - keine Bibliothek nötig.
 > Im Seriell-Monitor sollte die aktuelle Uhrzeit erscheinen.
 
 **5.5 EFA-Client (vereinfacht): `include/efa_client.h` + `src/efa_client.cpp`**
@@ -1037,9 +1037,9 @@ bool EfaClient::fetchDepartures(std::vector<Departure>& out) {
   if (code != HTTP_CODE_OK) { _lastError = "HTTP " + String(code); http.end(); return false; }
 
   // WICHTIG: kein getString()/getStream() über TLS (bricht auf dem ESP8266 ab,
-  // siehe AGENTS.md) – Antwort chunked über readBytes() lesen. Die Referenz-
+  // siehe AGENTS.md) - Antwort chunked über readBytes() lesen. Die Referenz-
   // Firmware nutzt stattdessen writeToStream() mit einem eigenen StringSink-
-  // Stream (siehe src/efa_client.cpp) – Hauptsache: nie getString() über TLS.
+  // Stream (siehe src/efa_client.cpp) - Hauptsache: nie getString() über TLS.
   String body;
   body.reserve(http.getSize() > 0 ? http.getSize() + 1 : 4096);
   WiFiClient* stream = http.getStreamPtr();
@@ -1127,7 +1127,7 @@ void loop() {
 
 ```bash
 git add -A
-git commit -m "tutorial: EFA – secrets, Stopfinder, JSON-Fetch & Filter"
+git commit -m "tutorial: EFA - secrets, Stopfinder, JSON-Fetch & Filter"
 git tag T05_01
 git push
 git push --tags
@@ -1142,14 +1142,14 @@ git push --tags
 - [ ] JSON wird geladen („Geladen: n Abfahrten") und gefilterte Zeilen erscheinen
 - [ ] Commit + Tag `T05_01` gesetzt und gepusht
 
-### 6. OTA – Automatische Updates (GitLab CI + Over-the-Air)
+### 6. OTA - Automatische Updates (GitLab CI + Over-the-Air)
 
 **Ziel:** die Firmware **ohne USB-Kabel** aktualisieren. GitLab baut bei jedem
 Push eine neue Firmware (Pipeline) und legt sie in der Package Registry ab.
 Der ESP prüft regelmäßig auf eine neue Version und aktualisiert sich selbst.
 
 > OTA steht bewusst **vor** Schritt 7: Sobald die Pipeline läuft, bleibt das
-> Gehäuse zu – alle weiteren Änderungen (auch aus Schritt 7) landen per
+> Gehäuse zu - alle weiteren Änderungen (auch aus Schritt 7) landen per
 > Merge Request + Pipeline auf dem Board und nie wieder per USB-Kabel.
 
 **Voraussetzungen**
@@ -1162,7 +1162,7 @@ Der ESP prüft regelmäßig auf eine neue Version und aktualisiert sich selbst.
 GitLab → dein Projekt → **Settings → Repository → Deploy tokens**:
 
 1. Name z. B. `esp8266-ota`
-2. **Scopes: `read_package_registry`** (nur Lesen – nie `write_*`!)
+2. **Scopes: `read_package_registry`** (nur Lesen - nie `write_*`!)
 3. **Generate**. Token wird nur **einmal** angezeigt → sofort kopieren.
 
 Der Token dient nur dem OTA-Download aus der Package Registry.
@@ -1179,7 +1179,7 @@ GitLab → **Settings → CI/CD → Variables**:
 | `WIFI_PASSWORD` | dein WLAN-Passwort | ja |
 
 > **„Protected"-Häkchen setzen!** Dann stehen die Variablen nur auf
-> geschützten Branches (z. B. `main`) zur Verfügung – genau das wollen wir.
+> geschützten Branches (z. B. `main`) zur Verfügung - genau das wollen wir.
 > Geschützte Variablen sind die Grundlage, dass in der CI `secrets.h` aus
 > Variablen erzeugt werden kann.
 
@@ -1253,7 +1253,7 @@ publish_ota:
 ```
 
 > Die CI liest die Version direkt aus `include/config.h` (`FIRMWARE_VERSION`)
-> und erzeugt `secrets.h` aus den CI-Variablen – kein Zugangsdaten-Commit nötig.
+> und erzeugt `secrets.h` aus den CI-Variablen - kein Zugangsdaten-Commit nötig.
 > Erster Lauf: Push auf `main` → Pipeline in **Build → Pipelines** prüfen.
 
 **6.4 Branch-Protection für `main`** _(Bild folgt)_
@@ -1263,7 +1263,7 @@ GitLab → **Settings → Repository → Protected branches**:
 1. Branch: `main`, **Allowed to push: „No one"** (keine direkten Commits!)
 2. **Allowed to merge: Maintainers** (nur über Merge Requests)
 
-Warum? Ohne Protection könnte jemand direkt auf `main` schieben – übers
+Warum? Ohne Protection könnte jemand direkt auf `main` schieben - übers
 `Merge-Request`-Tor kommen nur geprüfte Änderungen durch. Macht auch die
 CI-Variablen erst sicher („Protected" in 6.2 und Branch-Protection gehören
 zusammen).
@@ -1407,14 +1407,14 @@ void loop() {
 }
 ```
 
-In `include/config.h` anlegen – **erst kurz zum Testen, dann der finale Takt**:
+In `include/config.h` anlegen - **erst kurz zum Testen, dann der finale Takt**:
 
 ```cpp
 // ── Testphase: alle 5 Minuten prüfen (siehe 6.7) …
 constexpr unsigned long OTA_CHECK_INTERVAL_MS = 5UL * 60UL * 1000UL;
 ```
 
-Final (so steht es auch in der Referenz-Firmware – drei Konstanten):
+Final (so steht es auch in der Referenz-Firmware - drei Konstanten):
 
 ```cpp
 constexpr unsigned long OTA_INITIAL_DELAY_MS  = 60UL * 1000UL;                 // nach Boot warten
@@ -1424,11 +1424,11 @@ constexpr unsigned long OTA_RETRY_MS          = 5UL * 60UL * 1000UL;           /
 
 > So bleibt der ESP im 24-h-Rhythmus, versucht es nach einem Fehlschlag aber
 > `OTA_RETRY_MS` (5 min) später erneut. Solange du in 6.7 testest, reicht das
-> 5-Minuten-Intervall – du musst nicht bis zum nächsten Tag warten.
+> 5-Minuten-Intervall - du musst nicht bis zum nächsten Tag warten.
 
 **6.7 Test: Pipeline + automatisches Update**
 
-1. `FIRMWARE_VERSION` in `include/config.h` erhöhen – suche die Zeile
+1. `FIRMWARE_VERSION` in `include/config.h` erhöhen - suche die Zeile
    `#define FIRMWARE_VERSION "0.1.0"` (im OTA-Abschnitt von `config.h`) und
    setze z. B. `"0.2.0"`. Nur eine höhere Semver-Nummer löst den OTA-Trigger
    aus!
@@ -1455,7 +1455,7 @@ So weiß man über die Seriell-Ausgabe, ob das Update durchlief.
 
 ```bash
 git add -A
-git commit -m "tutorial: OTA – CI, Package Registry, OtaManager"
+git commit -m "tutorial: OTA - CI, Package Registry, OtaManager"
 git tag T06_01
 git push
 git push --tags
@@ -1470,20 +1470,20 @@ git push --tags
 - [ ] Update-Test: Version erhöhen → Pipeline → serielle Meldung mit neuer Versionsnummer
 - [ ] Commit + Tag `T06_01` gesetzt und gepusht
 
-### 7. Kombinieren – Zustandsautomat & Gesamtsystem
+### 7. Kombinieren - Zustandsautomat & Gesamtsystem
 
 **Ziel:** alle Module in einem **nicht-blockierenden Zustandsautomat**
 zusammenführen: alle 45 s Abfahrten holen und anzeigen, alle 24 h per OTA auf
-neue Firmware prüfen – plus Ereignisse (Button, LDR) sauber eingebunden.
+neue Firmware prüfen - plus Ereignisse (Button, LDR) sauber eingebunden.
 
 **Voraussetzungen**
-- Steps 2–6 umgesetzt: `gpio`/`audio`/`net_manager`/`display_manager`/
+- Steps 2-6 umgesetzt: `gpio`/`audio`/`net_manager`/`display_manager`/
   `display_figures`/`efa_client`/`ota_manager`
 - WLAN + Haltestellen laufen (Schritt 5), OTA-Pipeline steht (Schritt 6)
 
 **7.1 Erst nachdenken: welche Zustände?** _(Bild: State-Diagramm folgt)_
 
-Nicht jede „Aktion" ist ein Zustand – und die Liste ist offen zum Diskutieren:
+Nicht jede „Aktion" ist ein Zustand - und die Liste ist offen zum Diskutieren:
 
 | Kandidat | State oder Aktion? | Begründung |
 | :--- | :--- | :--- |
@@ -1498,7 +1498,7 @@ Nicht jede „Aktion" ist ein Zustand – und die Liste ist offen zum Diskutiere
 | `reconnect` | optionaler State | sauberer Rückweg von überall zu `connect_wifi` |
 
 > Es gibt bewusst **keine** parallelen Zustände: EFA- und OTA-Verkehr nutzen
-> beide TLS-Puffer (ESP8266 hat nur ~40 KB Heap) – nie gleichzeitig.
+> beide TLS-Puffer (ESP8266 hat nur ~40 KB Heap) - nie gleichzeitig.
 > Blockieren nur der Fetch/Update, die `loop()` bleibt sonst nicht-blockierend.
 
 **7.2 Zustandsautomat: `src/main.cpp`**
@@ -1593,7 +1593,7 @@ void loop() {
       if (now - lastFetchMs >= FETCH_INTERVAL_MS) gotoState(State::Fetch);
       // 2) OTA-Check fällig (24 h)?
       if (now - lastOtaCheckMs >= OTA_CHECK_INTERVAL_MS) gotoState(State::CheckUpdate);
-      // 3) Ereignisse: LDR-Dimmen (7.5), Button (7.6) – nicht-blockierend
+      // 3) Ereignisse: LDR-Dimmen (7.5), Button (7.6) - nicht-blockierend
       delay(50);
       break;
     }
@@ -1603,7 +1603,7 @@ void loop() {
 
 > **Warum kein `delay(FETCH_INTERVAL_MS)`?** Dann würde der Button nie
 > abgefragt und das Dimmen nie laufen. Der Zustandsautomat fragt in `Idle`
-> regelmäßig ab, **ob** etwas fällig ist – so bleibt alles nebenläufig.
+> regelmäßig ab, **ob** etwas fällig ist - so bleibt alles nebenläufig.
 
 **7.3 Abfahrten anzeigen (Departure → Board)**
 
@@ -1651,7 +1651,7 @@ while (time(nullptr) < 1700000000 && (millis() - start) < 10000) delay(250);
 
 > Wenn dein vereinfachter EFA-Client aus Schritt 5 noch keine
 > `departureEpoch`/`isRealtime` liefert, übernimm für diesen Schritt den
-> vollständigen Client aus `include/efa_client.h` (Referenz) – er parst die
+> vollständigen Client aus `include/efa_client.h` (Referenz) - er parst die
 > Zeiten bereits.
 
 **7.4 Taktung: 45 s Abfahrten, 24 h Updates**
@@ -1667,18 +1667,18 @@ constexpr unsigned long FETCH_INTERVAL_MS     = 45UL * 1000UL;       // Abfahrte
 ```
 
 > Ablauf in der Referenz: erster OTA-Check `OTA_INITIAL_DELAY_MS` (60 s) nach
-> dem Boot, danach alle 24 h – nach einem Fehlschlag erneut nach
+> dem Boot, danach alle 24 h - nach einem Fehlschlag erneut nach
 > `OTA_RETRY_MS` (5 min). Die Abfahrten kommen alle 45 s.
 
 Optional: **einmal täglich neu starten** (im `CheckUpdate`-State), um
 Heap-Fragmentierung zu vermeiden:
 
 ```cpp
-// nach dem OTA-Check – nur wenn kein Update nötig war:
+// nach dem OTA-Check - nur wenn kein Update nötig war:
 ESP.restart();   // setzt alle Timer zurück, RAM ist frisch
 ```
 
-**7.5 LDR-Dimming (Nachtmodus, Level 3)** – Konzept
+**7.5 LDR-Dimming (Nachtmodus, Level 3)** - Konzept
 
 Im `Idle`-State periodisch (z. B. alle 5 s) den LDR lesen und die
 Display-Helligkeit anpassen:
@@ -1693,7 +1693,7 @@ void updateBrightness() {
   const int ldr = analogRead(PIN_LDR);              // 0..1023
   if (!isDark && ldr < LDR_DARK_THRESHOLD)  isDark = true;   // einschalten
   else if (isDark && ldr > LDR_LIGHT_THRESHOLD) isDark = false; // ausschalten
-  // nur bei Änderung ausgeben/setzen – spart CPU, kein Flackern:
+  // nur bei Änderung ausgeben/setzen - spart CPU, kein Flackern:
   // display.setBrightness(isDark ? 16 : 255);
 }
 ```
@@ -1703,13 +1703,13 @@ void updateBrightness() {
 > schalten. `LDR_LIGHT_THRESHOLD > LDR_DARK_THRESHOLD` erzwingt einen festen
 > Wechselpunkt: Erst deutlich heller wird wieder hell geschaltet.
 
-> **Hinweis für später:** `GPIO16` (BL) kann **kein natives PWM** – sauberes
+> **Hinweis für später:** `GPIO16` (BL) kann **kein natives PWM** - sauberes
 > Dimmen löst die Referenz/du ggf. mit Software-PWM oder digitalem
 > Ein/Aus. Genauigkeit folgt in Level 3-Umsetzung.
 
-**7.6 Button & Einstellungen (Level 4) – Ausblick, später per KI**
+**7.6 Button & Einstellungen (Level 4) - Ausblick, später per KI**
 
-**Nicht-blockierendes Entprellen (`millis()` statt `delay`) – schon jetzt
+**Nicht-blockierendes Entprellen (`millis()` statt `delay`) - schon jetzt
 relevant:** Der Zustandsautomat darf nie blockieren; das simple `delay(250)`
 aus Schritt 3 ist nur für den Mini-Test okay. Skizze (wie `pollButton()` in
 der Referenz-`main.cpp`):
@@ -1736,7 +1736,7 @@ void pollButton() {                  // im Idle-State aufrufen
 Der eigentliche Funktionsumfang bleibt bewusst **unscharf** (wird später mit
 AI-Unterstützung umgesetzt, du implementierst ihn aktuell nicht selbst):
 
-- **kurzer Druck:** Snooze – Piezer-Ton für X min unterdrücken
+- **kurzer Druck:** Snooze - Piezer-Ton für X min unterdrücken
 - **Doppeltipp:** Ton Ein/Aus; Anzeige nur bei Änderung auf dem Display
 - **langer Druck (hold):** Einstellungen betreten/verlassen
 - in den Einstellungen z. B.: **Alarmzeit vor Abfahrt** (wie viele Minuten
@@ -1746,7 +1746,7 @@ AI-Unterstützung umgesetzt, du implementierst ihn aktuell nicht selbst):
 
 ```bash
 git add -A
-git commit -m "tutorial: Kombinieren – Zustandsautomat, 45s/24h-Takt, Dimmen"
+git commit -m "tutorial: Kombinieren - Zustandsautomat, 45s/24h-Takt, Dimmen"
 git tag T07_01
 git push
 git push --tags

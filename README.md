@@ -1,4 +1,4 @@
-# catch-it – DIY-ÖPNV-Abfahrtsmonitor (ESP8266 NodeMCU v1.0)
+# catch-it - DIY-ÖPNV-Abfahrtsmonitor (ESP8266 NodeMCU v1.0)
 
 DIY-Projekt für einen kompakten Desktop-Abfahrtsmonitor mit einem
 **1,9" ST7789 SPI-Display** (170×320 px, Querformat), inspiriert vom
@@ -58,27 +58,27 @@ der Pin passend umkonfiguriert werden (`PIN_GPIO12_FREE`).
 
 | 1,9" ST7789 Pin | Bedeutung | NodeMCU | GPIO | Hinweis |
 | :--- | :--- | :--- | :--- | :--- |
-| `GND` | Masse | `GND` | – | – |
-| `VCC` | Stromversorgung | `3V3` | – | **Nur 3,3 V verwenden** |
+| `GND` | Masse | `GND` | - | - |
+| `VCC` | Stromversorgung | `3V3` | - | **Nur 3,3 V verwenden** |
 | `SCL` / `SCK` | SPI Clock | `D5` | `14` | HW-SPI, fest |
 | `SDA` / `MOSI` | SPI Daten | `D7` | `13` | HW-SPI, fest |
-| `CS` | Chip Select | `D8` | `15` | – |
+| `CS` | Chip Select | `D8` | `15` | - |
 | `DC` / `RS` | Data / Command | `D1` | `5` | Display-Pin: nebeneinander zu D0/BL |
-| `RES` / `RST` | Reset | `RST` | – | `PIN_RST = -1` (Board-Reset, s.u.) |
+| `RES` / `RST` | Reset | `RST` | - | `PIN_RST = -1` (Board-Reset, s.u.) |
 | `BLK` / `BL` | Hintergrundbeleuchtung | `D0` | `16` | Software-Dimming/Aus möglich |
 
 > **Display-Reset (RES):** Liegt am **Hardware-`RST`**-Pin, nicht an einem
-> GPIO (`PIN_RST = -1`). Der Reset passiert ohnehin einmal beim Boot – ein
+> GPIO (`PIN_RST = -1`). Der Reset passiert ohnehin einmal beim Boot - ein
 > eigener GPIO hätte keinen Spielwert.
 >
 > **Backlight (BL):** bleibt auf **GPIO16 (D0)**. Nur so sind Software-Dimmen
 > und Ausschalten möglich (Level 3 Nachtmodus, Level 4 Energiesparen). BL nicht
 > an 3V3 legen, sonst entfallen beide Levels. GPIO16 unterstützt keine
-> Interrupts – für die Backlight unerheblich.
+> Interrupts - für die Backlight unerheblich.
 
 > **Wichtig:** Das Display und die Logikpegel des ST7789 werden mit 3,3 V
 > betrieben, nicht mit 5 V. Die Hintergrundbeleuchtung kann je nach Modul
-> 20–40 mA ziehen — falls `BLK` direkt mehr als ~12 mA braucht (etwa bei Modulen
+> 20-40 mA ziehen — falls `BLK` direkt mehr als ~12 mA braucht (etwa bei Modulen
 > ohne Transistor), einen kleinen N-Kanal-MOSFET/Transistor als Treiber verwenden.
 
 Die Pins lassen sich in `include/config.h` ändern. `GPIO0` ist für den Taster
@@ -86,17 +86,17 @@ vorgesehen und boot-kritisch; `GPIO15` wird als Display-CS verwendet.
 
 ### Bausatz-Komponenten (Ausblick)
 
-Diese Teile gehören zum Kit, sind im Code aber **noch nicht** umgesetzt – sie
+Diese Teile gehören zum Kit, sind im Code aber **noch nicht** umgesetzt - sie
 kommen sukzessive mit den Lernpfad-Levels (siehe AGENTS.md) ins Projekt.
 
 | Komponente | Signal | NodeMCU | GPIO | Level | Hinweis |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Taster** | `SIG` | `D3` | `0` | 1 | gegen `GND`, `INPUT_PULLUP`, interruptfähig |
 | **Piezo-Buzzer** | `PWM` | `D2` | `4` | 1 | passiv, Frequenz via `tone()`; unkritisch |
-| **LDR** (Lichtsensor) | analog | `A0` | `A0` | 3 | nur 0–1,0 V messbar → Teiler auf ~1 V Peak |
+| **LDR** (Lichtsensor) | analog | `A0` | `A0` | 3 | nur 0-1,0 V messbar → Teiler auf ~1 V Peak |
 
-> **A0 – LDR-Hinweis:** A0 ist der **einzige analoge Input** des ESP8266 und
-> misst nur **0–1,0 V** (nicht 3,3 V). Der LDR-Spannungsteiler muss den Peak
+> **A0 - LDR-Hinweis:** A0 ist der **einzige analoge Input** des ESP8266 und
+> misst nur **0-1,0 V** (nicht 3,3 V). Der LDR-Spannungsteiler muss den Peak
 > auf **~1 V** begrenzen, sonst ist ab ~1 V nur noch „voll" messbar.
 
 ### Freie GPIOs für zukünftige Erweiterungen
@@ -105,13 +105,13 @@ Nach Display + Taster/Buzzer bleiben folgende Pins frei & nutzbar:
 
 | Pin | GPIO | Geeignet für | Hinweis |
 | :--- | :--- | :--- | :--- |
-| `A0` | `A0` | **LDR** (analog) | einziger Analog-Input, 0–1 V |
+| `A0` | `A0` | **LDR** (analog) | einziger Analog-Input, 0-1 V |
 | `D6` | `12` | **digitaler Eingang** | Display braucht kein MISO; vor Nutzung als Eingang `pinMode` passend setzen |
 | `D4` | `2` | **digitaler Output** 2 (LED) | Onboard-LED; nicht für Buzzer (blinkt mit) |
 | `D9`/`D10` | `1`/`3` | nur Notfall | seriell TX/RX, nicht belegen |
 
 > Jeder GPIO des ESP8266 (außer `GPIO16`) ist interruptfähig via
-> `attachInterrupt()` – es gibt keine separaten Interrupt-Pins.
+> `attachInterrupt()` - es gibt keine separaten Interrupt-Pins.
 > `GPIO0` (Taster), `GPIO4` (Buzzer) und `GPIO5` (Display-DC) bleiben fest
 > belegt. Der Buzzer liegt auf `GPIO4/D2` statt `GPIO2`, damit die Onboard-LED
 > an `GPIO2` nicht mitblinkt.
@@ -125,8 +125,8 @@ parallel genutzt werden, ohne sich gegenseitig zu stören.
 
 | Gehäuse-Komponente | Anschluss | Hinweis |
 | :--- | :--- | :--- |
-| USB-C-Buchse `VBUS` (5 V) | NodeMCU `VIN` | – |
-| USB-C-Buchse `GND` | NodeMCU `GND` | – |
+| USB-C-Buchse `VBUS` (5 V) | NodeMCU `VIN` | - |
+| USB-C-Buchse `GND` | NodeMCU `GND` | - |
 | Micro-USB | NodeMCU `USB` | nur Flashen/Seriell, frei zugänglich |
 
 > **USB-C-Breakout-Tipp:** Für zuverlässige Stromversorgung per **USB-C auf
@@ -179,11 +179,11 @@ Jumper-Leitungen gilt:
 | Länge | Empfohlener Takt | Hinweis |
 | :--- | :--- | :--- |
 | **≤ 10 cm** | `TFT_SPI_FREQ_WRITE` (20 MHz) | **empfohlen** (im Gehäuse) |
-| 10–20 cm | ~20 MHz | meist ok |
-| 20–30 cm | ~10 MHz | Takt im `config.h` senken |
-| > 30 cm | – | unzuverlässig |
+| 10-20 cm | ~20 MHz | meist ok |
+| 20-30 cm | ~10 MHz | Takt im `config.h` senken |
+| > 30 cm | - | unzuverlässig |
 
-Falls Pixel-Müll oder Flackern auftritt: SCK/MOSI-Serienwiderstand (33–100 Ω)
+Falls Pixel-Müll oder Flackern auftritt: SCK/MOSI-Serienwiderstand (33-100 Ω)
 am ESP-Ende einfügen, `GND` parallel neben SCK führen, Leitungen von der
 WiFi-Antenne (ESP-12E) fernhalten, `TFT_SPI_FREQ_WRITE` stufenweise senken.
 
