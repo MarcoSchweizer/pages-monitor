@@ -65,18 +65,18 @@
 </div>
 
 <table class="clean-table">
-  <tr><td>Display SCK</td><td><code>D5 (GPIO14)</code></td></tr>
-  <tr><td>Display SDA</td><td><code>D7 (GPIO13)</code></td></tr>
-  <tr><td>Display CS</td><td><code>D8 (GPIO15)</code></td></tr>
-  <tr><td>Display DC</td><td><code>D1 (GPIO5)</code></td></tr>
-  <tr><td>Display RES</td><td><code>RST</code> - <code>PIN_RST = -1</code></td></tr>
-  <tr><td>Display BL</td><td><code>D0 (GPIO16)</code></td></tr>
-  <tr><td>Taster</td><td><code>D3 (GPIO0, INPUT_PULLUP)</code></td></tr>
-  <tr><td>Piezo-Buzzer</td><td><code>D2 (GPIO4)</code></td></tr>
-  <tr><td>Lichtsensor (LDR)</td><td><code>A0 (ADC)</code></td></tr>
-  <tr><td>USB C V</td><td><code>VIN</code></td></tr>
-  <tr><td>USB C G</td><td><code>GND</code></td></tr>
-</table>
+        <tr><td>Display SCK</td>        <td><code>GPIO 14</code></td>   <td><code>D5</code></td></tr>
+        <tr><td>Display SDA</td>        <td><code>GPIO 13</code></td>   <td><code>D7</code></td></tr>
+        <tr><td>Display CS</td>         <td><code>GPIO 15</code></td>   <td><code>D8</code></td></tr>
+        <tr><td>Display DC</td>         <td><code>GPIO 5</code></td>    <td><code>D1</code></td></tr>
+        <tr><td>Display RES</td>        <td><code>-1</code></td>        <td><code>RST</code></td></tr>
+        <tr><td>Display BL</td>         <td><code>GPIO 16</code></td>   <td><code>D0</code></td></tr>
+        <tr><td>Taster</td>             <td><code>GPIO 0</code> (INPUT_PULLUP)</td><td><code>D3</code></td></tr>
+        <tr><td>Piezo-Buzzer</td>       <td><code>GPIO 4</code></td>    <td><code>D2</code></td></tr>
+        <tr><td>Lichtsensor (LDR)</td>  <td><code>A0</code></td>        <td><code>A0</code></td></tr>
+        <tr><td>USB C V</td>            <td><code>VIN</code></td>       <td><code>VIN</code></td></tr>
+        <tr><td>USB C G</td>            <td><code>GND</code></td>       <td><code>GND</code></td></tr>
+  </table>
 
 <p class="lead">Verdrahtung auf einen Blick:</p>
 <pre><code>USB-C-Breakout (5,1 kΩ auf CC1/CC2)
@@ -86,7 +86,7 @@
 └──────────┘
 
 NodeMCU v1.0                      ST7789 1,9" 170×320
-┌───────────┐                     ┌──────────┐
+┌───────────┐                    ┌──────────┐
 │ 3V3       ├───────────────────►│ VCC      │
 │ GND       ├───────────────────►│ GND      │
 │ D5 GPIO14 ├───────────────────►│ SCL/SCK  │

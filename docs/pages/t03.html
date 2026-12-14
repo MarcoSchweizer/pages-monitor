@@ -120,7 +120,7 @@ include/secrets.h  # WLAN-Zugangsdaten
 .env               # ggf. API-Keys, ...</code></pre>
     <div class="step-tip">
       <strong>Merke:</strong> <code>include/secrets.h</code> legen wir erst in
-      <strong>Schritt 5</strong> an. Die Ignore-Regel steht aber schon jetzt,
+      <strong>T06</strong> an. Die Ignore-Regel steht aber schon jetzt,
       damit später nichts versehentlich committet wird.
     </div>
     <div class="step-tip">
@@ -153,12 +153,12 @@ include/secrets.h  # WLAN-Zugangsdaten
       der Hardware aus T01:
     </p>
     <pre><code>[env:esp8266]            ; Umgebungs-Name (frei wählbar)
-platform = espressif8266 ; ESP8266-Plattform (nicht ESP32!)
+platform = espressif8266 ; ESP8266-Plattform
 board = nodemcuv2        ; NodeMCU v1.0 (ESP-12E)
 framework = arduino      ; Arduino-Framework
 monitor_speed = 115200   ; Seriell-Monitor Baudrate</code></pre>
     <ul class="check-list">
-      <li><strong><code>platform</code>:</strong> Chip-Familie - hier <strong>ESP8266</strong>, nicht ESP32</li>
+      <li><strong><code>platform</code>:</strong> Chip-Familie - hier <strong>ESP8266</strong> (<code>espressif8266</code>); das Arduino-Framework ist davon getrennt und kommt über <code>framework</code></li>
       <li><strong><code>board</code>:</strong> konkretes Board (<code>nodemcuv2</code> = NodeMCU v1.0); steuert z. B. Flash-Größe und Boot-Einstellungen</li>
       <li><strong><code>framework</code>:</strong> Arduino-Framework - dadurch funktionieren <code>setup()</code>/<code>loop()</code>, <code>Serial</code> &amp; Co. wie vom Arduino bekannt</li>
       <li><strong><code>monitor_speed</code>:</strong> muss zu <code>Serial.begin(115200)</code> im Code passen, sonst erscheint nur „Zeichensalat“</li>

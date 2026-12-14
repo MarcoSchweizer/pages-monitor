@@ -23,6 +23,7 @@
       <li><strong>Konstanten:</strong> SCREAMING_SNAKE als <code>constexpr</code>, Pins <code>PIN_*</code>, Einheiten als Suffix (<code>_MS</code>)</li>
       <li><strong>Keine Magic Numbers:</strong> Pins/Intervalle leben in <code>include/config.h</code></li>
       <li><strong>ISR:</strong> <code>on&lt;Ereignis&gt;()</code>, nur Flag setzen (<code>volatile</code>), Attribut <code>IRAM_ATTR</code></li>
+      <li><strong>Kein <code>delay()</code> in <code>loop()</code>:</strong> Takte über <code>millis()</code>-Differenzen, Ton-Sequenzen nicht-blockierend (<code>audioUpdate()</code>)</li>
     </ul>
   </div>
 </div>
@@ -91,36 +92,73 @@ void gpioSetLed(bool on) {
       Ton-Sequenzen. Warum abstrakte Namen? Der Aufrufer sagt einfach
       „spiel den Bestätigungston“ - welche Noten das sind, erfährt er nicht.
       Klingt die Melodie später anders, ändert sich nur <code>audio.cpp</code>,
-      nicht der Aufrufer. Das <code>delay()</code> hält den Rhythmus ein, weil
-      <code>tone()</code> selbst sofort zurückkehrt.
+      nicht der Aufrufer. Und warum nicht-blockierend? <code>tone()</code>
+      startet den Ton nur und kehrt sofort zurück - ein Hardware-Timer legt
+      den Pin nach der angegebenen Dauer selbst wieder still. Ein
+      <code>delay()</code> für den Rhythmus würde <code>loop()</code> dagegen
+      anhalten: Solange der Ton läuft, würde kein Tastendruck und kein
+      LDR-Wert verarbeitet. Die Sequenz steuert deshalb eine kleine
+      Zustandsmaschine, die <code>audioUpdate()</code> in jedem
+      <code>loop()</code>-Durchlauf weiterschaltet.
     </p>
     <p><code>include/audio.h</code>:</p>
     <pre><code>#pragma once
 #include &lt;Arduino.h&gt;
 
 void audioInit();
-void audioPlayTone(int frequency, int durationMs);
-void audioPlayButtonTone(); // abstrakter Name</code></pre>
+void audioPlayTone(int frequency, int durationMs); // startet den Ton, kehrt sofort zurück
+void audioPlayButtonTone(); // startet die Ton-Sequenz (nicht-blockierend)
+void audioUpdate();         // in loop() rufen: schaltet die Sequenz weiter</code></pre>
     <p><code>src/audio.cpp</code>:</p>
-    <pre><code>#include "audio.h"
+    <pre><code>//ToDo: fill audio.cpp (use gpio.cpp as reference)</code></pre>
+    <details class="spoiler">
+      <summary>🔍 Lösung</summary>
+<pre><code>#include "audio.h"
 #include "config.h"
+
+// Ton-Sequenz des Button-Tons: {Frequenz, Dauer in ms}.
+// Die Melodie liegt NUR hier - der Aufrufer kennt keine Noten.
+constexpr int BUTTON_TONE_NOTES[][2] = {
+  {880, 80},    // Bestätigungston
+  {1175, 120},  // zweiter Ton
+};
+constexpr int BUTTON_TONE_NOTE_COUNT = 2;
+constexpr int BUTTON_TONE_GAP_MS     = 60; // Pause zwischen den Tönen
+
+static int seqIndex = -1;             // -1 = keine Sequenz aktiv
+static unsigned long noteStartMs = 0; // Startzeit des laufenden Tons
 
 void audioInit() {
   pinMode(PIN_BUZZER, OUTPUT);
 }
 
+// Startet einen Ton und kehrt SOFORT zurück: tone() beauftragt intern
+// einen Hardware-Timer, der den Pin nach durationMs selbst stilllegt.
 void audioPlayTone(int frequency, int durationMs) {
   tone(PIN_BUZZER, frequency, durationMs);
-  delay(durationMs + 10);
-  noTone(PIN_BUZZER);
 }
 
-// Abstrakter Name - die eigentliche Melodie liegt NUR hier.
 void audioPlayButtonTone() {
-  audioPlayTone(880, 80);   // Bestätigungston
-  delay(60);
-  audioPlayTone(1175, 120); // zweiter Ton
+  seqIndex = 0;
+  noteStartMs = millis();
+  audioPlayTone(BUTTON_TONE_NOTES[0][0], BUTTON_TONE_NOTES[0][1]);
+}
+
+// In loop() aufrufen: schaltet die Sequenz weiter, sobald der aktuelle
+// Ton samt Pause fertig ist - ganz ohne delay().
+void audioUpdate() {
+  if (seqIndex &lt; 0) return; // keine Sequenz aktiv
+  const unsigned long noteMs = BUTTON_TONE_NOTES[seqIndex][1] + BUTTON_TONE_GAP_MS;
+  if (millis() - noteStartMs &lt; noteMs) return; // Ton läuft noch
+  seqIndex++;
+  if (seqIndex &gt;= BUTTON_TONE_NOTE_COUNT) { // Sequenz zu Ende
+    seqIndex = -1;
+    return;
+  }
+  noteStartMs = millis();
+  audioPlayTone(BUTTON_TONE_NOTES[seqIndex][0], BUTTON_TONE_NOTES[seqIndex][1]);
 }</code></pre>
+    </details>
   </li>
 
   <li class="build-step">
@@ -140,9 +178,7 @@ void setup() {
 }
 
 void loop() {
-  int ldr = gpioReadLdr();
-  Serial.printf("LDR: %d\n", ldr); // ändert sich mit dem Licht
-  delay(500);
+  //ToDo: print LDR readings
 }</code></pre>
     <div class="step-tip">
       <strong>Bestanden, wenn …</strong> der LDR-Wert erscheint und sich ändert,
@@ -158,6 +194,12 @@ void loop() {
         <small>docs/assets/T-04-step-03-ldr.jpg</small>
       </div>
     </div>
+    <details class="spoiler">
+      <summary>🔍 Lösung</summary>
+<pre><code>int ldr = gpioReadLdr();
+Serial.printf("LDR: %d\n", ldr); // ändert sich mit dem Licht
+delay(500); // hier ok - es läuft ja noch nichts anderes parallel</code></pre>
+    </details>
   </li>
 
   <li class="build-step">
@@ -195,7 +237,7 @@ void IRAM_ATTR onButtonPressed() { // ISR: nur Flag setzen!
     <div class="step-tip">
       <strong>Entprellen (Debouncing):</strong> Ein Taster „prellt“ beim
       Ein-/Ausschalten. Für den Anfang genügt das Flag; sauberes Entprellen
-      kommt in T07 / Level 4.
+      kommt in T08 (nicht-blockierend mit <code>millis()</code>).
     </div>
   </li>
 
@@ -209,9 +251,13 @@ void IRAM_ATTR onButtonPressed() { // ISR: nur Flag setzen!
 
 volatile bool buttonHit = false; // wird in der ISR gesetzt
 
+constexpr unsigned long LDR_PRINT_INTERVAL_MS = 500; // Takt der LDR-Ausgabe
+
 void IRAM_ATTR onButtonPressed() { // ISR: nur Flag setzen!
   buttonHit = true;
 }
+
+unsigned long lastLdrPrintMs = 0;
 
 void setup() {
   Serial.begin(115200);
@@ -221,17 +267,29 @@ void setup() {
 }
 
 void loop() {
-  int ldr = gpioReadLdr();
-  Serial.printf("LDR: %d\n", ldr);
+  audioUpdate(); // Ton-Sequenz weiterschalten - läuft parallel zu allem anderen
 
   if (buttonHit) {          // Flag im Hauptprogramm abarbeiten
     buttonHit = false;
     Serial.println("Button gedrückt!");
-    audioPlayButtonTone();  // abstrakter Name aus audio.cpp
+    audioPlayButtonTone();  // startet die Sequenz und kehrt sofort zurück
   }
 
-  delay(100);
+  // LDR-Ausgabe im festen Takt - millis()-Differenz statt delay()
+  if (millis() - lastLdrPrintMs &gt;= LDR_PRINT_INTERVAL_MS) {
+    lastLdrPrintMs = millis();
+    Serial.printf("LDR: %d\n", gpioReadLdr());
+  }
 }</code></pre>
+    <div class="step-tip">
+      <strong>Warum jetzt ohne <code>delay()</code>?</strong> Im LDR-Test oben
+      war <code>delay(500)</code> ok - da lief ja nur eine Aufgabe. Jetzt
+      müssen drei parallel laufen (Ton-Sequenz, Button-Flag, LDR-Takt); ein
+      <code>delay()</code> würde die anderen blockieren. Das Muster ist immer
+      gleich: Zustand merken, <code>millis()</code>-Differenz vergleichen -
+      genau so arbeitet <code>audioUpdate()</code>, und später auch der
+      OTA-/Display-Takt.
+    </div>
     <div class="step-tip">
       <strong>Bestanden, wenn …</strong> jeder Tastendruck eine sichtbare
       Meldung <em>und</em> die Ton-Sequenz aus <code>audio.cpp</code> auslöst -
@@ -275,7 +333,7 @@ git push --tags</code></pre>
   <h3>„Geschafft“ - woran du es erkennst</h3>
   <ul>
     <li><code>gpio.h</code>/<code>gpio.cpp</code> mit Lesen (Button, LDR) und LED-Ausgabe sind angelegt,</li>
-    <li><code>audio.h</code>/<code>audio.cpp</code> mit <code>audioPlayTone()</code> und abstraktem <code>audioPlayButtonTone()</code> sind angelegt,</li>
+    <li><code>audio.h</code>/<code>audio.cpp</code> mit nicht-blockierendem <code>audioPlayTone()</code>/<code>audioPlayButtonTone()</code> und <code>audioUpdate()</code> sind angelegt,</li>
     <li>der LDR-Wert erscheint im Seriell-Monitor und ändert sich mit dem Licht,</li>
     <li>der Button-Druck setzt ein Flag (die ISR bleibt kurz),</li>
     <li>der Button-Druck spielt die Ton-Sequenz aus <code>audio.cpp</code> ab,</li>
