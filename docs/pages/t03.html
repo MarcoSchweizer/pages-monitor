@@ -10,18 +10,15 @@
   <div class="info-box">
     <h3>Voraussetzungen</h3>
     <ul>
-      <li><strong>PlatformIO installiert</strong> - VS-Code-Erweiterung <em>PlatformIO IDE</em> (empfohlen) oder CLI (<code>pip install platformio</code>)</li>
-      <li><strong>USB-Treiber des Boards geprüft</strong> (CP2102 oder CH340, siehe Schritt 1)</li>
-      <li>Schritt 1 (Git) abgeschlossen - du arbeitest auf deinem Branch <code>tutorial</code></li>
+      <li><strong>VS Code installiert</strong></li>
+      <li><strong>USB-Treiber des Boards geprüft</strong> (CP2102 oder CH340 - Links unten)</li>
     </ul>
   </div>
 
   <div class="info-box">
     <h3>Links</h3>
     <ul>
-      <li>PlatformIO installieren: <a href="https://platformio.org/install" target="_blank" rel="noopener">platformio.org/install</a></li>
-      <li>VS Code: <a href="https://code.visualstudio.com/Download" target="_blank" rel="noopener">code.visualstudio.com/Download</a></li>
-      <li>CP2102-Treiber (Silabs, Original-NodeMCU): <a href="https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers" target="_blank" rel="noopener">silabs.com</a></li>
+      <li>CP2102-Treiber (Silicon Labs, Original-NodeMCU): <a href="https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers" target="_blank" rel="noopener">silabs.com</a></li>
       <li>CH340-Treiber (WCH, Clones): <a href="https://www.wch.cn/downloads/CH341SER_EXE.html" target="_blank" rel="noopener">wch.cn</a></li>
     </ul>
   </div>
@@ -36,10 +33,13 @@
   <li class="build-step">
     <h3>Entwicklungsumgebung installieren</h3>
     <p>
-      VS Code installieren, dann im Erweiterungs-Marketplace die
-      <strong>PlatformIO IDE</strong> (Autor: PlatformIO) installieren und VS
-      Code neu starten - danach gibt es unten die Leiste mit den
-      Board-/Upload-Symbolen.
+      VS Code öffnen, dann im Erweiterungs-Marketplace die
+      <strong>PlatformIO IDE</strong> installieren und VS Code neu starten -
+      danach gibt es unten die Leiste mit den Board-/Upload-Symbolen.
+      Warum PlatformIO? Es bündelt Board-Auswahl, Libraries, Build und
+      Seriell-Monitor in einem Werkzeug - und dieselben
+      <code>pio</code>-Befehle nutzt später auch die CI in T07, womit sich
+      lokal und automatisch gebauter Code identisch verhält.
     </p>
     <div class="step-media">
       <img src="assets/T-03-step-01-vscode-pio.jpg"
@@ -54,29 +54,30 @@
   </li>
 
   <li class="build-step">
-    <h3>USB-Treiber prüfen &amp; Port ermitteln</h3>
+    <h3>USB-Treiber prüfen</h3>
     <p>
-      Ohne passenden Treiber findet PlatformIO das Board nicht. Am
-      <strong>Original-NodeMCU</strong> sitzt ein <strong>CP2102</strong>-Chip
-      (Silabs, meist kein Zusatztreiber unter Windows), bei günstigen
-      <strong>Clones</strong> oft ein <strong>CH340</strong> (Treiber von WCH;
-      Linux bringt den <code>ch341</code>-Kernel-Treiber mit).
-    </p>
-    <p>
-      Welcher Chip es ist, verrät die Aufschrift am Board oder der Windows-
-      <strong>Geräte-Manager</strong> unter „Ports (COM &amp; LPT)“.
+      Warum zuerst der Treiber? Ohne ihn findet PlatformIO das Board nicht -
+      Upload und Seriell-Monitor schlagen dann fehl, und man sucht den Fehler
+      am falschen Ende. Welcher Chip verbaut ist, steht als Aufschrift auf dem
+      Board bzw. im Windows-Geräte-Manager unter „Ports (COM &amp; LPT)“:
     </p>
     <ul class="check-list">
-      <li><strong>Windows:</strong> Port merken als <code>COMx</code></li>
-      <li><strong>Linux:</strong> <code>pio device list</code> zeigt <code>/dev/ttyUSB0</code>; bei „Permission denied“: <code>sudo usermod -aG dialout $USER</code> und neu anmelden</li>
+      <li><strong>Original-NodeMCU:</strong> CP2102 - Windows braucht meist keinen Zusatztreiber</li>
+      <li><strong>günstige Clones:</strong> oft CH340 - Treiber von WCH (Link oben)</li>
+      <li><strong>Port merken:</strong> Windows <code>COMx</code>, Linux <code>/dev/ttyUSB0</code> - siehe <code>pio device list</code></li>
     </ul>
+    <p>
+      Linux-Sonderfall: Bei „Permission denied“ den eigenen Nutzer in die
+      Gruppe <code>dialout</code> aufnehmen
+      (<code>sudo usermod -aG dialout $USER</code>) und neu anmelden.
+    </p>
     <div class="step-media">
       <img src="assets/T-03-step-02-treiber.jpg"
-           alt="USB-Treiber im Geräte-Manager"
+           alt="USB-Treiber und Port: Geräte-Manager bzw. pio device list"
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">🔌</span>
-        <strong>Bild folgt - Geräte-Manager / pio device list</strong>
+        <strong>Bild folgt - USB-Treiber/Port (Geräte-Manager)</strong>
         <small>docs/assets/T-03-step-02-treiber.jpg</small>
       </div>
     </div>
@@ -85,7 +86,7 @@
   <li class="build-step">
     <h3>Projektstruktur anlegen</h3>
     <p>
-      Ein PlatformIO-Projekt besteht mindestens aus diesen Ordnern und Dateien:
+      Dein PlatformIO-Projekt soll aus diesen Ordnern und Dateien bestehen:
     </p>
     <pre><code>catch-it/
 ├── platformio.ini   # Projekt-Konfiguration (Board, Framework, Baudrate)
@@ -93,9 +94,9 @@
 ├── include/         # Header/Schnittstellen (config.h)
 ├── lib/             # eigene Bibliotheken (erst mal leer)
 ├── test/            # Unit-Tests (erst mal leer)
-├── .gitignore       # was nie ins Repo soll (siehe Schritt 1)
+├── .gitignore       # was nie ins Repo soll (siehe unten)
 └── README.md        # Projektbeschreibung</code></pre>
-    <p>Windows-CMD (im Projektordner ausführen):</p>
+    <p>Windows-CMD bzw. VS-Code-Terminal (macOS/Linux: <code>touch</code> statt <code>type nul &gt;</code>):</p>
     <pre><code>mkdir catch-it
 cd catch-it
 mkdir src
@@ -107,15 +108,20 @@ type nul &gt; src\main.cpp
 type nul &gt; include\config.h
 type nul &gt; .gitignore
 type nul &gt; README.md</code></pre>
-    <p>Und den minimalen <code>.gitignore</code> anlegen:</p>
+    <p>
+      Dateien mit geheimen oder privaten Daten (WLAN-Zugangsdaten, API-Keys, …)
+      gehören niemals ins Repository - ist etwas erst einmal committet, bleibt
+      es im Verlauf sichtbar. Damit solche Dateien trotzdem lokal liegen
+      dürfen, trägt man sie in die <code>.gitignore</code> ein; Git übergeht
+      sie dann bei jedem <code>git add</code>:
+    </p>
     <pre><code>.pio/              # Build-Artefakte
-include/secrets.h  # Zugangsdaten (Kopie der Vorlage, s. u.)
-.env               # DevContainer-Umgebung</code></pre>
+include/secrets.h  # WLAN-Zugangsdaten
+.env               # ggf. API-Keys, ...</code></pre>
     <div class="step-tip">
-      <strong>Merke:</strong> <code>include/secrets.h</code> entsteht erst in
-      <strong>Schritt 5</strong> als Kopie der Vorlage
-      <code>include/secrets.example.h</code> (die bleibt im Repo - deine Datei mit
-      den echten Zugangsdaten nie!).
+      <strong>Merke:</strong> <code>include/secrets.h</code> legen wir erst in
+      <strong>Schritt 5</strong> an. Die Ignore-Regel steht aber schon jetzt,
+      damit später nichts versehentlich committet wird.
     </div>
     <div class="step-tip">
       <strong>Schneller Weg:</strong> <code>pio project init --board nodemcuv2</code>
@@ -136,7 +142,16 @@ include/secrets.h  # Zugangsdaten (Kopie der Vorlage, s. u.)
 
   <li class="build-step">
     <h3><code>platformio.ini</code> füllen</h3>
-    <p>Den Inhalt der <code>platformio.ini</code> ersetzen:</p>
+    <p>
+      Die <code>platformio.ini</code> ist die zentrale Projekt-Konfiguration:
+      PlatformIO liest sie bei jedem Build und leitet daraus ab, welche
+      Plattform- und Board-Definitionen geladen werden, welcher Compiler mit
+      welchen Einstellungen läuft und wie geflasht bzw. monitort wird. Alles
+      steht in Sektionen (<code>[env:…]</code>) als
+      <code>Schlüssel = Wert</code>; Kommentare beginnen mit <code>;</code>.
+      Für unser Kit reicht eine Umgebung - die vier Werte entsprechen exakt
+      der Hardware aus T01:
+    </p>
     <pre><code>[env:esp8266]            ; Umgebungs-Name (frei wählbar)
 platform = espressif8266 ; ESP8266-Plattform (nicht ESP32!)
 board = nodemcuv2        ; NodeMCU v1.0 (ESP-12E)
@@ -144,27 +159,34 @@ framework = arduino      ; Arduino-Framework
 monitor_speed = 115200   ; Seriell-Monitor Baudrate</code></pre>
     <ul class="check-list">
       <li><strong><code>platform</code>:</strong> Chip-Familie - hier <strong>ESP8266</strong>, nicht ESP32</li>
-      <li><strong><code>board</code>:</strong> konkretes Board (<code>nodemcuv2</code> = NodeMCU v1.0)</li>
-      <li><strong><code>monitor_speed</code>:</strong> muss zu <code>Serial.begin(115200)</code> im Code passen</li>
+      <li><strong><code>board</code>:</strong> konkretes Board (<code>nodemcuv2</code> = NodeMCU v1.0); steuert z. B. Flash-Größe und Boot-Einstellungen</li>
+      <li><strong><code>framework</code>:</strong> Arduino-Framework - dadurch funktionieren <code>setup()</code>/<code>loop()</code>, <code>Serial</code> &amp; Co. wie vom Arduino bekannt</li>
+      <li><strong><code>monitor_speed</code>:</strong> muss zu <code>Serial.begin(115200)</code> im Code passen, sonst erscheint nur „Zeichensalat“</li>
     </ul>
   </li>
 
   <li class="build-step">
     <h3>Hello World schreiben &amp; flashen</h3>
-    <p><code>src/main.cpp</code>:</p>
+    <p>
+      Lege in <code>src/main.cpp</code> ein minimales Programm an.
+      Warum Hello World? Es prüft die komplette Werkzeugkette (Editor →
+      Compiler → Flashen → Seriell-Monitor), ohne dass schon Display- oder
+      Sensor-Verdrahtung eine Fehlerquelle sein kann.
+    </p>
     <pre><code>#include &lt;Arduino.h&gt;
 
 void setup() {
-  Serial.begin(115200);
-  Serial.println("Hello World!");
+  //ToDo: Serielle Ausgabe initiieren
 }
 
 void loop() {
-  // Hier passiert später mehr …
+  // ToDo: Zyklische Ausgabe "Hello World!"
 }</code></pre>
     <p>Kompilieren, flashen und die Ausgabe ansehen:</p>
-    <pre><code>pio run -t upload        # kompilieren + aufs Board flashen
-pio device monitor       # Seriell-Ausgabe ansehen</code></pre>
+    <pre><code>pio run -t upload              # kompilieren + aufs Board flashen
+pio device monitor -b 115200   # Seriell-Ausgabe ansehen (Exit: Strg+C)</code></pre>
+    <p>In einem Rutsch - kompilieren, flashen und Monitor starten:</p>
+    <pre><code>pio run -t upload && pio device monitor -b 115200</code></pre>
     <div class="step-tip">
       <strong>Bestanden, wenn …</strong> im Seriell-Monitor
       <code>Hello World!</code> erscheint. Beim Flashen den Taster an
@@ -180,34 +202,66 @@ pio device monitor       # Seriell-Ausgabe ansehen</code></pre>
         <small>docs/assets/T-03-step-04-hello-world.jpg</small>
       </div>
     </div>
+    <details class="spoiler">
+      <summary>🔍 Lösung</summary>
+<pre><code>#include &lt;Arduino.h&gt;
+
+void setup() {
+  Serial.begin(115200);
+}
+
+void loop() {
+  Serial.println("Hello World!");
+  delay(500);
+}</code></pre>
+    </details>
   </li>
 
   <li class="build-step">
-    <h3><code>include/config.h</code> - Pins selbst eintragen</h3>
+    <h3>Verwendete Pins im Code eintragen</h3>
     <p>
-      Nur die Namen sind vorgegeben - die Pin-Nummern kommen aus dem Schaltplan:
+      Damit du bei einem Hardware-Wechsel nicht alle Zeilen im Code ändern
+      musst, ist es gängige Praxis, Pins nur über Namen zu referenzieren.
+      Alle Belegungen stehen dafür an einem zentralen Ort: der
+      <code>include/config.h</code>. Sie wird per <code>#include</code> in
+      jedem Modul eingebunden und definiert die Pins als
+      <code>constexpr</code>-Konstanten - zur Compilezeit festgelegt und ohne
+      RAM-Verbrauch. Zieht ein Kabel auf ein anderes GPIO, änderst du nur
+      eine Zeile statt den ganzen Code zu durchsuchen.
+    </p>
+    <p>
+      Deine Aufgabe: trage aus der Verdrahtungstabelle aus T01 die
+      GPIO-Nummern ein (ersetze das <code>__</code>) und vergleiche danach
+      mit der Lösung:
     </p>
     <pre><code>#pragma once
 #include &lt;Arduino.h&gt;
 
 // Display (ST7789, SPI)
-constexpr int PIN_CS     = ; // Chip Select - ??
-constexpr int PIN_DC     = ; // Data/Command - ??
-constexpr int PIN_BL     = ; // Backlight - ??
+constexpr int PIN_SCK     = __;
+constexpr int PIN_MOSI    = __;
+constexpr int PIN_MISO    = __;
+constexpr int PIN_CS      = __;
+constexpr int PIN_DC      = __;
+constexpr int PIN_RST     = __;
+constexpr int PIN_BL      = __;
 // Peripherie
-constexpr int PIN_BUTTON = ; // Taster - ??
-constexpr int PIN_BUZZER = ; // passiver Piezo - ??
-constexpr int PIN_LDR    = ; // Lichtsensor (analog) - ??</code></pre>
-    <div class="step-tip">Erst selbst eintragen - erst danach die Lösung öffnen:</div>
+constexpr int PIN_BUTTON  = __;
+constexpr int PIN_BUZZER  = __;
+constexpr int PIN_LDR     = __;</code></pre>
     <details class="spoiler">
-      <summary>🔍 Lösung (erst nach eigenem Versuch öffnen)</summary>
+      <summary>🔍 Lösung</summary>
       <table class="clean-table">
-        <tr><td><code>PIN_CS</code></td><td><code>D8</code></td><td><code>GPIO 15</code></td></tr>
-        <tr><td><code>PIN_DC</code></td><td><code>D1</code></td><td><code>GPIO 5</code> - nicht D6/GPIO12 (frei für andere Zwecke)</td></tr>
-        <tr><td><code>PIN_BL</code></td><td><code>D0</code></td><td><code>GPIO 16</code> - Software-Dimmen möglich</td></tr>
-        <tr><td><code>PIN_BUTTON</code></td><td><code>D3</code></td><td><code>GPIO 0</code> - boot-kritisch, <code>INPUT_PULLUP</code></td></tr>
-        <tr><td><code>PIN_BUZZER</code></td><td><code>D2</code></td><td><code>GPIO 4</code> - passiver Piezo</td></tr>
-        <tr><td><code>PIN_LDR</code></td><td><code>A0</code></td><td>analog - nur 0-1 V (Teiler)</td></tr>
+        <tr><td><code>PIN_SCK</code></td>     <td><code>14</code></td>  <td><code>D5</code></td></tr>
+        <tr><td><code>PIN_MOSI</code></td>    <td><code>13</code></td>  <td><code>D7</code></td></tr>
+        <tr><td><code>PIN_MISO</code></td>    <td><code>-1</code></td>  <td><code>N/C</code></td></tr>
+        <tr><td><code>PIN_CS</code></td>      <td><code>15</code></td>  <td><code>D8</code></td></tr>
+        <tr><td><code>PIN_DC</code></td>      <td><code>5</code></td>   <td><code>D1</code></td></tr>
+        <tr><td><code>PIN_RST</code></td>     <td><code>-1</code></td>  <td><code>N/C</code></td></tr>
+        <tr><td><code>PIN_BL</code></td>      <td><code>16</code></td>  <td><code>D0</code></td></tr>
+        <tr><td><code>PIN_BUTTON</code></td>  <td><code>0</code></td>   <td><code>D3</code></td></tr>
+        <tr><td><code>PIN_BUZZER</code></td>  <td><code>4</code></td>   <td><code>D2</code></td></tr>
+        <tr><td><code>PIN_LDR</code></td>     <td><code>A0</code></td>  <td><code>A0</code></td></tr>
       </table>
     </details>
   </li>
@@ -216,14 +270,19 @@ constexpr int PIN_LDR    = ; // Lichtsensor (analog) - ??</code></pre>
     <h3>Commit &amp; Tag</h3>
     <p>Den Zwischenstand sichern:</p>
     <pre><code>git add -A
-git commit -m "tutorial: PIO-Setup, Hello World, config.h"
+git commit -m "t03: PIO-Setup, Hello World, config.h"
 git tag T03_01
 git push
 git push --tags</code></pre>
     <div class="step-tip">
-      Der Tag <code>T03_01</code> markiert den fertigen Zwischenstand von Schritt 2.
-      Konvention <code>TXX_YY</code>: XX = Schritt-Nummer, YY = laufende Nummer.
+      Der Tag <code>T03_01</code> markiert den fertigen Zwischenstand dieses
+      Moduls. Konvention <code>TXX_YY</code>: <code>XX</code> = Modul-Nummer
+      (hier T03), <code>YY</code> = laufende Nummer innerhalb des Moduls.
     </div>
+    <p>
+      Anstelle der Befehle kannst du auch in VS Code über die
+      Source-Control-Leiste committen und pushen (wie in T02 gezeigt).
+    </p>
   </li>
 </ol>
 

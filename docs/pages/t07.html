@@ -1,33 +1,43 @@
-<h2>Automatische Updates per Funk (GitLab CI + OTA)</h2>
+<h2>Automatische Updates per Funk (GitHub Actions + OTA)</h2>
 <p class="lead">
-  Ab jetzt bleibt das Gehäuse zu: GitLab baut bei jedem Push eine neue Firmware
-  und legt sie in der Package Registry ab - das Board prüft regelmäßig auf eine
-  neuere Version und aktualisiert sich <strong>ohne USB-Kabel</strong> (OTA).
+  Ab jetzt bleibt das Gehäuse zu: GitHub baut bei jedem Push eine neue
+  Firmware (Actions-Workflow) und veröffentlicht sie als Release - das Board
+  prüft regelmäßig auf eine neuere Version und aktualisiert sich
+  <strong>ohne USB-Kabel</strong> (OTA).
 </p>
 
 <div class="step-tip">
-  <strong>Warum OTA vor Schritt 7?</strong> Sobald die Pipeline läuft, landen
-  alle weiteren Änderungen (auch aus Schritt 7) per Merge Request + Pipeline auf
-  dem Board - und nie wieder per USB-Kabel.
+  <strong>Warum OTA vor T08?</strong> Sobald der Workflow läuft, landen alle
+  weiteren Änderungen (auch aus T08) per Pull Request + Workflow auf dem
+  Board - und nie wieder per USB-Kabel.
+</div>
+
+<div class="step-tip">
+  <strong>Hinweis (Prototyp):</strong> Der laufende Prototyp ist noch auf dem
+  KIT-GitLab beheimatet (<code>.gitlab-ci.yml</code>, Package-Registry).
+  Diese Anleitung zeigt den Zielstand für das Kit: <strong>GitHub
+  Actions</strong> bauen, <strong>GitHub Releases</strong> liefern die
+  Firmware. Vorteil: Für ein öffentliches Repo braucht der ESP für den
+  OTA-Download <strong>keine</strong> Zugangsdaten - ein Deploy-Token
+  entfällt komplett.
 </div>
 
 <div class="two-col-cards">
   <div class="info-box">
     <h3>Voraussetzungen</h3>
     <ul>
-      <li>Schritt 5 abgeschlossen - <code>net_manager.h/.cpp</code> läuft</li>
-      <li><strong>GitLab-Projekt</strong> mit <code>main</code>-Branch im Zugriff</li>
-      <li><code>secrets.h</code> hat Platz für GitLab-Zugangsdaten (<code>GITLAB_HOST</code>, <code>PROJECT_ID</code>, <code>DEPLOY_USER</code>, <code>DEPLOY_TOKEN</code> …)</li>
+      <li>T06 abgeschlossen - <code>net_manager.h/.cpp</code> läuft</li>
+      <li><strong>GitHub-Repo</strong> mit <code>main</code>-Branch im Zugriff</li>
+      <li><code>secrets.h</code> braucht nur WLAN - keine OTA-Zugangsdaten</li>
     </ul>
   </div>
 
   <div class="info-box">
     <h3>Dateien in diesem Modul</h3>
     <ul>
-      <li><code>.gitlab-ci.yml</code> - Pipeline (build + publish)</li>
+      <li><code>.github/workflows/build.yml</code> - Workflow (build + Release)</li>
       <li><code>ota_manager.h/.cpp</code> - OTA-Handler (Version vergleichen, flashen)</li>
-      <li><code>include/secrets.h</code> - GitLab-Zugangsdaten + WLAN</li>
-      <li><code>include/config.h</code> - <code>FIRMWARE_VERSION</code>, <code>OTA_*</code>-Intervalle</li>
+      <li><code>include/config.h</code> - <code>FIRMWARE_VERSION</code>, <code>OTA_REPO</code>, <code>OTA_*</code>-Intervalle</li>
       <li><code>src/main.cpp</code> - regelmäßiger OTA-Check</li>
     </ul>
   </div>
@@ -40,174 +50,147 @@
 <ol class="build-steps">
 
   <li class="build-step">
-    <h3>Deploy-Token in GitLab erstellen</h3>
+    <h3>WLAN-Secrets in GitHub hinterlegen</h3>
     <p>
-      GitLab → dein Projekt → <strong>Settings → Repository → Deploy tokens</strong>:
-    </p>
-    <ol>
-      <li>Name z. B. <code>esp8266-ota</code></li>
-      <li>Scopes: <strong><code>read_package_registry</code></strong> (nur Lesen - nie <code>write_*</code>!)</li>
-      <li><strong>Generate</strong>. Der Token wird nur <strong>einmal</strong> angezeigt → sofort kopieren.</li>
-    </ol>
-    <p>Der Token dient nur dem OTA-Download aus der Package Registry.</p>
-    <div class="step-media">
-      <img src="assets/T-07-step-01-deploy-token.jpg"
-           alt="Deploy-Token in GitLab erstellen"
-           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
-      <div class="media-placeholder">
-        <span class="placeholder-icon">🔑</span>
-        <strong>Bild folgt - Deploy-Token (GitLab-UI)</strong>
-        <small>docs/assets/T-07-step-01-deploy-token.jpg</small>
-      </div>
-    </div>
-  </li>
-
-  <li class="build-step">
-    <h3>CI/CD-Variablen hinterlegen</h3>
-    <p>
-      GitLab → <strong>Settings → CI/CD → Variables</strong>:
+      Warum Secrets? Die WLAN-Zugangsdaten stehen nur in den Actions-Secrets -
+      nie im Repository. GitHub → dein Repo → <strong>Settings → Secrets and
+      variables → Actions</strong> → <strong>New repository secret</strong>:
     </p>
     <table class="clean-table">
-      <tr><td><code>DEPLOY_USER</code></td><td><code>gitlab+deploy-token-XXXX</code> (aus Schritt 1)</td></tr>
-      <tr><td><code>DEPLOY_TOKEN</code></td><td><code>gldt-…</code> (aus Schritt 1)</td></tr>
       <tr><td><code>WIFI_SSID</code></td><td>dein WLAN</td></tr>
       <tr><td><code>WIFI_PASSWORD</code></td><td>dein WLAN-Passwort</td></tr>
     </table>
     <div class="step-tip">
-      <strong>„Protected“-Häkchen setzen!</strong> Dann stehen die Variablen nur
-      auf geschützten Branches (z. B. <code>main</code>) zur Verfügung - genau
-      das wollen wir. Geschützte Variablen sind die Grundlage, dass in der CI
-      <code>secrets.h</code> aus Variablen erzeugt werden kann.
+      <strong>Achtung:</strong> Die gebaute <code>firmware.bin</code> enthält
+      die Zugangsdaten trotzdem im Binary. Veröffentliche die Releases daher
+      mit Bedacht - z. B. in einem privaten Repo (dann braucht der ESP für den
+      Download allerdings einen Token) oder mit einem separaten Gast-/IoT-WLAN.
     </div>
     <div class="step-media">
-      <img src="assets/T-07-step-02-ci-variablen.jpg"
-           alt="CI/CD-Variablen in GitLab"
+      <img src="assets/T-07-step-01-secrets.jpg"
+           alt="Actions-Secrets in GitHub anlegen"
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
-        <span class="placeholder-icon">🧾</span>
-        <strong>Bild folgt - CI/CD-Variablen (GitLab-UI)</strong>
-        <small>docs/assets/T-07-step-02-ci-variablen.jpg</small>
+        <span class="placeholder-icon">🔑</span>
+        <strong>Bild folgt - Repository secrets (GitHub-UI)</strong>
+        <small>docs/assets/T-07-step-01-secrets.jpg</small>
       </div>
     </div>
   </li>
 
   <li class="build-step">
-    <h3>CI-Pipeline: <code>.gitlab-ci.yml</code> anlegen</h3>
+    <h3>CI-Workflow: <code>.github/workflows/build.yml</code> anlegen</h3>
     <p>
-      Auf <code>main</code> wird die Firmware gebaut und als generisches Paket
-      <code>esp8266-firmware</code> mit <code>firmware.bin</code> +
+      Auf <code>main</code> wird die Firmware gebaut und als Release
+      <code>v&lt;VERSION&gt;</code> mit <code>firmware.bin</code> +
       <code>version.txt</code> veröffentlicht:
     </p>
-    <pre><code>stages:
-  - build
-  - deploy
+    <pre><code>name: build
 
-variables:
-  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
-  PLATFORMIO_CORE_DIR: "$CI_PROJECT_DIR/.cache/platformio"
+on:
+  push:
+    branches: [main]
 
-cache:
-  paths:
-    - .cache/pip
-    - .cache/platformio
+permissions:
+  contents: write   # Release erstellen/aktualisieren
 
-build_firmware:
-  stage: build
-  image: python:3.11-slim
-  rules:
-    - if: $CI_COMMIT_BRANCH == "main"
-  before_script:
-    - pip install -U platformio
-    - mkdir -p include
-    - |
-      cat &lt;&lt; EOF &gt; include/secrets.h
-      #pragma once
-      #define WIFI_SSID     "${WIFI_SSID}"
-      #define WIFI_PASSWORD "${WIFI_PASSWORD}"
-      #define GITLAB_HOST   "${CI_SERVER_HOST}"
-      #define PROJECT_ID    "${CI_PROJECT_ID}"
-      #define DEPLOY_USER   "${DEPLOY_USER}"
-      #define DEPLOY_TOKEN  "${DEPLOY_TOKEN}"
-      EOF
-  script:
-    - pio run -e firmware
-    - VERSION=$(sed -n 's/.*FIRMWARE_VERSION "\([^"]*\)".*/\1/p' include/config.h)
-    - echo "$VERSION" &gt; version.txt
-    - cp .pio/build/firmware/firmware.bin firmware.bin
-  artifacts:
-    paths:
-      - firmware.bin
-      - version.txt
-    expire_in: 1 hour
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
 
-publish_ota:
-  stage: deploy
-  image: curlimages/curl:latest
-  rules:
-    - if: $CI_COMMIT_BRANCH == "main"
-  needs:
-    - build_firmware
-  script:
-    - |
-      curl --fail --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
-           --header "Deduplicate: false" \
-           --upload-file version.txt \
-           "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/esp8266-firmware/latest/version.txt"
-    - |
-      curl --fail --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
-           --header "Deduplicate: false" \
-           --upload-file firmware.bin \
-           "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/esp8266-firmware/latest/firmware.bin"</code></pre>
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: PlatformIO installieren
+        run: pip install -U platformio
+
+      - name: secrets.h aus den Actions-Secrets erzeugen
+        env:
+          WIFI_SSID: ${{ secrets.WIFI_SSID }}
+          WIFI_PASSWORD: ${{ secrets.WIFI_PASSWORD }}
+        run: |
+          mkdir -p include
+          cat &gt; include/secrets.h &lt;&lt;EOF
+          #pragma once
+          #define WIFI_SSID     "${WIFI_SSID}"
+          #define WIFI_PASSWORD "${WIFI_PASSWORD}"
+          EOF
+
+      - name: Bauen
+        run: pio run -e firmware
+
+      - name: Version auslesen
+        run: |
+          VERSION=$(sed -n 's/.*FIRMWARE_VERSION "\([^"]*\)".*/\1/p' include/config.h)
+          echo "$VERSION" &gt; version.txt
+          echo "VERSION=$VERSION" &gt;&gt; "$GITHUB_ENV"
+
+      - name: Release veröffentlichen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "v$VERSION" &gt; /dev/null 2&gt;&amp;1; then
+            gh release upload "v$VERSION" firmware.bin version.txt --clobber
+          else
+            gh release create "v$VERSION" firmware.bin version.txt \
+              --title "Firmware v$VERSION" \
+              --notes "Automatischer Build von main" \
+              --latest
+          fi</code></pre>
     <div class="step-tip">
-      Die CI liest die Version direkt aus <code>config.h</code>
-      (<code>FIRMWARE_VERSION</code>) und erzeugt <code>secrets.h</code> aus den
-      CI-Variablen - kein Zugangsdaten-Commit nötig. Erster Lauf: Push auf
-      <code>main</code> → Pipeline in <strong>Build → Pipelines</strong> prüfen.
-    </div>
-    <div class="step-tip">
-      Die Referenz-Pipeline im Repo baut zusätzlich einen <code>dev</code>-Kanal
-      (Paket <code>esp8266-firmware-dev</code>) - der Lernstand hier zeigt die
-      schlanke Basisversion für <code>main</code>.
+      Der Workflow liest die Version direkt aus <code>config.h</code>
+      (<code>FIRMWARE_VERSION</code>) und erzeugt <code>secrets.h</code> aus
+      den Actions-Secrets - kein Zugangsdaten-Commit nötig. Existiert das
+      Release zur Version schon, werden nur die Assets überschrieben
+      (<code>--clobber</code>). Erster Lauf: Push auf <code>main</code> → Run
+      im <strong>Actions</strong>-Tab prüfen; das Release erscheint unter
+      <strong>Releases</strong>.
     </div>
     <div class="step-media">
-      <img src="assets/T-07-step-03-pipeline.jpg"
-           alt="Grüner Pipeline-Lauf in GitLab"
+      <img src="assets/T-07-step-02-pipeline.jpg"
+           alt="Grüner Actions-Run in GitHub"
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">🚀</span>
-        <strong>Bild folgt - Pipeline-Lauf (grün)</strong>
-        <small>docs/assets/T-07-step-03-pipeline.jpg</small>
+        <strong>Bild folgt - Actions-Run (grün)</strong>
+        <small>docs/assets/T-07-step-02-pipeline.jpg</small>
       </div>
     </div>
   </li>
 
   <li class="build-step">
-    <h3>Branch-Protection für <code>main</code></h3>
+    <h3>Branch-Schutz für <code>main</code></h3>
     <p>
-      GitLab → <strong>Settings → Repository → Protected branches</strong>:
+      GitHub → <strong>Settings → Branches</strong> → <strong>Add branch
+      protection rule</strong> (klassisch) oder <strong>Rules → Rulesets</strong>:
     </p>
     <ul class="check-list">
-      <li>Branch: <code>main</code>, <strong>Allowed to push: „No one“</strong> - keine direkten Commits!</li>
-      <li><strong>Allowed to merge: Maintainers</strong> - nur über Merge Requests</li>
+      <li>Branch name pattern: <code>main</code>, <strong>Require a pull request before merging</strong> - keine direkten Commits!</li>
+      <li>Optional: <strong>Require approvals</strong> - ein zweiter Blick drauf.</li>
     </ul>
     <p>
-      Ohne Protection könnte jemand direkt auf <code>main</code> schieben -
-      übers Merge-Request-Tor kommen nur geprüfte Änderungen durch. Zusammen mit
-      den „Protected“-Variablen aus Schritt 2 sind erst beide Bausteine sicher.
+      Ohne Schutz könnte jemand direkt auf <code>main</code> schieben - übers
+      Pull-Request-Tor kommen nur geprüfte Änderungen durch. Für öffentliche
+      Repos ist der Branch-Schutz kostenlos; auf dem Free-Plan privater Repos
+      fehlt er - dann die Disziplin „nie direkt auf <code>main</code> pushen“
+      beibehalten.
     </p>
     <div class="step-tip">
       <strong>Ab jetzt der normale Workflow:</strong> eigenen Branch anlegen,
-      Änderungen committen, <strong>Merge Request</strong> auf <code>main</code>
-      erstellen, erst nach Review mergen.
+      Änderungen committen, <strong>Pull Request</strong> auf
+      <code>main</code> erstellen, erst nach Review mergen.
     </div>
     <div class="step-media">
-      <img src="assets/T-07-step-04-branch-protection.jpg"
-           alt="Branch-Protection in GitLab"
+      <img src="assets/T-07-step-03-branch-protection.jpg"
+           alt="Branch-Schutz in GitHub"
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">🛡️</span>
-        <strong>Bild folgt - Protected branches (GitLab-UI)</strong>
-        <small>docs/assets/T-07-step-04-branch-protection.jpg</small>
+        <strong>Bild folgt - Branch protection (GitHub-UI)</strong>
+        <small>docs/assets/T-07-step-03-branch-protection.jpg</small>
       </div>
     </div>
   </li>
@@ -231,17 +214,15 @@ private:
     <p><code>src/ota_manager.cpp</code>:</p>
     <pre><code>#include "ota_manager.h"
 #include "config.h"
-#include "secrets.h"
 
 #include &lt;ESP8266HTTPClient.h&gt;
 #include &lt;ESP8266httpUpdate.h&gt;
 #include &lt;WiFiClientSecure.h&gt;
 
-// Pfad in der GitLab Package Registry: esp8266-firmware/latest/&lt;datei&gt;
+// Stabile URL ins aktuelle GitHub Release: releases/latest/download/&lt;datei&gt;
 String OtaManager::registryUrl(const char* file) const {
-  return "https://" + String(GITLAB_HOST) +
-         "/api/v4/projects/" + String(PROJECT_ID) +
-         "/packages/generic/" + String(OTA_PACKAGE) + "/latest/" + file;
+  return "https://github.com/" + String(OTA_REPO) +
+         "/releases/latest/download/" + file;
 }
 
 bool OtaManager::remoteVersionIsNewer(const String&amp; remote) const {
@@ -262,9 +243,10 @@ bool OtaManager::checkAndApply() {
   client.setInsecure();
 
   // 1) kleine version.txt holen und vergleichen
+  // "latest/download" leitet weiter -&gt; Redirects strikt folgen
   HTTPClient http;
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   http.setTimeout(9000);
-  http.setAuthorization(DEPLOY_USER, DEPLOY_TOKEN);
   if (!http.begin(client, registryUrl("version.txt"))) {
     _lastError = "HTTP begin fehlgeschlagen"; return false;
   }
@@ -292,7 +274,6 @@ bool OtaManager::checkAndApply() {
   HTTPClient httpBin;
   httpBin.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   httpBin.setTimeout(30000);
-  httpBin.setAuthorization(DEPLOY_USER, DEPLOY_TOKEN);
   if (!httpBin.begin(binClient, registryUrl("firmware.bin"))) {
     _lastError = "Firmware-Download nicht moeglich"; return false;
   }
@@ -314,10 +295,13 @@ bool OtaManager::checkAndApply() {
   <li class="build-step">
     <h3>Intervall festlegen &amp; in <code>main.cpp</code> einbinden</h3>
     <p>
-      In <code>include/config.h</code> anlegen - <strong>erst kurz zum Testen</strong>,
-      dann der finale Takt:
+      In <code>include/config.h</code> anlegen - <strong>erst kurz zum
+      Testen</strong>, dann der finale Takt:
     </p>
-    <pre><code>// ── Testphase: alle 5 Minuten prüfen (siehe 6.7) …
+    <pre><code>// ── OTA (GitHub Releases) ────────────────────────────────────
+constexpr const char* OTA_REPO = "DEIN-NAME/catch-it";   // owner/repo
+
+// ── Testphase: alle 5 Minuten prüfen (siehe Schritt 6) …
 constexpr unsigned long OTA_CHECK_INTERVAL_MS = 5UL * 60UL * 1000UL;</code></pre>
     <p>Final (so steht es auch in der Referenz-Firmware - drei Konstanten):</p>
     <pre><code>constexpr unsigned long OTA_INITIAL_DELAY_MS  = 60UL * 1000UL;                 // nach Boot warten
@@ -351,30 +335,33 @@ void loop() {
   delay(1000);
 }</code></pre>
     <div class="step-tip">
-      So bleibt der ESP im 24-h-Rhythmus, versucht es nach einem Fehlschlag aber
-      <code>OTA_RETRY_MS</code> (5 min) später erneut. Solange du in Schritt 7
-      testest, reicht das 5-Minuten-Intervall - du musst nicht bis zum nächsten
-      Tag warten.
+      <code>OTA_REPO</code> ersetzt im Zielstand <code>GITLAB_HOST</code>/
+      <code>PROJECT_ID</code>/<code>OTA_PACKAGE</code> - der Wert muss zur
+      Repo-URL passen (<code>owner/repo</code>), sonst findet der ESP kein
+      Release. So bleibt der ESP im 24-h-Rhythmus, versucht es nach einem
+      Fehlschlag aber <code>OTA_RETRY_MS</code> (5 min) später erneut. Solange
+      du in Schritt 6 testest, reicht das 5-Minuten-Intervall - du musst nicht
+      bis zum nächsten Tag warten.
     </div>
   </li>
 
   <li class="build-step">
-    <h3>Test: Pipeline + automatisches Update</h3>
+    <h3>Test: Workflow + automatisches Update</h3>
     <ol>
       <li>
         <code>FIRMWARE_VERSION</code> in <code>include/config.h</code> erhöhen -
         suche die Zeile <code>#define FIRMWARE_VERSION "0.1.0"</code> (im
         OTA-Abschnitt von <code>config.h</code>) und setze z. B.
-        <code>"0.2.0"</code>. <strong>Nur</strong> eine höhere Semver-Nummer löst
-        den OTA-Trigger aus!
+        <code>"0.2.0"</code>. <strong>Nur</strong> eine höhere Semver-Nummer
+        löst den OTA-Trigger aus!
       </li>
-      <li>Änderung über einen <strong>Merge Request</strong> auf <code>main</code> mergen (Schritt 4!) → Pipeline läuft.</li>
-      <li>In der Pipeline: <code>build_firmware</code> und <code>publish_ota</code> werden grün.</li>
+      <li>Änderung über einen <strong>Pull Request</strong> auf <code>main</code> mergen (Schritt 3!) → Workflow läuft.</li>
+      <li>Im <strong>Actions</strong>-Tab wird der Run grün; unter <strong>Releases</strong> erscheint <code>v0.2.0</code> mit <code>firmware.bin</code> + <code>version.txt</code>.</li>
       <li>Auf dem Board im Seriell-Monitor beobachten:</li>
     </ol>
     <pre><code>[OTA] Pruefe auf Update …
 [OTA] aktuell (0.1.0 = 0.1.0)      ← nichts Neues
-… (Firmware erscheint in der Registry)
+… (Firmware erscheint als Release auf GitHub)
 [OTA] Update 0.1.0 -&gt; 0.2.0        ← lädt &amp; flasht, Reboot
 Firmware-Version: 0.2.0            ← nach dem Neustart</code></pre>
     <div class="step-tip">
@@ -385,13 +372,13 @@ Firmware-Version: 0.2.0            ← nach dem Neustart</code></pre>
       (Semver-Vergleich).
     </div>
     <div class="step-media">
-      <img src="assets/T-07-step-07-ota-update.jpg"
+      <img src="assets/T-07-step-04-ota-update.jpg"
            alt="OTA-Update im Seriell-Monitor"
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">📡</span>
         <strong>Bild folgt - „[OTA] Update …“ im Monitor</strong>
-        <small>docs/assets/T-07-step-07-ota-update.jpg</small>
+        <small>docs/assets/T-07-step-04-ota-update.jpg</small>
       </div>
     </div>
   </li>
@@ -400,10 +387,19 @@ Firmware-Version: 0.2.0            ← nach dem Neustart</code></pre>
     <h3>Commit &amp; Tag</h3>
     <p>Den Zwischenstand sichern:</p>
     <pre><code>git add -A
-git commit -m "tutorial: OTA - CI, Package Registry, OtaManager"
+git commit -m "t07: OTA - GitHub Actions, Releases, OtaManager"
 git tag T07_01
 git push
 git push --tags</code></pre>
+    <div class="step-tip">
+      Der Tag <code>T07_01</code> markiert den fertigen Zwischenstand dieses
+      Moduls. Konvention <code>TXX_YY</code>: <code>XX</code> = Modul-Nummer
+      (hier T07), <code>YY</code> = laufende Nummer innerhalb des Moduls.
+    </div>
+    <p>
+      Anstelle der Befehle kannst du auch in VS Code über die
+      Source-Control-Leiste committen und pushen (wie in T02 gezeigt).
+    </p>
   </li>
 </ol>
 
@@ -412,12 +408,11 @@ git push --tags</code></pre>
 <div class="task-card">
   <h3>„Geschafft“ - woran du es erkennst</h3>
   <ul>
-    <li>Deploy-Token (<code>read_package_registry</code>) erstellt und gesichert,</li>
-    <li>CI/CD-Variablen (<code>DEPLOY_USER</code>, <code>DEPLOY_TOKEN</code>, <code>WIFI_*</code>) mit „Protected“ angelegt,</li>
-    <li><code>.gitlab-ci.yml</code> angelegt; die Pipeline baut + veröffentlicht <code>firmware.bin</code>/<code>version.txt</code>,</li>
-    <li>Branch-Protection für <code>main</code> aktiv (kein Direkt-Push, nur Merge Requests),</li>
+    <li>WLAN-Secrets (<code>WIFI_SSID</code>, <code>WIFI_PASSWORD</code>) als Repository secrets angelegt,</li>
+    <li><code>.github/workflows/build.yml</code> angelegt; der Workflow baut + veröffentlicht ein Release mit <code>firmware.bin</code>/<code>version.txt</code>,</li>
+    <li>Branch-Schutz für <code>main</code> aktiv (kein Direkt-Push, nur Pull Requests),</li>
     <li><code>ota_manager.h/.cpp</code> kompiliert; Nutzung über <code>net_manager</code>,</li>
-    <li>Update-Test bestanden: Version erhöhen → Pipeline → serielle Meldung mit neuer Versionsnummer,</li>
+    <li>Update-Test bestanden: Version erhöhen → Workflow → serielle Meldung mit neuer Versionsnummer,</li>
     <li>Commit + Tag <code>T07_01</code> gesetzt und gepusht.</li>
   </ul>
   <p class="lead">

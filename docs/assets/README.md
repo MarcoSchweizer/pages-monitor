@@ -1,9 +1,9 @@
 # Grafiken & Bilder
 
-Alle Bilder der Website liegen in diesem Ordner **`docs/assets/`** - GitLab
-Pages veröffentlicht `docs/` komplett nach `public/` (siehe `.gitlab-ci.yml`,
-Job `pages`). Relative Pfade wie `assets/…` in den Seiten-Fragmenten greifen
-also hier.
+Alle Bilder der Website liegen in diesem Ordner **`docs/assets/`** - GitHub
+Pages veröffentlicht `docs/` komplett (im Prototyp derzeit noch über
+KIT-GitLab Pages, siehe `.gitlab-ci.yml`, Job `pages`). Relative Pfade wie
+`assets/…` in den Seiten-Fragmenten greifen also hier.
 
 ## Konventionen
 
@@ -31,7 +31,7 @@ mit dem passenden Namen hier einlegen**, der Platzhalter verschwindet dann
 | `M-04-buzzer.jpg` | Buzzer aktiv - Audio-/GPIO-Test (T04) |
 | `M-05-display.jpg` | Display aktiv - erstes Bild auf dem Panel (T05) |
 | `M-06-eta.jpg` | Live-Abfahrten - VVS-EFA-API (T06) |
-| `M-07-ota.jpg` | OTA - Funk-Updates über GitLab-CI (T07) |
+| `M-07-ota.jpg` | OTA - Funk-Updates über GitHub Actions (T07) |
 | `M-08-komplett.jpg` | Komplett - fertiger Abfahrtsmonitor (T08) |
 
 Die Zuordnung Station → Etappe steht im Dashboard-Code
@@ -55,14 +55,14 @@ diese Namen zu (Platzhalter verschwindet, sobald die Datei liegt):
 
 ## Dateien (T02 - Git & Repo)
 
-Screenshots der GitLab-UI (Fork, Clone-URL, Merge Request); Terminal-Schritte
-kommen ohne Bild aus:
+Screenshots der GitHub-UI (New repository, Clone-URL, Pull Request);
+Terminal-Schritte kommen ohne Bild aus:
 
 | Datei | Inhalt |
 | :--- | :--- |
-| `T-02-step-01-fork.jpg` | Fork-Button im Vorlagen-Repo (GitLab-UI) |
-| `T-02-step-03-clone.jpg` | Clone-URL kopieren (GitLab-UI) |
-| `T-02-step-08-merge-request.jpg` | Merge Request `tutorial` → `main` (GitLab-UI) |
+| `T-02-step-01-repo.jpg` | New repository (GitHub-UI) |
+| `T-02-step-02-clone.jpg` | Clone-URL kopieren (GitHub-UI) |
+| `T-02-step-08-pull-request.jpg` | Pull Request `tutorial` → `main` (GitHub-UI) |
 
 ## Dateien (T03 - PlatformIO & Struktur)
 
@@ -104,17 +104,16 @@ Screenshots aus Terminal/Seriell-Monitor:
 | `T-06-step-05-stopfinder.jpg` | PowerShell-Ausgabe: `stopId` ermitteln |
 | `T-06-step-09-abfahrten.jpg` | „Geladen: n Abfahrten“ + gefilterte Zeilen |
 
-## Dateien (T07 - GitLab CI & OTA)
+## Dateien (T07 - GitHub Actions & OTA)
 
-Screenshots aus der GitLab-UI und vom Seriell-Monitor:
+Screenshots aus der GitHub-UI und vom Seriell-Monitor:
 
 | Datei | Inhalt |
 | :--- | :--- |
-| `T-07-step-01-deploy-token.jpg` | Deploy-Token erstellen (Settings → Repository) |
-| `T-07-step-02-ci-variablen.jpg` | CI/CD-Variablen (Settings → CI/CD) |
-| `T-07-step-03-pipeline.jpg` | Pipeline-Lauf grün (Build → Pipelines) |
-| `T-07-step-04-branch-protection.jpg` | Protected branches (Settings → Repository) |
-| `T-07-step-07-ota-update.jpg` | Seriell-Monitor: „[OTA] Update …“ + neue Version |
+| `T-07-step-01-secrets.jpg` | Repository secrets anlegen (Settings → Secrets and variables → Actions) |
+| `T-07-step-02-pipeline.jpg` | Actions-Run grün (Actions-Tab) + Release unter Releases |
+| `T-07-step-03-branch-protection.jpg` | Branch protection rule (Settings → Branches) |
+| `T-07-step-04-ota-update.jpg` | Seriell-Monitor: „[OTA] Update …“ + neue Version |
 
 ## Dateien (T08 - Alles kombinieren)
 

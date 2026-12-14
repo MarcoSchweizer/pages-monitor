@@ -2,15 +2,15 @@
 <p class="lead">
   Jetzt bekommt das Kit ein Gesicht: Du bindest LovyanGFX ein, baust ein
   eigenes Display-Modul, testest Farben, zeichnest Bus- und Bahn-Symbole und
-  endest mit einer statischen Abfahrtsanzeige auf dem 1,9″-Panel.
+  baust zum Schluss eine statische Abfahrtsanzeige auf dem 1,9″-Panel.
 </p>
 
 <div class="two-col-cards">
   <div class="info-box">
     <h3>Voraussetzungen</h3>
     <ul>
-      <li>Schritt 3 abgeschlossen - <code>config.h</code> mit Pins ausgefüllt</li>
-      <li>Display verdrahtet laut README: <code>CS/D5</code>, <code>DC/D1</code>, <code>BL/D0</code>, SCK/MOSI fest auf <code>D5/D7</code></li>
+      <li>T03 abgeschlossen - <code>config.h</code> mit Pins ausgefüllt</li>
+      <li>Display verdrahtet laut T01: <code>CS/D8</code>, <code>DC/D1</code>, <code>BL/D0</code>, SCK/MOSI fest auf <code>D5/D7</code></li>
       <li>Display-RES am Board-<code>RST</code> (<code>PIN_RST = -1</code>)</li>
     </ul>
   </div>
@@ -54,24 +54,33 @@ lib_deps =
   <li class="build-step">
     <h3>Display-Abschnitt in <code>config.h</code> ergänzen</h3>
     <p>
-      CS/DC/BL kennst du aus Schritt 2.4 - hier kommen SPI, Reset und die
-      Panel-Geometrie dazu:
+      CS/DC/BL kennst du aus T03 - hier kommen SPI, Reset, die
+      Panel-Geometrie und die Farben dazu:
     </p>
     <pre><code>// ===== Display (ST7789 170x320, SPI) =====
 // SPI-Bus (HW-SPI, fest)
 constexpr int PIN_SCK  = 14; // D5 (fest)
 constexpr int PIN_MOSI = 13; // D7 (fest)
 constexpr int PIN_MISO = -1; // kein MISO nötig
-// Steuerleitungen (aus 2.4 übernehmen!)
-constexpr int PIN_DC   = ; // ?? D/C - Lösung: 5 (D1)
-constexpr int PIN_CS   = ; // ?? Chip Select - Lösung: 15 (D8)
+// Steuerleitungen (aus T03 übernehmen!)
+constexpr int PIN_DC   = __; // ?? D/C
+constexpr int PIN_CS   = __; // ?? Chip Select
 constexpr int PIN_RST  = -1; // RES am HW-RST
-constexpr int PIN_BL   = ; // ?? Backlight - Lösung: 16 (D0)
+constexpr int PIN_BL   = __; // ?? Backlight
 // GPIO12 nach SPI-Init freigeben (für spätere Nutzung)
 constexpr int PIN_GPIO12_FREE = 12;
 
 // SPI-Takt (8 MHz stabil für Dupont-Verdrahtung)
 constexpr int TFT_SPI_FREQ = 8000000;
+
+// Farben als RGB565 (5 Bit Rot, 6 Bit Grün, 5 Bit Blau - genau das
+// 16-Bit-Format, das der ST7789 per SPI empfängt; deshalb uint16_t)
+constexpr uint16_t COL_BLACK  = 0x0000;
+constexpr uint16_t COL_WHITE  = 0xFFFF;
+constexpr uint16_t COL_RED    = 0xF800;
+constexpr uint16_t COL_GREEN  = 0x07E0;
+constexpr uint16_t COL_BLUE   = 0x001F;
+constexpr uint16_t COL_YELLOW = 0xFFE0;
 
 // Panel-Geometrie (Treiber 240x320, sichtbar 170x320)
 constexpr int TFT_MEM_WIDTH  = 240;
@@ -83,7 +92,7 @@ constexpr int TFT_OFFSET_Y   = 0;
 constexpr bool TFT_INVERT    = true;
 constexpr bool TFT_RGB_ORDER = false;
 constexpr int  TFT_ROTATION  = 1; // Querformat</code></pre>
-    <div class="step-tip">Erst selbst eintragen - erst danach die Lösung öffnen:</div>
+    <div class="step-tip">Erst selbst eintragen, dann die Lösung öffnen:</div>
     <details class="spoiler">
       <summary>🔍 Lösung (erst nach eigenem Versuch öffnen)</summary>
       <table class="clean-table">
@@ -96,6 +105,16 @@ constexpr int  TFT_ROTATION  = 1; // Querformat</code></pre>
 
   <li class="build-step">
     <h3>Display-Modul bauen (<code>display_manager.h</code> / <code>.cpp</code>)</h3>
+    <p>
+      Warum eine Klasse? Sie kapselt das komplette Panel-Setup
+      (LovyanGFX-Bus- und Panel-Konfiguration) hinter einer kleinen
+      Oberfläche: <code>main.cpp</code> ruft später nur noch
+      <code>init()</code>, <code>clear()</code> und die Zeichenfunktionen
+      auf, ohne etwas von LovyanGFX zu wissen. Der Name folgt der
+      Konvention: <code>DisplayManager</code> (PascalCase mit
+      Rollen-Suffix), Methoden camelCase, Member mit führendem
+      Unterstrich.
+    </p>
     <p><code>include/display_manager.h</code>:</p>
     <pre><code>#pragma once
 #include &lt;Arduino.h&gt;
@@ -141,7 +160,7 @@ public:
     p.pin_cs       = PIN_CS;
     p.pin_rst      = PIN_RST;
     p.memory_width = TFT_MEM_WIDTH;
-    p.memory_height= TFT_MEM_HEIGHT;
+    p.memory_height = TFT_MEM_HEIGHT;
     p.panel_width  = TFT_WIDTH;
     p.panel_height = TFT_HEIGHT;
     p.offset_x     = TFT_OFFSET_X;
@@ -325,7 +344,7 @@ void loop() {
       <strong>Design-Tipp:</strong> Ein komplettes Layout (Badge + Ziel +
       Minuten) rendert die Referenz in ein Zeilen-Sprite
       (<code>drawDepartureRow</code>/<code>renderBoard</code>) - das ergibt
-      flackerarmes Scrollen. Das gestalten wir in Schritt 7.
+      flackerarmes Scrollen. Das gestalten wir in T08.
     </div>
     <div class="step-media">
       <img src="assets/T-05-step-06-board.jpg"
@@ -343,10 +362,19 @@ void loop() {
     <h3>Commit &amp; Tag</h3>
     <p>Den Zwischenstand sichern:</p>
     <pre><code>git add -A
-git commit -m "tutorial: Display - LovyanGFX, Farbtest, Symbole, statisches Board"
+git commit -m "t05: Display - LovyanGFX, Farbtest, Symbole, statisches Board"
 git tag T05_01
 git push
 git push --tags</code></pre>
+    <div class="step-tip">
+      Der Tag <code>T05_01</code> markiert den fertigen Zwischenstand dieses
+      Moduls. Konvention <code>TXX_YY</code>: <code>XX</code> = Modul-Nummer
+      (hier T05), <code>YY</code> = laufende Nummer innerhalb des Moduls.
+    </div>
+    <p>
+      Anstelle der Befehle kannst du auch in VS Code über die
+      Source-Control-Leiste committen und pushen (wie in T02 gezeigt).
+    </p>
   </li>
 </ol>
 

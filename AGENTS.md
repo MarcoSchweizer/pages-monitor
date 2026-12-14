@@ -22,7 +22,7 @@ Kit-Ziel ist der **VVS** (Stuttgart-Fils), z. B. „Sielmingen, Kantstraße“.
 - **Begründe Schritte.** Insbesondere wenn mehrere Optionen existieren, kurz
   erläutern, warum die gewählte Lösung gewählt wurde.
 - **Niemals `include/secrets.h` oder `.env` committen.** Diese enthalten reale
-  Zugangsdaten (WLAN, GitLab-Deploy-Token) und sind per `.gitignore` geschützt.
+  Zugangsdaten (WLAN, CI-/OTA-Zugangsdaten) und sind per `.gitignore` geschützt.
   Werte nur über die Vorlage `include/secrets.example.h` anlegen.
 - **Ziel-Hardware ist der ESP8266 NodeMCU v1.0.** Nicht mit dem früher
   dokumentierten ESP32-C3/S3 vermischen; die Firmware ist ein reiner
@@ -30,6 +30,11 @@ Kit-Ziel ist der **VVS** (Stuttgart-Fils), z. B. „Sielmingen, Kantstraße“.
 - **Verbund wird über Konfiguration abgebildet**, nicht über fest verdrahtete
   Haltestellen im Code. KVV-Referenz siehe `include/config.h` — hier sind die
   Haltestellen/Linien/Richtungen als Daten hinterlegt (nicht hart gecodet).
+- **Tutorial/Kit läuft über GitHub.** Anleitung (`tutorial.md`, `docs/pages`)
+  und Kit-Workflow gehen von GitHub aus: eigenes Repo, Pull Requests,
+  GitHub Actions + GitHub Releases für OTA. Der laufende Prototyp ist noch auf
+  dem KIT-GitLab beheimatet (`.gitlab-ci.yml`, `GITLAB_HOST`/`PROJECT_ID` im
+  Code) - beim Kit-Release auf `.github/workflows/` + Releases portieren.
 
 ### Build / Flash / Monitor
 
@@ -125,6 +130,28 @@ des Boards wird ab Level 1 eingebaut.
 - Freie Pins für Erweiterungen: `A0` (LDR), `GPIO12/D6` und `GPIO2/D4` (digital).
   `TX(1)`/`RX(3)` nur als Notfall, seriell belegt. Fest belegt: `GPIO0` (Taster),
   `GPIO4` (Buzzer), `GPIO5` (Display-DC).
+
+## Code-Konventionen
+
+Gilt für die Firmware und alle Tutorial-Code-Blöcke (die Kit-Lösung soll
+wörtlich dem Tutorial folgen):
+
+- **Dateien:** snake_case; ein Modul = `include/<modul>.h` +
+  `src/<modul>.cpp` (z. B. `gpio`, `audio`, `net_manager`). Eigene Header
+  mit `#include "gpio.h"` einbinden, System-Header mit spitzen Klammern.
+- **Freie Funktionen (frühe Module):** `<modul><Verb>[Objekt]()` in
+  camelCase - `gpioInit()`, `gpioReadButton()`, `audioPlayTone()`. Das Verb
+  sagt, was passiert (Init/Read/Set/Play).
+- **Klassen:** PascalCase mit Rollen-Suffix (`DisplayManager`,
+  `NetManager`, `EfaClient`, `OtaManager`); Methoden camelCase
+  (`checkAndApply()`); Member mit führendem Unterstrich (`_lastError`).
+- **Konstanten:** SCREAMING_SNAKE als `constexpr` (kein `#define`); Pins als
+  `PIN_<FUNKTION>` mit GPIO-Nummer (`-1` = nicht beschaltet); Einheit als
+  Suffix (`OTA_CHECK_INTERVAL_MS`); Display-Panel `TFT_*`. Keine Magic
+  Numbers - Hardware-Bezug gehört in `include/config.h`.
+- **ISR:** `on<Ereignis>()`, so kurz wie möglich (nur `volatile`-Flag
+  setzen), Attribut `IRAM_ATTR` (nicht das veraltete `ICACHE_RAM_ATTR`).
+- **Sprache:** Bezeichner englisch, Kommentare deutsch.
 
 ## Architektur-Hinweis
 

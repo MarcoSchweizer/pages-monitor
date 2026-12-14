@@ -10,7 +10,7 @@ document.addEventListener("DOMContentLoaded", () => {
     t04:        { kicker: "Modul 4 • Sensorik & Aktorik",    title: "T04 - Hardware-Tests",         isCatchIt: true },
     t05:        { kicker: "Modul 5 • Grafik & UI",           title: "T05 - Display & Design",       isCatchIt: true },
     t06:        { kicker: "Modul 6 • Live-Daten & JSON",     title: "T06 - VVS EFA-API",            isCatchIt: true },
-    t07:        { kicker: "Modul 7 • DevOps & Funk-Updates", title: "T07 - GitLab CI & OTA",        isCatchIt: true },
+    t07:        { kicker: "Modul 7 • DevOps & Funk-Updates", title: "T07 - GitHub Actions & OTA",   isCatchIt: true },
     t08:        { kicker: "Modul 8 • Endprodukt",            title: "T08 - Alles kombinieren",      isCatchIt: true }
   };
 
@@ -63,8 +63,8 @@ document.addEventListener("DOMContentLoaded", () => {
       id: 6, emoji: "📡", label: "OTA", module: "t07",
       img: "assets/M-07-ota.jpg",
       title: "Updates per Funk (OTA)",
-      desc: "Die GitLab-CI baut die Firmware und legt sie in der Package Registry ab - das Modell prüft täglich auf neue Versionen und aktualisiert sich ohne USB-Kabel.",
-      cta: "Zur Etappe T07 - GitLab CI & OTA →",
+      desc: "Der GitHub-Actions-Workflow baut die Firmware und veröffentlicht sie als Release - das Board prüft täglich auf neue Versionen und aktualisiert sich ohne USB-Kabel.",
+      cta: "Zur Etappe T07 - GitHub Actions & OTA →",
     },
     {
       id: 7, emoji: "🌟", label: "Komplett", module: "t08",

@@ -1,9 +1,9 @@
 <h2>Repository einrichten &amp; erster Commit</h2>
 <p class="lead">
   Mit Git sicherst du jeden funktionierenden Stand - so kannst du mutig
-  experimentieren und jederzeit zurück. In 9 Schritten klonst du das Kit,
-  machst deinen ersten Commit und lernst Branches, Merge Requests und Tags
-  kennen.
+  experimentieren und jederzeit zurück. In 9 Schritten erstellst du dein
+  eigenes Repo auf GitHub, klonst es, machst deinen ersten Commit und lernst
+  Branches, Pull Requests und Tags kennen.
 </p>
 
 <div class="two-col-cards">
@@ -11,8 +11,7 @@
     <h3>Voraussetzungen</h3>
     <ul style="list-style: none; padding-left: 0;">
       <li><label><input type="checkbox"> <strong>Git lokal installiert</strong> (Kommandozeile erreichbar)</label></li>
-      <li><label><input type="checkbox"> <strong>Account auf GitLab</strong> (oder GitHub) mit HTTPS-Zugangsdaten (Token)</label></li>
-      <li><label><input type="checkbox"> <strong>Zugriff auf das Vorlagen-Repo</strong> - per Fork oder Template</label></li>
+      <li><label><input type="checkbox"> <strong>Account auf GitHub</strong> mit HTTPS-Zugangsdaten (Personal Access Token)</label></li>
       <li><label><input type="checkbox"> <strong>VSCode</strong></label></li>
     </ul>
   </div>
@@ -22,16 +21,16 @@
     <ul>
       <li>Git installieren: <a href="https://git-scm.com/downloads" target="_blank" rel="noopener">git-scm.com/downloads</a></li>
       <li>Git-Grundlagen (offizielles Buch, deutsch): <a href="https://git-scm.com/book/de/v2" target="_blank" rel="noopener">git-scm.com/book/de/v2</a></li>
-      <li>GitLab-Tutorials (offizielle Doku): <a href="https://docs.gitlab.com/ee/tutorials/" target="_blank" rel="noopener">docs.gitlab.com/ee/tutorials</a></li>
+      <li>GitHub-Grundlagen (offizielle Doku, deutsch): <a href="https://docs.github.com/de/get-started" target="_blank" rel="noopener">docs.github.com/de/get-started</a></li>
     </ul>
   </div>
 </div>
 
 <div class="step-tip">
-  <strong>GitHub statt GitLab?</strong> Kein Problem fürs Lernen - alle
-  Git-Befehle sind identisch. Ein <em>Merge Request</em> (GitLab) heißt bei
-  GitHub <em>Pull Request</em>. Nur <strong>Schritt 6</strong> (CI/OTA) ist
-  GitLab-spezifisch; für die Schritte 1-5 spielt die Plattform keine Rolle.
+  <strong>Anmelden per Token:</strong> Beim Push über HTTPS akzeptiert GitHub
+  kein Konto-Passwort - du brauchst einen <em>Personal Access Token</em>
+  (GitHub → Settings → Developer settings → Personal access tokens). Diesen
+  gibst du statt des Passworts ein, wenn Git nach Zugangsdaten fragt.
 </div>
 
 <hr class="divider" />
@@ -43,26 +42,45 @@
   <li class="build-step">
     <h3>Repository erstellen</h3>
     <p>
-      In GitLab oben rechts auf <strong>„New project“</strong> klicken und ein
-      neues Repository anlegen. Ich empfehle, das Vorlagen-Repo zu nutzen
-      (per <strong>Fork</strong> oder <strong>„Use template“</strong>): Du
-      startest mit einem funktionierenden Stand inklusive
-      <code>starter</code>-Branch und kannst später Updates vom Original
-      ziehen. Lege das Projekt am besten schon jetzt mit
-      <strong>README</strong> und <strong>.gitignore</strong> an
-      (beides optional - wir können sie später bequem über Git ergänzen).
+      Auf <strong>github.com</strong> oben rechts über das
+      <strong>„+“</strong>-Menü <strong>„New repository“</strong> wählen und
+      ein neues Repository anlegen (z. B. <code>catch-it</code>). Lege das
+      Projekt am besten schon jetzt mit <strong>README</strong> und
+      <strong>.gitignore</strong> an.
     </p>
     <div class="step-media">
-      <img src="assets/T-02-step-01-fork.jpg"
-           alt="Fork-Button im GitLab-Vorlagen-Repo"
+      <img src="assets/T-02-step-01-repo.jpg"
+           alt="New repository in der GitHub-UI"
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">🍴</span>
-        <strong>Bild folgt - Fork-Button (GitLab-UI)</strong>
-        <small>docs/assets/T-02-step-01-fork.jpg</small>
+        <strong>Bild folgt - New repository (GitHub-UI)</strong>
+        <small>docs/assets/T-02-step-01-repo.jpg</small>
       </div>
     </div>
   </li>
+
+  <li class="build-step">
+    <h3>Lokal klonen (HTTPS)</h3>
+    <p>
+      Die HTTPS-URL aus dem grünen <strong>Code</strong>-Button deines Repos
+      kopieren und das Repo lokal klonen. Beim ersten Push wirst du nach
+      Benutzername/Token gefragt.
+    </p>
+    <pre><code>git clone &lt;DEINE-CLONE-URL&gt;
+cd catch-it</code></pre>
+    <div class="step-media">
+      <img src="assets/T-02-step-02-clone.jpg"
+           alt="Clone-URL aus der GitHub-Oberfläche kopieren"
+           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+      <div class="media-placeholder">
+        <span class="placeholder-icon">📋</span>
+        <strong>Bild folgt - Clone-URL (GitHub-UI)</strong>
+        <small>docs/assets/T-02-step-02-clone.jpg</small>
+      </div>
+    </div>
+  </li>
+
 
   <li class="build-step">
     <h3>Git-Identität setzen</h3>
@@ -72,28 +90,8 @@
       gib die beiden Befehle ein:
     </p>
     <pre><code>git config user.name "Dein Name"
-git config user.email "deine@email.de"</code></pre>
-  </li>
-
-  <li class="build-step">
-    <h3>Lokal klonen (HTTPS)</h3>
-    <p>
-      Die HTTPS-URL aus dem <strong>Clone-Button</strong> deines Forks kopieren
-      und das Repo lokal klonen. Beim ersten Push wirst du nach
-      Benutzername/Token gefragt.
-    </p>
-    <pre><code>git clone &lt;DEINE-FORK-URL&gt;
-cd catch-it</code></pre>
-    <div class="step-media">
-      <img src="assets/T-02-step-03-clone.jpg"
-           alt="Clone-URL aus der GitLab-Oberfläche kopieren"
-           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
-      <div class="media-placeholder">
-        <span class="placeholder-icon">📋</span>
-        <strong>Bild folgt - Clone-URL (GitLab-UI)</strong>
-        <small>docs/assets/T-02-step-03-clone.jpg</small>
-      </div>
-    </div>
+      git config user.email "deine@email.de"
+    </code></pre>
   </li>
 
   <li class="build-step">
@@ -153,10 +151,10 @@ git commit -m "docs: erste Notiz"</code></pre>
   <li class="build-step">
     <h3>Zurück in <code>main</code> mergen</h3>
     <p>
-      <strong>Variante A - per Merge Request (empfohlen):</strong> In der
-      GitLab-UI einen Merge Request von <code>tutorial</code> nach
-      <code>main</code> anlegen und mergen. Meist schlägt GitLab das direkt
-      auf der Startseite deines Repos oben blau vor.
+      <strong>Variante A - per Pull Request (empfohlen):</strong> Auf GitHub
+      einen Pull Request von <code>tutorial</code> nach <code>main</code>
+      anlegen und mergen. Meist schlägt GitHub das direkt auf der Startseite
+      deines Repos oben gelb vor („Compare &amp; pull request“).
     </p>
     <p>
       <strong>Variante B - lokal:</strong>
@@ -166,13 +164,13 @@ git pull
 git merge tutorial
 git push</code></pre>
     <div class="step-media">
-      <img src="assets/T-02-step-08-merge-request.jpg"
-           alt="Merge Request in der GitLab-UI"
+      <img src="assets/T-02-step-08-pull-request.jpg"
+           alt="Pull Request in der GitHub-UI"
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">🔀</span>
-        <strong>Bild folgt - Merge Request (GitLab-UI)</strong>
-        <small>docs/assets/T-02-step-08-merge-request.jpg</small>
+        <strong>Bild folgt - Pull Request (GitHub-UI)</strong>
+        <small>docs/assets/T-02-step-08-pull-request.jpg</small>
       </div>
     </div>
   </li>
@@ -192,7 +190,7 @@ git push --tags</code></pre>
 
 <details class="spoiler">
   <summary>📋 Alle Git-Befehle von T02 auf einen Blick</summary>
-  <pre><code>git clone &lt;DEINE-FORK-URL&gt;
+  <pre><code>git clone &lt;DEINE-CLONE-URL&gt;
 cd catch-it
 git config user.name "Dein Name"
 git config user.email "deine@email.de"
@@ -201,7 +199,7 @@ git checkout -b tutorial
 git add README.md
 git commit -m "docs: erste Notiz"
 git push -u origin tutorial
-# Merge Request anlegen ODER lokal:
+# Pull Request anlegen ODER lokal:
 git checkout main
 git pull
 git merge tutorial
@@ -213,7 +211,7 @@ git push --tags</code></pre>
 <div class="task-card">
   <h3>„Geschafft“ - woran du es erkennst</h3>
   <ul>
-    <li>ein lokaler Clone deines Forks existiert,</li>
+    <li>ein lokaler Clone deines Repos existiert,</li>
     <li>die Git-Identität (Name + E-Mail) gesetzt ist,</li>
     <li>der eigene Branch <code>tutorial</code> angelegt und gepusht wurde,</li>
     <li>die README-Änderung committet und zurück in <code>main</code> gemergt ist.</li>

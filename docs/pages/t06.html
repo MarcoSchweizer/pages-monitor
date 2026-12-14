@@ -9,7 +9,7 @@
   <div class="info-box">
     <h3>Voraussetzungen</h3>
     <ul>
-      <li>Schritt 4 abgeschlossen - das Projekt baut und läuft</li>
+      <li>T05 abgeschlossen - das Projekt baut und läuft</li>
       <li>Board in WLAN-Reichweite</li>
       <li>Zugangsdaten für dein WLAN liegen bereit</li>
     </ul>
@@ -35,8 +35,10 @@
 
   <li class="build-step">
     <h3><code>secrets.h</code> anlegen &amp; <code>.gitignore</code> prüfen</h3>
-    <p>Die Zugangsdaten (WLAN, später OTA-Token) kommen in eine ignorierte Datei:</p>
-    <pre><code>copy include\secrets.example.h include\secrets.h</code></pre>
+    <p>Die WLAN-Zugangsdaten kommen in eine ignorierte Datei - mehr braucht
+    es für T07 nicht, der OTA-Download läuft später ohne Token:</p>
+    <pre><code>copy include\secrets.example.h include\secrets.h   # Windows
+# macOS/Linux: cp include/secrets.example.h include/secrets.h</code></pre>
     <p>Dann in <code>include/secrets.h</code> das WLAN eintragen:</p>
     <pre><code>#define WIFI_SSID     "dein-wlan"
 #define WIFI_PASSWORD "dein-passwort"</code></pre>
@@ -62,7 +64,7 @@
   <li class="build-step">
     <h3>Gemeinsames WLAN-Modul (<code>net_manager.h</code> / <code>.cpp</code>)</h3>
     <p>
-      WLAN braucht auch OTA (Schritt 6) - deshalb liegt der Verbindungs-Code in
+      WLAN braucht auch OTA (T07) - deshalb liegt der Verbindungs-Code in
       einem eigenen Modul statt in <code>main.cpp</code>.
     </p>
     <p><code>include/net_manager.h</code>:</p>
@@ -145,6 +147,9 @@ void loop() {
 $r.locations | ForEach-Object { "$($_.name)`tstopId=$($_.properties.stopId)`tid=$($_.id)" }</code></pre>
     <p>Ausgabe z. B.:</p>
     <pre><code>Sielmingen, Kantstraße   stopId=5002033   id=de:08116:2033</code></pre>
+    <p>macOS/Linux-Alternative (curl + python3):</p>
+    <pre><code>curl -s 'https://www3.vvs.de/mngvvs/XML_STOPFINDER_REQUEST?outputFormat=rapidJSON&amp;type_sf=any&amp;name_sf=Sielmingen%20Kantstra%C3%9Fe' \
+  | python3 -m json.tool | grep -E '"id"|"name"|stopId'</code></pre>
     <div class="step-tip">
       In <code>config.h</code> kommt die <strong>numerische <code>stopId</code></strong>
       (ohne <code>de:</code>-Präfix) in den <code>STATIONS[]</code>-Eintrag -
@@ -195,7 +200,7 @@ $r.locations | ForEach-Object { "$($_.name)`tstopId=$($_.properties.stopId)`tid=
     <p>
       Der ESP8266 hat <strong>keine Uhr</strong> - die Systemzeit muss nach dem
       WLAN-Verbinden per NTP geholt werden. Für die Seriell-Ausgabe in Schritt 9
-      noch nicht zwingend, aber Schritt 7 (Minuten im Board) braucht sie. Also
+      noch nicht zwingend, aber T08 (Minuten im Board) braucht sie. Also
       jetzt schon einbauen:
     </p>
     <pre><code>// Nach erfolgreichem WLAN (im setup bzw. nach net.connectWifi()):
@@ -216,6 +221,13 @@ Serial.printf("Systemzeit: %s", ctime(&amp;now));</code></pre>
 
   <li class="build-step">
     <h3>EFA-Client bauen (<code>efa_client.h</code> / <code>.cpp</code>)</h3>
+    <p>
+      Der Client kapselt den kompletten API-Abruf: URL bauen, HTTPS-Anfrage,
+      JSON parsen und filtern. Wichtigste Regel dabei: Die Antwort wird
+      <strong>stückweise gelesen</strong>, nie mit <code>getString()</code>
+      über TLS - große Antworten brechen auf dem ESP8266 sonst ab (wenig
+      SRAM, chunked Transfer).
+    </p>
     <p><code>include/efa_client.h</code>:</p>
     <pre><code>#pragma once
 #include &lt;Arduino.h&gt;
@@ -349,7 +361,7 @@ void loop() {
 
   std::vector&lt;Departure&gt; deps;
   if (efa.fetchDepartures(deps)) {                       // JSON geladen?
-    Serial.printf("Geladen: %zu Abfahrten\n", deps.size());
+    Serial.printf("Geladen: %d Abfahrten\n", (int)deps.size());
     for (const Departure&amp; d : deps) {                    // gefilterte Zeilen
       Serial.printf("  [%s] Linie %s -&gt; %s (%s)\n",
                     d.stationCode.c_str(), d.line.c_str(),
@@ -381,14 +393,19 @@ void loop() {
     <h3>Commit &amp; Tag</h3>
     <p>Den Zwischenstand sichern:</p>
     <pre><code>git add -A
-git commit -m "tutorial: EFA - secrets, Stopfinder, JSON-Fetch &amp; Filter"
+git commit -m "t06: EFA - secrets, Stopfinder, JSON-Fetch, Filter"
 git tag T06_01
 git push
 git push --tags</code></pre>
     <div class="step-tip">
-      Achtung: In <code>git commit -m</code> steht ein echtes
-      <code>&amp;</code> - im Terminal einfach so tippen.
+      Der Tag <code>T06_01</code> markiert den fertigen Zwischenstand dieses
+      Moduls. Konvention <code>TXX_YY</code>: <code>XX</code> = Modul-Nummer
+      (hier T06), <code>YY</code> = laufende Nummer innerhalb des Moduls.
     </div>
+    <p>
+      Anstelle der Befehle kannst du auch in VS Code über die
+      Source-Control-Leiste committen und pushen (wie in T02 gezeigt).
+    </p>
   </li>
 </ol>
 
@@ -407,6 +424,6 @@ git push --tags</code></pre>
   </ul>
   <p class="lead">
     Hake das Modul unten als erledigt ab und weiter geht’s mit
-    <strong>T07 - GitLab CI &amp; OTA</strong>.
+    <strong>T07 - GitHub Actions &amp; OTA</strong>.
   </p>
 </div>

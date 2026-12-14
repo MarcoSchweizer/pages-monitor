@@ -76,35 +76,26 @@ committen, pushen, mergen - bevor am Code gearbeitet wird.
 **Installation & erste Schritte (Links)**
 - Git installieren: <https://git-scm.com/downloads>
 - Git-Grundlagen lernen (offizielles Buch, deutsch): <https://git-scm.com/book/de/v2>
-- GitLab-Tutorials (offizielle Doku, deutsch verfügbar): <https://docs.gitlab.com/ee/tutorials/>
+- GitHub-Grundlagen (offizielle Doku, deutsch): <https://docs.github.com/de/get-started>
 
 **Voraussetzungen**
 - Git lokal installiert (siehe Links oben)
-- Account auf GitLab (oder GitHub - s. u.) mit HTTPS-Zugangsdaten (Token)
-- Zugriff auf das Vorlagen-Repo (Fork/Template nötig, s. u.)
+- Account auf GitHub mit HTTPS-Zugangsdaten (Personal Access Token)
 
-**GitHub statt GitLab?**
-Kein Problem fürs Lernen: Alle Git-Befehle sind identisch. `Merge Request`
-(GitLab) heißt bei GitHub `Pull Request`, die Oberfläche ist etwas anders.
-Nur die CI-/OTA-Schritte (**Schritt 6**) sind GitLab-spezifisch - die müssten
-bei einem Umzug angepasst werden. Für die Schritte 1-5 spielt die Plattform
-keine Rolle.
-
-**Eigenes Repo oder Fork/Template?**
-Empfehlung fürs Lernen: **Fork des Vorlagen-Repos** (oder das Template
-verwenden). Man startet mit einem funktionierenden Stand inklusive
-`starter`-Branch, kann später Updates vom Original ziehen und vergleichen.
-Ein komplett leeres, eigenes Repo ist nur sinnvoll, wenn zusätzlich `git init`
-und alles von Grund auf geübt werden soll - für dieses Kit bringt das keinen
-Mehrwert.
+**Warum GitHub?**
+Das Kit und diese Anleitung nutzen GitHub als Plattform: eigenes Repository,
+Pull Requests für Änderungen und GitHub Actions + Releases für die automatische
+Firmware (**Schritt 6**). Beachte: Beim Push über HTTPS akzeptiert GitHub kein
+Konto-Passwort - es braucht einen *Personal Access Token*
+(Settings → Developer settings → Personal access tokens).
 
 **Schritte**
-1. **Fork erstellen** (GitLab: Fork-Button im Vorlagen-Repo) bzw. das
-   Template verwenden. _(Bild folgt)_
-2. **Lokal klonen (HTTPS):** `git clone <deine-fork-url>` - die HTTPS-URL aus
-   dem Clone-Button des Forks kopieren → in das Verzeichnis wechseln
-   (`cd catch-it`). Beim ersten Push nach Benutzername/Token gefragt werden.
-   _(Bild folgt)_
+1. **Eigenes Repo erstellen** (GitHub: oben rechts „+“ → **New repository**,
+   mit README + `.gitignore`). _(Bild folgt)_
+2. **Lokal klonen (HTTPS):** `git clone <deine-repo-url>` - die HTTPS-URL aus
+   dem grünen **Code**-Button deines Repos kopieren → in das Verzeichnis
+   wechseln (`cd catch-it`). Beim ersten Push nach Benutzername/Token gefragt
+   werden. _(Bild folgt)_
 3. **Git-Identität setzen:** `git config user.name "Dein Name"` und
    `git config user.email "deine@email.de"`.
 4. **Eigenen Branch anlegen:** `git checkout -b tutorial` - so bleiben
@@ -112,10 +103,10 @@ Mehrwert.
 5. **README bearbeiten:** eine persönliche Notiz ergänzen (darf rudimentär sein).
 6. **Committen:** `git add README.md` → `git commit -m "docs: erste Notiz"`.
 7. **Branch pushen:** `git push -u origin tutorial`.
-8. **Zurück in `main` mergen:** in der GitLab-UI einen Merge Request anlegen
-   und mergen (üblich - GitLab: *Merge Request*, GitHub: *Pull Request*),
-   oder lokal: `git checkout main` → `git pull` → `git merge tutorial` →
-   `git push`.
+8. **Zurück in `main` mergen:** auf GitHub einen **Pull Request** anlegen
+   und mergen (GitHub schlägt den Vergleich nach dem Push direkt auf der
+   Startseite deines Repos vor), oder lokal: `git checkout main` →
+   `git pull` → `git merge tutorial` → `git push`.
 9. **Tag setzen:** `git tag T01_01` → `git push --tags`.
 
 > **Merke:** `include/secrets.h` und `.env` werden **nie** committet - sie sind
@@ -175,8 +166,8 @@ catch-it/
 ```
 
 Später kommen dazu: `include/secrets.h` + `secrets.example.h` (Schritt 5),
-`.env`/`.env.example` (optional, DevContainer), `.gitlab-ci.yml` (Schritt 6),
-ggf. `.devcontainer/` + `.vscode/` (siehe Vorlagen-Repo).
+`.env`/`.env.example` (optional, DevContainer), `.github/workflows/build.yml`
+(Schritt 6), ggf. `.devcontainer/` + `.vscode/`.
 
 Windows-CMD (im Projektordner ausführen):
 
@@ -1142,136 +1133,131 @@ git push --tags
 - [ ] JSON wird geladen („Geladen: n Abfahrten") und gefilterte Zeilen erscheinen
 - [ ] Commit + Tag `T05_01` gesetzt und gepusht
 
-### 6. OTA - Automatische Updates (GitLab CI + Over-the-Air)
+### 6. OTA - Automatische Updates (GitHub Actions + Over-the-Air)
 
-**Ziel:** die Firmware **ohne USB-Kabel** aktualisieren. GitLab baut bei jedem
-Push eine neue Firmware (Pipeline) und legt sie in der Package Registry ab.
+**Ziel:** die Firmware **ohne USB-Kabel** aktualisieren. GitHub baut bei jedem
+Push eine neue Firmware (Actions-Workflow) und veröffentlicht sie als Release.
 Der ESP prüft regelmäßig auf eine neue Version und aktualisiert sich selbst.
 
-> OTA steht bewusst **vor** Schritt 7: Sobald die Pipeline läuft, bleibt das
+> OTA steht bewusst **vor** Schritt 7: Sobald der Workflow läuft, bleibt das
 > Gehäuse zu - alle weiteren Änderungen (auch aus Schritt 7) landen per
-> Merge Request + Pipeline auf dem Board und nie wieder per USB-Kabel.
+> Pull Request + Pipeline auf dem Board und nie wieder per USB-Kabel.
+
+> **Hinweis (Prototyp):** Der aktuelle Prototyp läuft noch auf dem KIT-GitLab
+> (`.gitlab-ci.yml`, GitLab-Package-Registry). Diese Anleitung beschreibt den
+> Zielstand für das Kit: **GitHub Actions** bauen, **GitHub Releases** liefern
+> die Firmware. Für ein öffentliches Repo braucht der ESP für den
+> OTA-Download **keine** Zugangsdaten - `DEPLOY_USER`/`DEPLOY_TOKEN` entfallen.
 
 **Voraussetzungen**
 - Schritt 5 abgeschlossen (`net_manager.h/.cpp`, WLAN läuft)
-- GitLab-Projekt mit `main`-Branch im Zugriff
-- `secrets.h` hat Platz für GitLab-Zugangsdaten (s. u.)
+- GitHub-Repo mit `main`-Branch im Zugriff
+- `secrets.h` hat Platz für die WLAN-Zugangsdaten (s. u.)
 
-**6.1 Deploy-Token in GitLab erstellen** _(Bild folgt)_
+**6.1 WLAN-Secrets in GitHub hinterlegen** _(Bild folgt)_
 
-GitLab → dein Projekt → **Settings → Repository → Deploy tokens**:
+GitHub → dein Repo → **Settings → Secrets and variables → Actions** →
+**New repository secret**:
 
-1. Name z. B. `esp8266-ota`
-2. **Scopes: `read_package_registry`** (nur Lesen - nie `write_*`!)
-3. **Generate**. Token wird nur **einmal** angezeigt → sofort kopieren.
+| Secret | Wert |
+| :--- | :--- |
+| `WIFI_SSID` | dein WLAN |
+| `WIFI_PASSWORD` | dein WLAN-Passwort |
 
-Der Token dient nur dem OTA-Download aus der Package Registry.
+> Die WLAN-Zugangsdaten werden ausschließlich als Actions-Secrets gespeichert -
+> nie eingecheckt. Die CI erzeugt daraus `include/secrets.h` (6.2).
+> **Achtung:** Die gebaute `firmware.bin` enthält die Zugangsdaten trotzdem im
+> Binary. Veröffentliche die Releases daher mit Bedacht - z. B. in einem
+> privaten Repo (dann braucht der ESP für den Download allerdings einen Token)
+> oder mit einem separaten Gast-/IoT-WLAN.
 
-**6.2 CI/CD-Variablen hinterlegen** _(Bild folgt)_
+**6.2 CI-Workflow: `.github/workflows/build.yml` anlegen**
 
-GitLab → **Settings → CI/CD → Variables**:
-
-| Variable | Wert | Geschützt? |
-| :--- | :--- | :--- |
-| `DEPLOY_USER` | `gitlab+deploy-token-XXXX` (aus 6.1) | ja |
-| `DEPLOY_TOKEN` | `gldt-…` (aus 6.1) | ja |
-| `WIFI_SSID` | dein WLAN | ja |
-| `WIFI_PASSWORD` | dein WLAN-Passwort | ja |
-
-> **„Protected"-Häkchen setzen!** Dann stehen die Variablen nur auf
-> geschützten Branches (z. B. `main`) zur Verfügung - genau das wollen wir.
-> Geschützte Variablen sind die Grundlage, dass in der CI `secrets.h` aus
-> Variablen erzeugt werden kann.
-
-**6.3 CI-Pipeline: `.gitlab-ci.yml` anlegen/ändern**
-
-Auf `main` (und optional `dev`) wird die Firmware gebaut und als generisches
-Paket `esp8266-firmware` mit `firmware.bin` + `version.txt` veröffentlicht:
+Auf `main` wird die Firmware gebaut und als Release `v<VERSION>` mit
+`firmware.bin` + `version.txt` veröffentlicht:
 
 ```yaml
-stages:
-  - build
-  - deploy
+name: build
 
-variables:
-  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
-  PLATFORMIO_CORE_DIR: "$CI_PROJECT_DIR/.cache/platformio"
+on:
+  push:
+    branches: [main]
 
-cache:
-  paths:
-    - .cache/pip
-    - .cache/platformio
+permissions:
+  contents: write   # Release erstellen/aktualisieren
 
-build_firmware:
-  stage: build
-  image: python:3.11-slim
-  rules:
-    - if: $CI_COMMIT_BRANCH == "main"
-  before_script:
-    - pip install -U platformio
-    - mkdir -p include
-    - |
-      cat << EOF > include/secrets.h
-      #pragma once
-      #define WIFI_SSID     "${WIFI_SSID}"
-      #define WIFI_PASSWORD "${WIFI_PASSWORD}"
-      #define GITLAB_HOST   "${CI_SERVER_HOST}"
-      #define PROJECT_ID    "${CI_PROJECT_ID}"
-      #define DEPLOY_USER   "${DEPLOY_USER}"
-      #define DEPLOY_TOKEN  "${DEPLOY_TOKEN}"
-      EOF
-  script:
-    - pio run -e firmware
-    - VERSION=$(sed -n 's/.*FIRMWARE_VERSION "\([^"]*\)".*/\1/p' include/config.h)
-    - echo "$VERSION" > version.txt
-    - cp .pio/build/firmware/firmware.bin firmware.bin
-  artifacts:
-    paths:
-      - firmware.bin
-      - version.txt
-    expire_in: 1 hour
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
 
-publish_ota:
-  stage: deploy
-  image: curlimages/curl:latest
-  rules:
-    - if: $CI_COMMIT_BRANCH == "main"
-  needs:
-    - build_firmware
-  script:
-    # Deduplicate: false erlaubt das Überschreiben des "latest"-Pakets
-    - |
-      curl --fail --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
-           --header "Deduplicate: false" \
-           --upload-file version.txt \
-           "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/esp8266-firmware/latest/version.txt"
-    - |
-      curl --fail --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
-           --header "Deduplicate: false" \
-           --upload-file firmware.bin \
-           "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/esp8266-firmware/latest/firmware.bin"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: PlatformIO installieren
+        run: pip install -U platformio
+
+      - name: secrets.h aus den Actions-Secrets erzeugen
+        env:
+          WIFI_SSID: ${{ secrets.WIFI_SSID }}
+          WIFI_PASSWORD: ${{ secrets.WIFI_PASSWORD }}
+        run: |
+          mkdir -p include
+          cat > include/secrets.h <<EOF
+          #pragma once
+          #define WIFI_SSID     "${WIFI_SSID}"
+          #define WIFI_PASSWORD "${WIFI_PASSWORD}"
+          EOF
+
+      - name: Bauen
+        run: pio run -e firmware
+
+      - name: Version auslesen
+        run: |
+          VERSION=$(sed -n 's/.*FIRMWARE_VERSION "\([^"]*\)".*/\1/p' include/config.h)
+          echo "$VERSION" > version.txt
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Release veröffentlichen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            gh release upload "v$VERSION" firmware.bin version.txt --clobber
+          else
+            gh release create "v$VERSION" firmware.bin version.txt \
+              --title "Firmware v$VERSION" \
+              --notes "Automatischer Build von main" \
+              --latest
+          fi
 ```
 
-> Die CI liest die Version direkt aus `include/config.h` (`FIRMWARE_VERSION`)
-> und erzeugt `secrets.h` aus den CI-Variablen - kein Zugangsdaten-Commit nötig.
-> Erster Lauf: Push auf `main` → Pipeline in **Build → Pipelines** prüfen.
+> Der Workflow liest die Version direkt aus `include/config.h`
+> (`FIRMWARE_VERSION`) und erzeugt `secrets.h` aus den Actions-Secrets - kein
+> Zugangsdaten-Commit nötig. Existiert das Release zur Version schon, werden
+> nur die Assets überschrieben (`--clobber`). Erster Lauf: Push auf `main` →
+> Run im **Actions**-Tab prüfen; das Release erscheint unter **Releases**.
 
-**6.4 Branch-Protection für `main`** _(Bild folgt)_
+**6.3 Branch-Schutz für `main`** _(Bild folgt)_
 
-GitLab → **Settings → Repository → Protected branches**:
+GitHub → **Settings → Branches** → **Add branch protection rule** (klassisch)
+oder **Rules → Rulesets**:
 
-1. Branch: `main`, **Allowed to push: „No one"** (keine direkten Commits!)
-2. **Allowed to merge: Maintainers** (nur über Merge Requests)
+1. Branch name pattern: `main`, **Require a pull request before merging**
+   (keine direkten Commits!)
+2. Optional: **Require approvals**, damit ein zweiter Blick draufwirft.
 
-Warum? Ohne Protection könnte jemand direkt auf `main` schieben - übers
-`Merge-Request`-Tor kommen nur geprüfte Änderungen durch. Macht auch die
-CI-Variablen erst sicher („Protected" in 6.2 und Branch-Protection gehören
-zusammen).
+Warum? Ohne Schutz könnte jemand direkt auf `main` schieben - übers
+`Pull-Request`-Tor kommen nur geprüfte Änderungen durch. Für öffentliche
+Repos ist der Branch-Schutz kostenlos; auf dem Free-Plan privater Repos fehlt
+er - dann die Disziplin „nie direkt auf `main` pushen" beibehalten.
 
 > Ab jetzt läuft der normale Workflow: eigenen Branch anlegen, Änderungen
-> committen, **Merge Request** auf `main` erstellen, erst nach Review mergen.
+> committen, **Pull Request** auf `main` erstellen, erst nach Review mergen.
 
-**6.5 OTA-Handler: `include/ota_manager.h` + `src/ota_manager.cpp`**
+**6.4 OTA-Handler: `include/ota_manager.h` + `src/ota_manager.cpp`**
 
 `ota_manager.h`:
 
@@ -1296,17 +1282,15 @@ private:
 ```cpp
 #include "ota_manager.h"
 #include "config.h"
-#include "secrets.h"
 
 #include <ESP8266HTTPClient.h>
 #include <ESP8266httpUpdate.h>
 #include <WiFiClientSecure.h>
 
-// Pfad in der GitLab Package Registry: esp8266-firmware/latest/<datei>
+// Stabile URL ins aktuelle GitHub Release: releases/latest/download/<datei>
 String OtaManager::registryUrl(const char* file) const {
-  return "https://" + String(GITLAB_HOST) +
-         "/api/v4/projects/" + String(PROJECT_ID) +
-         "/packages/generic/" + String(OTA_PACKAGE) + "/latest/" + file;
+  return "https://github.com/" + String(OTA_REPO) +
+         "/releases/latest/download/" + file;
 }
 
 bool OtaManager::remoteVersionIsNewer(const String& remote) const {
@@ -1327,9 +1311,10 @@ bool OtaManager::checkAndApply() {
   client.setInsecure();
 
   // 1) kleine version.txt holen und vergleichen
+  // "latest/download" leitet weiter -> Redirects strikt folgen
   HTTPClient http;
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   http.setTimeout(9000);
-  http.setAuthorization(DEPLOY_USER, DEPLOY_TOKEN);
   if (!http.begin(client, registryUrl("version.txt"))) {
     _lastError = "HTTP begin fehlgeschlagen"; return false;
   }
@@ -1357,7 +1342,6 @@ bool OtaManager::checkAndApply() {
   HTTPClient httpBin;
   httpBin.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   httpBin.setTimeout(30000);
-  httpBin.setAuthorization(DEPLOY_USER, DEPLOY_TOKEN);
   if (!httpBin.begin(binClient, registryUrl("firmware.bin"))) {
     _lastError = "Firmware-Download nicht moeglich"; return false;
   }
@@ -1376,7 +1360,7 @@ bool OtaManager::checkAndApply() {
 }
 ```
 
-**6.6 `main.cpp`: alle 5 min prüfen (später 24 h)**
+**6.5 `main.cpp`: alle 5 min prüfen (später 24 h)**
 
 ```cpp
 #include <Arduino.h>
@@ -1410,7 +1394,10 @@ void loop() {
 In `include/config.h` anlegen - **erst kurz zum Testen, dann der finale Takt**:
 
 ```cpp
-// ── Testphase: alle 5 Minuten prüfen (siehe 6.7) …
+// ── OTA (GitHub Releases) ────────────────────────────────────
+constexpr const char* OTA_REPO = "DEIN-NAME/catch-it";   // owner/repo
+
+// ── Testphase: alle 5 Minuten prüfen (siehe 6.6) …
 constexpr unsigned long OTA_CHECK_INTERVAL_MS = 5UL * 60UL * 1000UL;
 ```
 
@@ -1422,24 +1409,28 @@ constexpr unsigned long OTA_CHECK_INTERVAL_MS = 24UL * 60UL * 60UL * 1000UL;   /
 constexpr unsigned long OTA_RETRY_MS          = 5UL * 60UL * 1000UL;           // nach Fehlversuch
 ```
 
+> `OTA_REPO` ersetzt im Zielstand `GITLAB_HOST`/`PROJECT_ID`/`OTA_PACKAGE` -
+> der Prototyp-Code nutzt dafür noch die GitLab-Package-Registry. Der Wert muss
+> zur Repo-URL passen (`owner/repo`), sonst findet der ESP kein Release.
 > So bleibt der ESP im 24-h-Rhythmus, versucht es nach einem Fehlschlag aber
-> `OTA_RETRY_MS` (5 min) später erneut. Solange du in 6.7 testest, reicht das
+> `OTA_RETRY_MS` (5 min) später erneut. Solange du in 6.6 testest, reicht das
 > 5-Minuten-Intervall - du musst nicht bis zum nächsten Tag warten.
 
-**6.7 Test: Pipeline + automatisches Update**
+**6.6 Test: Workflow + automatisches Update**
 
 1. `FIRMWARE_VERSION` in `include/config.h` erhöhen - suche die Zeile
    `#define FIRMWARE_VERSION "0.1.0"` (im OTA-Abschnitt von `config.h`) und
    setze z. B. `"0.2.0"`. Nur eine höhere Semver-Nummer löst den OTA-Trigger
    aus!
-2. Änderung über einen Merge Request auf `main` mergen (6.4!) → Pipeline läuft.
-3. In der Pipeline: `build_firmware` und `publish_ota` werden grün.
+2. Änderung über einen Pull Request auf `main` mergen (6.3!) → Workflow läuft.
+3. Im **Actions**-Tab wird der Run grün; unter **Releases** erscheint
+   `v0.2.0` mit `firmware.bin` + `version.txt`.
 4. Auf dem Board im Seriell-Monitor beobachten:
 
 ```
 [OTA] Pruefe auf Update …
 [OTA] aktuell (0.1.0 = 0.1.0)      ← nichts Neues
-… (Firmware erscheint in der Registry)
+… (Firmware erscheint als Release auf GitHub)
 [OTA] Update 0.1.0 -> 0.2.0        ← lädt & flasht, Reboot
 Firmware-Version: 0.2.0            ← nach dem Neustart
 ```
@@ -1451,23 +1442,22 @@ So weiß man über die Seriell-Ausgabe, ob das Update durchlief.
 > USB flashen (siehe README). Downgrades sind bewusst nicht möglich (Semver-
 > Vergleich).
 
-**6.8 Commit & Tag**
+**6.7 Commit & Tag**
 
 ```bash
 git add -A
-git commit -m "tutorial: OTA - CI, Package Registry, OtaManager"
+git commit -m "tutorial: OTA - CI (GitHub Actions), Releases, OtaManager"
 git tag T06_01
 git push
 git push --tags
 ```
 
 **Checkliste „geschafft“**
-- [ ] Deploy-Token (`read_package_registry`) erstellt und gesichert
-- [ ] CI/CD-Variablen (`DEPLOY_USER`, `DEPLOY_TOKEN`, `WIFI_*`) mit „Protected" angelegt
-- [ ] `.gitlab-ci.yml` angelegt; Pipeline baut + veröffentlicht `firmware.bin`/`version.txt`
-- [ ] Branch-Protection für `main` (kein Direkt-Push, nur Merge Requests)
+- [ ] WLAN-Secrets (`WIFI_SSID`, `WIFI_PASSWORD`) als Repository secrets angelegt
+- [ ] `.github/workflows/build.yml` angelegt; Workflow baut + veröffentlicht Release mit `firmware.bin`/`version.txt`
+- [ ] Branch-Schutz für `main` (kein Direkt-Push, nur Pull Requests)
 - [ ] `ota_manager.h/.cpp` compiliert; Nutzung über `net_manager`
-- [ ] Update-Test: Version erhöhen → Pipeline → serielle Meldung mit neuer Versionsnummer
+- [ ] Update-Test: Version erhöhen → Workflow → serielle Meldung mit neuer Versionsnummer
 - [ ] Commit + Tag `T06_01` gesetzt und gepusht
 
 ### 7. Kombinieren - Zustandsautomat & Gesamtsystem

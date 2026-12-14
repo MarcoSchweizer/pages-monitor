@@ -16,6 +16,12 @@ Bernhausen Bahnhof.
 > Schnittstelle. Sie kann sich ohne Ankündigung ändern. Für den privaten
 > Gebrauch gedacht; bitte keine unnötig hohen Abfragefrequenzen erzeugen.
 
+> **Plattform:** Das Kit und die Anleitung (`tutorial.md`, `docs/`) nutzen
+> **GitHub** - eigenes Repo, Pull Requests, CI via GitHub Actions, OTA-Firmware
+> über GitHub Releases. Der laufende Prototyp ist derzeit noch auf dem
+> KIT-GitLab beheimatet (`.gitlab-ci.yml`, GitLab-Package-Registry,
+> `GITLAB_HOST`/`PROJECT_ID` im Code); der Port erfolgt mit dem Kit-Release.
+
 ## Bausatz & Lernpfad (kurz)
 
 Der geplante Einstieg erfolgt in drei Phasen: **Out-of-the-Box**
@@ -36,16 +42,16 @@ aufgearbeitet.
   (`useRealtime=1`); `mixed_test` synchronisiert dafür die Systemzeit per NTP.
 - **Richtungsfilter:** Die EFA-Schnittstelle ignoriert `direction_dm`.
   Deshalb filtert die Firmware lokal nach Linie, Ziel und optional Gleis.
-- **OTA-Test:** `mixed_test` und `ota_test` enthalten den OTA-Client für die
-  GitLab Generic Package Registry.
+- **OTA-Test:** `mixed_test` und `ota_test` enthalten den OTA-Client für
+  GitHub Releases.
 - **DevContainer:** PlatformIO CLI und OpenCode sind vorkonfiguriert.
 
 > **Build-Status:** Das Standard-Environment `esp8266` baut derzeit nur
 > `main.cpp` und `display_manager.cpp`: Es zeigt statische Demo-Abfahrten und
 > enthält weder EFA-Abfrage noch OTA. `mixed_test` baut Display, EFA, Taster,
-> Buzzer und OTA zusammen. Die aktuelle GitLab-CI baut auf `main` das
-> Standard-Environment `esp8266`; deshalb ist dessen veröffentlichtes
-> `firmware.bin` keine kombinierte Live-Abfahrts-Firmware.
+> Buzzer und OTA zusammen. Die CI baut auf `main` das Standard-Environment
+> `esp8266`; deshalb ist dessen veröffentlichtes `firmware.bin` keine
+> kombinierte Live-Abfahrts-Firmware.
 
 ## Hardware & Pinout
 
@@ -290,21 +296,17 @@ Standard-Build `pio run` benötigt sie nicht:
 
 #define WIFI_SSID     "dein-wlan"
 #define WIFI_PASSWORD "dein-passwort"
-
-#define GITLAB_HOST   "gitlab.kit.edu"
-#define PROJECT_ID    "203879"
-#define DEPLOY_USER   "gitlab+deploy-token-XXXX"
-#define DEPLOY_TOKEN  "gldt-..."
 ```
 
-In der GitLab CI wird `include/secrets.h` aus den CI/CD-Variablen
-`WIFI_SSID`, `WIFI_PASSWORD`, `DEPLOY_USER` und `DEPLOY_TOKEN` erzeugt.
+In der CI (GitHub Actions) wird `include/secrets.h` aus den Repository-Secrets
+`WIFI_SSID` und `WIFI_PASSWORD` erzeugt. Der OTA-Download läuft über
+öffentliche GitHub Releases - dafür sind keine weiteren Zugangsdaten nötig.
 
 ## OTA-Update
 
 1. `FIRMWARE_VERSION` in `include/config.h` erhöhen.
-2. Die CI baut und veröffentlicht `firmware.bin` und `version.txt` im
-   GitLab-Paket `esp8266-firmware/latest`.
+2. Die CI (GitHub Actions) baut und veröffentlicht `firmware.bin` und
+   `version.txt` als GitHub Release (Tag `v<version>`).
 3. Ein Gerät mit OTA-Code prüft nach dem Boot auf eine neuere Version.
 
 > **Wichtig:** Derzeit baut die CI auf `main` das `esp8266`-Environment, das
@@ -314,8 +316,9 @@ In der GitLab CI wird `include/secrets.h` aus den CI/CD-Variablen
 > nach dem ersten Check alle 5 Minuten, nicht täglich.
 
 Die Version wird als Semver verglichen; ein Downgrade findet nicht statt.
-Für das Überschreiben des `latest`-Pakets setzt die CI den Header
-`Deduplicate: false`.
+Der ESP lädt die Assets über die stabile URL
+`releases/latest/download/<datei>` - GitHub leitet dabei automatisch auf
+das aktuelle Release weiter.
 
 > Die Partitionstabelle (`min_spiffs.csv`) wird per OTA **nicht** geändert.
 > Nach dem Wechsel von `default.csv` auf `min_spiffs.csv` das Gerät einmalig
@@ -344,7 +347,7 @@ src/main_mixed_test.cpp    kombinierter EFA-/Display-/OTA-Test
 | Rot/Blau vertauscht | `TFT_RGB_ORDER` in `include/config.h` umstellen. |
 | Keine Abfahrten | `stopId` prüfen; Filter (`lineFilter`, `destinationAny`) lockern. |
 | „Zeit nicht synchron“ | WLAN/DNS und NTP-Synchronisierung prüfen. |
-| OTA lädt nicht | Deploy-Token, `GITLAB_HOST`, `PROJECT_ID` und Paketpfad (`esp8266-firmware`) prüfen. |
+| OTA lädt nicht | Release-Assets (`firmware.bin`, `version.txt`) und URL (`releases/latest/download/...`) prüfen. |
 | WLAN instabil | `WiFi.setTxPower(...)` testweise erhöhen; Antenne frei halten. |
 
 ## Sicherheit
@@ -352,5 +355,8 @@ src/main_mixed_test.cpp    kombinierter EFA-/Display-/OTA-Test
 - `.env` und `include/secrets.h` sind per `.gitignore` ausgeschlossen.
 - Die TLS-Verbindungen nutzen `setInsecure()`, um kein CA-Zertifikat mitspeichern
   zu müssen. Für einen produktiven Einsatz sollte man CA-Pinning ergänzen.
-- Der Deploy-Token hat nur Lesezugriff auf die Paket-Registry und sollte
-  regelmäßig rotiert werden.
+- Die WLAN-Zugangsdaten liegen als Actions-Secrets nur in der CI vor und werden
+  nie eingecheckt.
+- Die veröffentlichte `firmware.bin` enthält die WLAN-Zugangsdaten im Binary -
+  Releases daher nur mit Bedacht veröffentlichen (z. B. separates Gast-/IoT-WLAN
+  verwenden).
