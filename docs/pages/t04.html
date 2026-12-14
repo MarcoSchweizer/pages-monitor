@@ -1,0 +1,346 @@
+<h2>Hardware-Tests - GPIO, Audio &amp; Button</h2>
+<p class="lead">
+  Jetzt werden Module gebaut: Du bündelst GPIO-Lesen/-Setzen und die Töne des
+  Buzzers in eigenen <code>.h</code>/<code>.cpp</code>-Dateien, liest den LDR
+  aus und bindest den Taster per <strong>Interrupt</strong> statt Polling ein -
+  inklusive eines Bestätigungstons bei jedem Tastendruck.
+</p>
+
+<div class="two-col-cards">
+  <div class="info-box">
+    <h3>Voraussetzungen</h3>
+    <ul>
+      <li><strong>T03 abgeschlossen</strong> - Hello World läuft, Board wird per USB erkannt</li>
+      <li><strong>Verdrahtung aus T01 steckt</strong> (Taster, Buzzer, LDR)</li>
+    </ul>
+  </div>
+
+  <div class="info-box">
+    <h3>Code-Konventionen</h3>
+    <ul>
+      <li><strong>Dateien:</strong> snake_case, ein Modul = <code>include/&lt;modul&gt;.h</code> + <code>src/&lt;modul&gt;.cpp</code></li>
+      <li><strong>Funktionen:</strong> <code>&lt;modul&gt;&lt;Verb&gt;</code> in camelCase - <code>gpioReadButton()</code>, <code>audioPlayTone()</code></li>
+      <li><strong>Konstanten:</strong> SCREAMING_SNAKE als <code>constexpr</code>, Pins <code>PIN_*</code>, Einheiten als Suffix (<code>_MS</code>)</li>
+      <li><strong>Keine Magic Numbers:</strong> Pins/Intervalle leben in <code>include/config.h</code></li>
+      <li><strong>ISR:</strong> <code>on&lt;Ereignis&gt;()</code>, nur Flag setzen (<code>volatile</code>), Attribut <code>IRAM_ATTR</code></li>
+      <li><strong>Kein <code>delay()</code> in <code>loop()</code>:</strong> Takte über <code>millis()</code>-Differenzen, Ton-Sequenzen nicht-blockierend (<code>audioUpdate()</code>)</li>
+    </ul>
+  </div>
+</div>
+
+<hr class="divider" />
+
+<h3>Schritt für Schritt</h3>
+
+<ol class="build-steps">
+
+  <li class="build-step">
+    <h3>GPIO-Modul anlegen (<code>gpio.h</code> / <code>gpio.cpp</code>)</h3>
+    <p>
+      Warum ein eigenes Modul? Sobald mehr als Hello World im
+      <code>main.cpp</code> landet, wird es unlesbar - deshalb gliedern wir
+      Pro-Thema in Module aus. Ein Modul ist immer ein Paar: Die
+      <strong>Header-Datei</strong> (<code>.h</code>) enthält die
+      Funktionsdeklarationen (Prototypen) aller öffentlichen Funktionen und
+      wird in anderen Dateien eingebunden; die <strong>Codedatei</strong>
+      (<code>.cpp</code>) enthält die Implementierungen.
+      <code>#pragma once</code> sorgt dafür, dass der Header nicht doppelt
+      eingebunden wird. Das GPIO-Modul bündelt alles Ein-/Aus-Lesen und
+      -Setzen: <code>gpioRead…</code> = Zustände lesen (Button, LDR),
+      <code>gpioSet…</code> = Ausgänge schreiben (LED). So bleibt
+      <code>main.cpp</code> schlank.
+    </p>
+    <p><code>include/gpio.h</code>:</p>
+    <pre><code>#pragma once
+#include &lt;Arduino.h&gt;
+
+void gpioInit();
+bool gpioReadButton(); // true = gedrückt
+int  gpioReadLdr();    // 0..1023
+void gpioSetLed(bool on);</code></pre>
+    <p><code>src/gpio.cpp</code>:</p>
+    <pre><code>#include "gpio.h"
+#include "config.h"
+
+void gpioInit() {
+  pinMode(PIN_BUTTON, INPUT_PULLUP); // GPIO0 gegen GND
+  pinMode(PIN_LED, OUTPUT);          // GPIO2 = Onboard-LED
+}
+
+bool gpioReadButton() {
+  return digitalRead(PIN_BUTTON) == LOW; // Pull-up: gedrückt = LOW
+}
+
+int gpioReadLdr() {
+  return analogRead(PIN_LDR); // A0, 0..1023
+}
+
+void gpioSetLed(bool on) {
+  digitalWrite(PIN_LED, on ? HIGH : LOW);
+}</code></pre>
+    <div class="step-tip">
+      Dafür braucht <code>config.h</code> noch <code>PIN_LED</code> (GPIO2/D4,
+      Onboard-LED - siehe T01, „freie GPIOs“):
+      <pre><code>constexpr int PIN_LED = 2; // D4 - Onboard-LED (GPIO2)</code></pre>
+    </div>
+  </li>
+
+  <li class="build-step">
+    <h3>Audio-Modul anlegen (<code>audio.h</code> / <code>audio.cpp</code>)</h3>
+    <p>
+      Hier leben der <code>tone()</code>-Wrapper <strong>und</strong> die
+      Ton-Sequenzen. Warum abstrakte Namen? Der Aufrufer sagt einfach
+      „spiel den Bestätigungston“ - welche Noten das sind, erfährt er nicht.
+      Klingt die Melodie später anders, ändert sich nur <code>audio.cpp</code>,
+      nicht der Aufrufer. Und warum nicht-blockierend? <code>tone()</code>
+      startet den Ton nur und kehrt sofort zurück - ein Hardware-Timer legt
+      den Pin nach der angegebenen Dauer selbst wieder still. Ein
+      <code>delay()</code> für den Rhythmus würde <code>loop()</code> dagegen
+      anhalten: Solange der Ton läuft, würde kein Tastendruck und kein
+      LDR-Wert verarbeitet. Die Sequenz steuert deshalb eine kleine
+      Zustandsmaschine, die <code>audioUpdate()</code> in jedem
+      <code>loop()</code>-Durchlauf weiterschaltet.
+    </p>
+    <p><code>include/audio.h</code>:</p>
+    <pre><code>#pragma once
+#include &lt;Arduino.h&gt;
+
+void audioInit();
+void audioPlayTone(int frequency, int durationMs); // startet den Ton, kehrt sofort zurück
+void audioPlayButtonTone(); // startet die Ton-Sequenz (nicht-blockierend)
+void audioUpdate();         // in loop() rufen: schaltet die Sequenz weiter</code></pre>
+    <p><code>src/audio.cpp</code>:</p>
+    <pre><code>//ToDo: fill audio.cpp (use gpio.cpp as reference)</code></pre>
+    <details class="spoiler">
+      <summary>🔍 Lösung</summary>
+<pre><code>#include "audio.h"
+#include "config.h"
+
+// Ton-Sequenz des Button-Tons: {Frequenz, Dauer in ms}.
+// Die Melodie liegt NUR hier - der Aufrufer kennt keine Noten.
+constexpr int BUTTON_TONE_NOTES[][2] = {
+  {880, 80},    // Bestätigungston
+  {1175, 120},  // zweiter Ton
+};
+constexpr int BUTTON_TONE_NOTE_COUNT = 2;
+constexpr int BUTTON_TONE_GAP_MS     = 60; // Pause zwischen den Tönen
+
+static int seqIndex = -1;             // -1 = keine Sequenz aktiv
+static unsigned long noteStartMs = 0; // Startzeit des laufenden Tons
+
+void audioInit() {
+  pinMode(PIN_BUZZER, OUTPUT);
+}
+
+// Startet einen Ton und kehrt SOFORT zurück: tone() beauftragt intern
+// einen Hardware-Timer, der den Pin nach durationMs selbst stilllegt.
+void audioPlayTone(int frequency, int durationMs) {
+  tone(PIN_BUZZER, frequency, durationMs);
+}
+
+void audioPlayButtonTone() {
+  seqIndex = 0;
+  noteStartMs = millis();
+  audioPlayTone(BUTTON_TONE_NOTES[0][0], BUTTON_TONE_NOTES[0][1]);
+}
+
+// In loop() aufrufen: schaltet die Sequenz weiter, sobald der aktuelle
+// Ton samt Pause fertig ist - ganz ohne delay().
+void audioUpdate() {
+  if (seqIndex &lt; 0) return; // keine Sequenz aktiv
+  const unsigned long noteMs = BUTTON_TONE_NOTES[seqIndex][1] + BUTTON_TONE_GAP_MS;
+  if (millis() - noteStartMs &lt; noteMs) return; // Ton läuft noch
+  seqIndex++;
+  if (seqIndex &gt;= BUTTON_TONE_NOTE_COUNT) { // Sequenz zu Ende
+    seqIndex = -1;
+    return;
+  }
+  noteStartMs = millis();
+  audioPlayTone(BUTTON_TONE_NOTES[seqIndex][0], BUTTON_TONE_NOTES[seqIndex][1]);
+}</code></pre>
+    </details>
+  </li>
+
+  <li class="build-step">
+    <h3>LDR auslesen &amp; testen</h3>
+    <p>
+      Erster Test ohne Display: Läuft der LDR-Wert im Seriell-Monitor und
+      reagiert auf Licht, stehen Analog-Eingang und Modul - und du siehst
+      Rückmeldungen, bevor überhaupt ein Display mitspielt. Zwischenstand in
+      <code>src/main.cpp</code>:
+    </p>
+    <pre><code>#include &lt;Arduino.h&gt;
+#include "gpio.h"
+
+void setup() {
+  Serial.begin(115200);
+  gpioInit();
+}
+
+void loop() {
+  //ToDo: print LDR readings
+}</code></pre>
+    <div class="step-tip">
+      <strong>Bestanden, wenn …</strong> der LDR-Wert erscheint und sich ändert,
+      wenn du die Hand über den Sensor hältst bzw. Licht darauf richtest.
+    </div>
+    <div class="step-media">
+      <img src="assets/T-04-step-03-ldr.jpg"
+           alt="LDR-Werte im Seriell-Monitor"
+           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+      <div class="media-placeholder">
+        <span class="placeholder-icon">💡</span>
+        <strong>Bild folgt - LDR-Werte im Seriell-Monitor</strong>
+        <small>docs/assets/T-04-step-03-ldr.jpg</small>
+      </div>
+    </div>
+    <details class="spoiler">
+      <summary>🔍 Lösung</summary>
+<pre><code>int ldr = gpioReadLdr();
+Serial.printf("LDR: %d\n", ldr); // ändert sich mit dem Licht
+delay(500); // hier ok - es läuft ja noch nichts anderes parallel</code></pre>
+    </details>
+  </li>
+
+  <li class="build-step">
+    <h3>Button-Interrupt: Flag statt Seriell in der ISR</h3>
+    <p>
+      Ein Interrupt ruft eine Funktion bei <em>Änderung</em> auf - der Taster
+      muss nicht per Polling abgefragt werden. Wichtig: <strong>Die ISR muss
+      kurz sein</strong>, kein <code>Serial</code> darin! Stattdessen setzt
+      sie nur ein Flag, das in <code>loop()</code> abgearbeitet wird:
+    </p>
+    <pre><code>volatile bool buttonHit = false; // wird in der ISR gesetzt
+
+void IRAM_ATTR onButtonPressed() { // ISR: nur Flag setzen!
+  buttonHit = true;
+}</code></pre>
+    <p>Und im <code>setup()</code> den Interrupt registrieren:</p>
+    <pre><code>attachInterrupt(digitalPinToInterrupt(PIN_BUTTON), onButtonPressed, FALLING);</code></pre>
+    <div class="step-tip">
+      <strong>Warum Flag statt Seriell in der ISR?</strong> Die ISR unterbricht
+      den normalen Ablauf; teure Aufrufe (<code>Serial</code>,
+      <code>delay</code>) können dort stören. Flag setzen → im <code>loop()</code>
+      reagieren ist die saubere Lösung.
+    </div>
+    <div class="step-tip">
+      <strong>Warum <code>FALLING</code>?</strong> Der Pull-up hält den Pin
+      HIGH, der Taster zieht ihn beim Drücken auf LOW - der Druck erzeugt also
+      eine fallende Flanke.
+    </div>
+    <div class="step-tip">
+      <strong>Warum <code>IRAM_ATTR</code>?</strong> Das Attribut legt die ISR
+      ins RAM. Code im Flash darf während Flash-Operationen nicht laufen -
+      ISRs gehören deshalb ins RAM (das veraltete
+      <code>ICACHE_RAM_ATTR</code> nicht mehr verwenden).
+    </div>
+    <div class="step-tip">
+      <strong>Entprellen (Debouncing):</strong> Ein Taster „prellt“ beim
+      Ein-/Ausschalten. Für den Anfang genügt das Flag; sauberes Entprellen
+      kommt in T08 (nicht-blockierend mit <code>millis()</code>).
+    </div>
+  </li>
+
+  <li class="build-step">
+    <h3>Alles zusammen: Ton bei Tastendruck</h3>
+    <p>Vollständiges <code>src/main.cpp</code>:</p>
+    <pre><code>#include &lt;Arduino.h&gt;
+#include "config.h"
+#include "gpio.h"
+#include "audio.h"
+
+volatile bool buttonHit = false; // wird in der ISR gesetzt
+
+constexpr unsigned long LDR_PRINT_INTERVAL_MS = 500; // Takt der LDR-Ausgabe
+
+void IRAM_ATTR onButtonPressed() { // ISR: nur Flag setzen!
+  buttonHit = true;
+}
+
+unsigned long lastLdrPrintMs = 0;
+
+void setup() {
+  Serial.begin(115200);
+  gpioInit();
+  audioInit();
+  attachInterrupt(digitalPinToInterrupt(PIN_BUTTON), onButtonPressed, FALLING);
+}
+
+void loop() {
+  audioUpdate(); // Ton-Sequenz weiterschalten - läuft parallel zu allem anderen
+
+  if (buttonHit) {          // Flag im Hauptprogramm abarbeiten
+    buttonHit = false;
+    Serial.println("Button gedrückt!");
+    audioPlayButtonTone();  // startet die Sequenz und kehrt sofort zurück
+  }
+
+  // LDR-Ausgabe im festen Takt - millis()-Differenz statt delay()
+  if (millis() - lastLdrPrintMs &gt;= LDR_PRINT_INTERVAL_MS) {
+    lastLdrPrintMs = millis();
+    Serial.printf("LDR: %d\n", gpioReadLdr());
+  }
+}</code></pre>
+    <div class="step-tip">
+      <strong>Warum jetzt ohne <code>delay()</code>?</strong> Im LDR-Test oben
+      war <code>delay(500)</code> ok - da lief ja nur eine Aufgabe. Jetzt
+      müssen drei parallel laufen (Ton-Sequenz, Button-Flag, LDR-Takt); ein
+      <code>delay()</code> würde die anderen blockieren. Das Muster ist immer
+      gleich: Zustand merken, <code>millis()</code>-Differenz vergleichen -
+      genau so arbeitet <code>audioUpdate()</code>, und später auch der
+      OTA-/Display-Takt.
+    </div>
+    <div class="step-tip">
+      <strong>Bestanden, wenn …</strong> jeder Tastendruck eine sichtbare
+      Meldung <em>und</em> die Ton-Sequenz aus <code>audio.cpp</code> auslöst -
+      während der LDR-Wert weiter im Monitor läuft.
+    </div>
+    <div class="step-media">
+      <img src="assets/T-04-step-05-button-ton.jpg"
+           alt="Button gedrückt-Meldung und LDR im Seriell-Monitor"
+           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+      <div class="media-placeholder">
+        <span class="placeholder-icon">🔔</span>
+        <strong>Bild folgt - „Button gedrückt!“ + LDR im Monitor</strong>
+        <small>docs/assets/T-04-step-05-button-ton.jpg</small>
+      </div>
+    </div>
+  </li>
+
+  <li class="build-step">
+    <h3>Commit &amp; Tag</h3>
+    <p>Den Zwischenstand sichern:</p>
+    <pre><code>git add -A
+git commit -m "t04: GPIO-/Audio-Modul, LDR, Button-Interrupt"
+git tag T04_01
+git push
+git push --tags</code></pre>
+    <div class="step-tip">
+      Der Tag <code>T04_01</code> markiert den fertigen Zwischenstand dieses
+      Moduls. Konvention <code>TXX_YY</code>: <code>XX</code> = Modul-Nummer
+      (hier T04), <code>YY</code> = laufende Nummer innerhalb des Moduls.
+    </div>
+    <p>
+      Anstelle der Befehle kannst du auch in VS Code über die
+      Source-Control-Leiste committen und pushen (wie in T02 gezeigt).
+    </p>
+  </li>
+</ol>
+
+<hr class="divider" />
+
+<div class="task-card">
+  <h3>„Geschafft“ - woran du es erkennst</h3>
+  <ul>
+    <li><code>gpio.h</code>/<code>gpio.cpp</code> mit Lesen (Button, LDR) und LED-Ausgabe sind angelegt,</li>
+    <li><code>audio.h</code>/<code>audio.cpp</code> mit nicht-blockierendem <code>audioPlayTone()</code>/<code>audioPlayButtonTone()</code> und <code>audioUpdate()</code> sind angelegt,</li>
+    <li>der LDR-Wert erscheint im Seriell-Monitor und ändert sich mit dem Licht,</li>
+    <li>der Button-Druck setzt ein Flag (die ISR bleibt kurz),</li>
+    <li>der Button-Druck spielt die Ton-Sequenz aus <code>audio.cpp</code> ab,</li>
+    <li>Commit + Tag <code>T04_01</code> sind gesetzt und gepusht.</li>
+  </ul>
+  <p class="lead">
+    Hake das Modul unten als erledigt ab und weiter geht’s mit
+    <strong>T05 - Display &amp; Design</strong>.
+  </p>
+</div>

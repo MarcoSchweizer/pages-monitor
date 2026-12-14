@@ -1,0 +1,99 @@
+<h2>Dein Catch-it - Fortschritt auf einen Blick</h2>
+<p class="lead">
+  Von den Einzelteilen bis zum fertigen Abfahrtsmonitor: Klick dich durch die
+  Stationen des Bausatzes. Zu jeder Station gehört eine Etappe (T01-T08) im
+  Tutorial - dort findest du die passenden Aufgaben.
+</p>
+
+<!-- Stationen: Bild-Showcase mit Zurück/Weiter -->
+<div class="stage-showcase" id="stage-showcase">
+  <button type="button" class="stage-nav" data-stage-dir="-1" aria-label="Vorherige Station">‹</button>
+
+  <figure class="stage-figure">
+    <img id="stage-img"
+         src="assets/M-01-einzelteile.jpg"
+         alt="Station: Bausatz in Einzelteilen"
+         onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+    <div class="media-placeholder" id="stage-placeholder">
+      <span class="placeholder-icon" id="stage-icon">🧩</span>
+      <strong>Bild folgt - Foto hier einlegen</strong>
+      <small id="stage-placeholder-hint">docs/assets/M-01-einzelteile.jpg</small>
+    </div>
+    <figcaption id="stage-caption">Station 1 von 8 · 🧩 Einzelteile</figcaption>
+  </figure>
+
+  <button type="button" class="stage-nav" data-stage-dir="1" aria-label="Nächste Station">›</button>
+</div>
+
+<!-- Stations-Auswahl -->
+<div class="stage-track" id="stage-track" role="tablist" aria-label="Bau-Stationen">
+  <button type="button" class="stage-chip active" data-stage="0" role="tab" aria-selected="true"><span>🧩</span> Einzelteile</button>
+  <button type="button" class="stage-chip" data-stage="1" role="tab" aria-selected="false"><span>📦</span> Montiert</button>
+  <button type="button" class="stage-chip" data-stage="2" role="tab" aria-selected="false"><span>💻</span> Repo &amp; Code</button>
+  <button type="button" class="stage-chip" data-stage="3" role="tab" aria-selected="false"><span>🔔</span> Buzzer</button>
+  <button type="button" class="stage-chip" data-stage="4" role="tab" aria-selected="false"><span>🖥️</span> Display</button>
+  <button type="button" class="stage-chip" data-stage="5" role="tab" aria-selected="false"><span>🚏</span> Live (ETA)</button>
+  <button type="button" class="stage-chip" data-stage="6" role="tab" aria-selected="false"><span>📡</span> OTA</button>
+  <button type="button" class="stage-chip" data-stage="7" role="tab" aria-selected="false"><span>🌟</span> Komplett</button>
+</div>
+
+<!-- Info zur aktuellen Station -->
+<div class="stage-info">
+  <h3 id="stage-title">Bausatz in Einzelteilen</h3>
+  <p id="stage-desc">
+    Gehäuse, ESP, Display, Taster, Piepser und LDR liegen frisch aus der
+    Packung. Aus den Einzelteilen wird dein Desktop-Abfahrtsmonitor - los geht’s
+    mit Löten und Montage.
+  </p>
+  <div class="stage-actions">
+    <a class="btn-outline" id="stage-cta" href="#t01" data-page="t01">Zur Etappe T01 - Hardware-Aufbau →</a>
+  </div>
+</div>
+
+<hr class="divider" />
+
+<h3>Deine Etappen (Tutorial-Module)</h3>
+<p class="lead">Hake Module auf den einzelnen Seiten als erledigt ab - hier siehst du sofort, was schon geschafft ist.</p>
+
+<div class="module-grid">
+  <a class="module-card" href="#t01" data-page="t01" data-module="t01">
+    <span class="module-num">T01</span>
+    <span class="module-title">Hardware-Aufbau</span>
+    <span class="module-status">offen</span>
+  </a>
+  <a class="module-card" href="#t02" data-page="t02" data-module="t02">
+    <span class="module-num">T02</span>
+    <span class="module-title">Git &amp; Repo</span>
+    <span class="module-status">offen</span>
+  </a>
+  <a class="module-card" href="#t03" data-page="t03" data-module="t03">
+    <span class="module-num">T03</span>
+    <span class="module-title">PlatformIO &amp; Struktur</span>
+    <span class="module-status">offen</span>
+  </a>
+  <a class="module-card" href="#t04" data-page="t04" data-module="t04">
+    <span class="module-num">T04</span>
+    <span class="module-title">Hardware-Tests</span>
+    <span class="module-status">offen</span>
+  </a>
+  <a class="module-card" href="#t05" data-page="t05" data-module="t05">
+    <span class="module-num">T05</span>
+    <span class="module-title">Display &amp; Design</span>
+    <span class="module-status">offen</span>
+  </a>
+  <a class="module-card" href="#t06" data-page="t06" data-module="t06">
+    <span class="module-num">T06</span>
+    <span class="module-title">VVS EFA-API</span>
+    <span class="module-status">offen</span>
+  </a>
+  <a class="module-card" href="#t07" data-page="t07" data-module="t07">
+    <span class="module-num">T07</span>
+    <span class="module-title">GitHub Actions &amp; OTA</span>
+    <span class="module-status">offen</span>
+  </a>
+  <a class="module-card" href="#t08" data-page="t08" data-module="t08">
+    <span class="module-num">T08</span>
+    <span class="module-title">Alles kombinieren</span>
+    <span class="module-status">offen</span>
+  </a>
+</div>

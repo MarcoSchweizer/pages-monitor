@@ -1,0 +1,223 @@
+<h2>Repository einrichten &amp; erster Commit</h2>
+<p class="lead">
+  Mit Git sicherst du jeden funktionierenden Stand - so kannst du mutig
+  experimentieren und jederzeit zurück. In 9 Schritten erstellst du dein
+  eigenes Repo auf GitHub, klonst es, machst deinen ersten Commit und lernst
+  Branches, Pull Requests und Tags kennen.
+</p>
+
+<div class="two-col-cards">
+  <div class="info-box">
+    <h3>Voraussetzungen</h3>
+    <ul style="list-style: none; padding-left: 0;">
+      <li><label><input type="checkbox"> <strong>Git lokal installiert</strong> (Kommandozeile erreichbar)</label></li>
+      <li><label><input type="checkbox"> <strong>Account auf GitHub</strong> mit HTTPS-Zugangsdaten (Personal Access Token)</label></li>
+      <li><label><input type="checkbox"> <strong>VSCode</strong></label></li>
+    </ul>
+  </div>
+
+  <div class="info-box">
+    <h3>Lernmaterial &amp; Links</h3>
+    <ul>
+      <li>Git installieren: <a href="https://git-scm.com/downloads" target="_blank" rel="noopener">git-scm.com/downloads</a></li>
+      <li>Git-Grundlagen (offizielles Buch, deutsch): <a href="https://git-scm.com/book/de/v2" target="_blank" rel="noopener">git-scm.com/book/de/v2</a></li>
+      <li>GitHub-Grundlagen (offizielle Doku, deutsch): <a href="https://docs.github.com/de/get-started" target="_blank" rel="noopener">docs.github.com/de/get-started</a></li>
+    </ul>
+  </div>
+</div>
+
+<div class="step-tip">
+  <strong>Anmelden per Token:</strong> Beim Push über HTTPS akzeptiert GitHub
+  kein Konto-Passwort - du brauchst einen <em>Personal Access Token</em>
+  (GitHub → Settings → Developer settings → Personal access tokens). Diesen
+  gibst du statt des Passworts ein, wenn Git nach Zugangsdaten fragt.
+</div>
+
+<hr class="divider" />
+
+<h3>Schritt für Schritt</h3>
+
+<ol class="build-steps">
+
+  <li class="build-step">
+    <h3>Repository erstellen</h3>
+    <p>
+      Auf <strong>github.com</strong> oben rechts über das
+      <strong>„+“</strong>-Menü <strong>„New repository“</strong> wählen und
+      ein neues Repository anlegen (z. B. <code>catch-it</code>). Lege das
+      Projekt am besten schon jetzt mit <strong>README</strong> und
+      <strong>.gitignore</strong> an.
+    </p>
+    <div class="step-media">
+      <img src="assets/T-02-step-01-repo.jpg"
+           alt="New repository in der GitHub-UI"
+           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+      <div class="media-placeholder">
+        <span class="placeholder-icon">🍴</span>
+        <strong>Bild folgt - New repository (GitHub-UI)</strong>
+        <small>docs/assets/T-02-step-01-repo.jpg</small>
+      </div>
+    </div>
+  </li>
+
+  <li class="build-step">
+    <h3>Lokal klonen (HTTPS)</h3>
+    <p>
+      Die HTTPS-URL aus dem grünen <strong>Code</strong>-Button deines Repos
+      kopieren und das Repo lokal klonen. Beim ersten Push wirst du nach
+      Benutzername/Token gefragt.
+    </p>
+    <pre><code>git clone &lt;DEINE-CLONE-URL&gt;
+cd catch-it</code></pre>
+    <div class="step-media">
+      <img src="assets/T-02-step-02-clone.jpg"
+           alt="Clone-URL aus der GitHub-Oberfläche kopieren"
+           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+      <div class="media-placeholder">
+        <span class="placeholder-icon">📋</span>
+        <strong>Bild folgt - Clone-URL (GitHub-UI)</strong>
+        <small>docs/assets/T-02-step-02-clone.jpg</small>
+      </div>
+    </div>
+  </li>
+
+
+  <li class="build-step">
+    <h3>Git-Identität setzen</h3>
+    <p>
+      Git will wissen, wer die Commits schreibt - einmalig pro Rechner
+      konfigurieren. Öffne in VSCode ein Terminal (Ctrl+`) bzw. CMD und
+      gib die beiden Befehle ein:
+    </p>
+    <pre><code>git config user.name "Dein Name"
+      git config user.email "deine@email.de"
+    </code></pre>
+  </li>
+
+  <li class="build-step">
+    <h3>Eigenen Branch anlegen</h3>
+    <p>
+      Arbeite nie direkt auf <code>main</code>, sondern auf einem eigenen
+      Branch - so bleiben <code>main</code>/<code>starter</code> sauber und du
+      übst das Branching direkt:
+    </p>
+    <pre><code>git checkout -b tutorial</code></pre>
+    <p>
+      <strong>Empfohlene VSCode-Erweiterungen (einmalig installieren):</strong>
+      <em>Git</em>, <em>Git Graph</em> (Verlauf im Explorer), <em>C/C++</em>
+      (IntelliSense für ESP8266-Code) und <em>PlatformIO IDE</em> (kommt ab
+      dem nächsten Modul zum Einsatz).
+    </p>
+  </li>
+
+  <li class="build-step">
+    <h3>README bearbeiten</h3>
+    <p>
+      Ergänze in der <code>README.md</code> eine persönliche Notiz (darf
+      rudimentär sein) - ein erster eigener Text im Repo. Speichern nicht
+      vergessen!
+    </p>
+  </li>
+
+  <li class="build-step">
+    <h3>Ersten Commit machen</h3>
+    <p>
+      Die Änderung in die Staging-Area nehmen und mit einer aussagekräftigen
+      Nachricht committen:
+    </p>
+    <pre><code>git add README.md
+git commit -m "docs: erste Notiz"</code></pre>
+    <p>
+      In VSCode dafür auf das <strong>„Source Control“</strong>-Symbol klicken,
+      unter <em>Changes</em> die <code>README.md</code> auswählen („+“ = Stage),
+      darüber die Commit-Nachricht eingeben (z.&nbsp;B. <code>docs: erste Notiz</code>)
+      und den blauen Commit-Button drücken.
+    </p>
+  </li>
+
+  <li class="build-step">
+    <h3>Branch pushen</h3>
+    <p>
+      Den Branch zum ersten Mal hochladen - mit <code>-u</code> merkt sich Git
+      das Ziel für spätere Pushes:
+    </p>
+    <pre><code>git push -u origin tutorial</code></pre>
+    <p>
+      In VSCode genügt dafür der <strong>Sync-Button</strong> (↻ unten links)
+      bzw. der Upload-Pfeil in der Source-Control-Leiste.
+    </p>
+  </li>
+
+  <li class="build-step">
+    <h3>Zurück in <code>main</code> mergen</h3>
+    <p>
+      <strong>Variante A - per Pull Request (empfohlen):</strong> Auf GitHub
+      einen Pull Request von <code>tutorial</code> nach <code>main</code>
+      anlegen und mergen. Meist schlägt GitHub das direkt auf der Startseite
+      deines Repos oben gelb vor („Compare &amp; pull request“).
+    </p>
+    <p>
+      <strong>Variante B - lokal:</strong>
+    </p>
+    <pre><code>git checkout main
+git pull
+git merge tutorial
+git push</code></pre>
+    <div class="step-media">
+      <img src="assets/T-02-step-08-pull-request.jpg"
+           alt="Pull Request in der GitHub-UI"
+           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+      <div class="media-placeholder">
+        <span class="placeholder-icon">🔀</span>
+        <strong>Bild folgt - Pull Request (GitHub-UI)</strong>
+        <small>docs/assets/T-02-step-08-pull-request.jpg</small>
+      </div>
+    </div>
+  </li>
+
+  <li class="build-step">
+    <h3>Tag setzen</h3>
+    <p>
+      Der fertige Zwischenstand bekommt den Tag <code>T02_01</code> - so bleibt
+      jeder Zwischenstand wiederauffindbar:
+    </p>
+    <pre><code>git tag T02_01
+git push --tags</code></pre>
+  </li>
+</ol>
+
+<hr class="divider" />
+
+<details class="spoiler">
+  <summary>📋 Alle Git-Befehle von T02 auf einen Blick</summary>
+  <pre><code>git clone &lt;DEINE-CLONE-URL&gt;
+cd catch-it
+git config user.name "Dein Name"
+git config user.email "deine@email.de"
+git checkout -b tutorial
+# README.md bearbeiten ...
+git add README.md
+git commit -m "docs: erste Notiz"
+git push -u origin tutorial
+# Pull Request anlegen ODER lokal:
+git checkout main
+git pull
+git merge tutorial
+git push
+git tag T02_01
+git push --tags</code></pre>
+</details>
+
+<div class="task-card">
+  <h3>„Geschafft“ - woran du es erkennst</h3>
+  <ul>
+    <li>ein lokaler Clone deines Repos existiert,</li>
+    <li>die Git-Identität (Name + E-Mail) gesetzt ist,</li>
+    <li>der eigene Branch <code>tutorial</code> angelegt und gepusht wurde,</li>
+    <li>die README-Änderung committet und zurück in <code>main</code> gemergt ist.</li>
+  </ul>
+  <p class="lead">
+    Hake das Modul unten als erledigt ab und weiter geht’s mit
+    <strong>T03 - PlatformIO &amp; Struktur</strong>.
+  </p>
+</div>

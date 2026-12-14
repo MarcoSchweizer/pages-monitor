@@ -1,0 +1,287 @@
+<h2>Bausatz zusammenbauen &amp; prüfen</h2>
+<p class="lead">
+  Bevor wir den ersten Code schreiben, bringen wir die Elektronik sicher ins
+  Gehäuse. Arbeite die 7 Schritte der Reihe nach ab - jedes Foto an den
+  markierten Stellen wird nachgereicht, ein Platzhalter zeigt dir, was kommen
+  soll.
+</p>
+
+<div class="two-col-cards">
+  <div class="info-box">
+    <h3>Stückliste</h3>
+    <ul style="list-style: none; padding-left: 0;">
+      <li><label><input type="checkbox"> <strong>ESP8266 NodeMCU v1.0</strong> (ESP-12E)</label></li>
+      <li><label><input type="checkbox"> <strong>1,9″-ST7789-SPI-Display</strong> (170×320)</label></li>
+      <li><label><input type="checkbox"> <strong>Taster</strong>, <strong>Piezo-Buzzer</strong>, <strong>LDR</strong>-Lichtsensor</label></li>
+      <li><label><input type="checkbox"> <strong>USB-C-Breakout-Board</strong></label></li>
+      <li><label><input type="checkbox"> vorkonfektionierte <strong>Kabel</strong></label></li>
+      <li><label><input type="checkbox"> <strong>Gehäuseteile</strong></label>
+        <ul style="list-style: none; padding-left: 1.5em;">
+          <li><label><input type="checkbox"> <strong>A:</strong> Basisplatte</label></li>
+          <li><label><input type="checkbox"> <strong>B:</strong> Stange</label></li>
+          <li><label><input type="checkbox"> <strong>C:</strong> Display Front</label></li>
+          <li><label><input type="checkbox"> <strong>D:</strong> Display Rück</label></li>
+          <li><label><input type="checkbox"> <strong>E:</strong> Abschluss</label></li>
+        </ul>
+      </li>
+      <li><label><input type="checkbox"> <strong>Schrauben-Set</strong></label></li>
+      <li><label><input type="checkbox"> <strong>Widerstände</strong></label>
+        <ul style="list-style: none; padding-left: 1.5em;">
+          <li><label><input type="checkbox"> <strong>100Ω</strong> Widerstand</label></li>
+          <li><label><input type="checkbox"> <strong>33kΩ</strong> Widerstand</label></li>
+        </ul>
+      </li>
+    </ul>
+  </div>
+
+  <div class="info-box">
+    <h3>Werkzeug</h3>
+    <ul style="list-style: none; padding-left: 0;">
+      <li><label><input type="checkbox"> Lötkolben + Lötzinn</label></li>
+      <li><label><input type="checkbox"> Heißklebepistole</label></li>
+      <li><label><input type="checkbox"> Seitenschneider / Abisolierzange</label></li>
+      <li><label><input type="checkbox"> Schraubendreher</label></li>
+      <li><label><input type="checkbox"> Pinzette</label></li>
+    </ul>
+  </div>
+</div>
+
+<h3>Schaltplan &amp; Pinout</h3>
+<p>
+  Ziel-Hardware ist der <strong>ESP</strong>. Das Display gibt keine Daten aus, 
+  MISO bleibt dadurch frei. Der Display-Reset (RES) liegt am Hardware-<code>RST</code>
+  des Boards.
+</p>
+
+<div class="step-media">
+  <img src="assets/T-01-schaltplan.svg"
+       alt="Schaltplan Catch-It"
+       onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+  <div class="media-placeholder">
+    <span class="placeholder-icon">🔌</span>
+    <strong>Bild folgt - Schaltplan hier einlegen</strong>
+    <small>docs/assets/T-01-schaltplan.svg</small>
+  </div>
+</div>
+
+<table class="clean-table">
+        <tr><td>Display SCK</td>        <td><code>GPIO 14</code></td>   <td><code>D5</code></td></tr>
+        <tr><td>Display SDA</td>        <td><code>GPIO 13</code></td>   <td><code>D7</code></td></tr>
+        <tr><td>Display CS</td>         <td><code>GPIO 15</code></td>   <td><code>D8</code></td></tr>
+        <tr><td>Display DC</td>         <td><code>GPIO 5</code></td>    <td><code>D1</code></td></tr>
+        <tr><td>Display RES</td>        <td><code>-1</code></td>        <td><code>RST</code></td></tr>
+        <tr><td>Display BL</td>         <td><code>GPIO 16</code></td>   <td><code>D0</code></td></tr>
+        <tr><td>Taster</td>             <td><code>GPIO 0</code> (INPUT_PULLUP)</td><td><code>D3</code></td></tr>
+        <tr><td>Piezo-Buzzer</td>       <td><code>GPIO 4</code></td>    <td><code>D2</code></td></tr>
+        <tr><td>Lichtsensor (LDR)</td>  <td><code>A0</code></td>        <td><code>A0</code></td></tr>
+        <tr><td>USB C V</td>            <td><code>VIN</code></td>       <td><code>VIN</code></td></tr>
+        <tr><td>USB C G</td>            <td><code>GND</code></td>       <td><code>GND</code></td></tr>
+  </table>
+
+<p class="lead">Verdrahtung auf einen Blick:</p>
+<pre><code>USB-C-Breakout (5,1 kΩ auf CC1/CC2)
+┌──────────┐
+│ VBUS 5V  ├─────► NodeMCU VIN
+│ GND      ├─────► NodeMCU GND
+└──────────┘
+
+NodeMCU v1.0                      ST7789 1,9" 170×320
+┌───────────┐                    ┌──────────┐
+│ 3V3       ├───────────────────►│ VCC      │
+│ GND       ├───────────────────►│ GND      │
+│ D5 GPIO14 ├───────────────────►│ SCL/SCK  │
+│ D7 GPIO13 ├───────────────────►│ SDA/MOSI │
+│ D8 GPIO15 ├───────────────────►│ CS       │
+│ D1 GPIO5  ├───────────────────►│ DC       │  ← Display: D0+D1 nebeneinander
+│ RST       ├───────────────────►│ RES      │
+│ D0 GPIO16 ├───────────────────►│ BLK      │
+│           │                    └──────────┘
+│ D2 GPIO4  ├──[100Ω]─┤+ Piezo -├┐  Buzzer
+│ D3 GPIO0  ├────────o/ o────────┤  Taster  ← Peripherie: D2+D3 nebeneinander
+│ GND       ├────────────────────┘
+└───────────┘</code></pre>
+
+<div class="step-tip">
+  <strong>Boot-Verhalten:</strong> <code>GPIO0</code> (Taster) und
+  <code>GPIO15</code> (Display-CS) sind boot-kritisch. Der Taster darf beim
+  Einschalten <strong>nicht gedrückt</strong> sein (sonst startet das Board im
+  Flash-Modus).
+</div>
+
+<hr class="divider" />
+
+<h3>Schritt für Schritt</h3>
+
+<ol class="build-steps">
+
+  <li class="build-step">
+    <h3>ESP löten</h3>
+    <p>
+      Die Leitungen gemäß Schaltplan sortieren: Display (8 Pins), Buzzer, Taster, LDR und USB-C-Breakout.
+      Kabel entsprechend dem Schaltplan an den ESP löten.
+    </p>
+    <div class="step-media">
+      <img src="assets/T-01-step-01-verdrahtung.jpg"
+           alt="Verdrahtung legen"
+           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+      <div class="media-placeholder">
+        <span class="placeholder-icon">🔗</span>
+        <strong>Bild folgt</strong>
+        <small>docs/assets/T-01-step-01-verdrahtung.jpg</small>
+      </div>
+    </div>
+  </li>
+
+  <li class="build-step">
+    <h3>Bauteile ins Gehäuse einkleben</h3>
+    <p>
+      Taster, LDR und Lautsprecher (Piezo) (nicht USB!) in ihre Aussparungen im
+      Gehäuse einkleben. Darauf achten, dass Taster und LDR von außen erreichbar
+      bleiben. Kürze unnötig lange Bauteildrähte.
+    </p>
+    <div class="step-media">
+      <img src="assets/T-01-step-02-einkleben.jpg"
+           alt="Bauteile ins Gehäuse einkleben"
+           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+      <div class="media-placeholder">
+        <span class="placeholder-icon">🏠</span>
+        <strong>Bild folgt</strong>
+        <small>docs/assets/T-01-step-02-einkleben.jpg</small>
+      </div>
+    </div>
+  </li>
+
+  <li class="build-step">
+    <h3>Display-Leitungen durch den Mast führen</h3>
+    <p>
+      Die Kabel des Displays vor dem Verlöten durch den Mast (pole) fädeln - das
+      Display selbst kommt zuletzt. Die Leitungen ungeklemmt und ohne scharfe
+      Kanten nach unten in den Standfuß führen.
+    </p>
+    <div class="step-media">
+      <img src="assets/T-01-step-03-mast-faden.jpg"
+           alt="Display-Leitungen durch den Mast führen"
+           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+      <div class="media-placeholder">
+        <span class="placeholder-icon">🧵</span>
+        <strong>Bild folgt</strong>
+        <small>docs/assets/T-01-step-03-mast-faden.jpg</small>
+      </div>
+    </div>
+  </li>
+
+  <li class="build-step">
+    <h3>Komponenten verlöten</h3>
+    <p>
+      Jetzt alle Anschlüsse verlöten: USB-C-Breakout an <code>VIN</code>/<code>GND</code> (anschließend einkleben).
+      Taster und Display verlöten. Widerstände an Summer und LDR löten und mit ESP verbinden.
+      Polung und die LDR-Peak-Spannung (~1 V) laut Schaltplan prüfen.
+    </p>
+    <div class="step-tip">
+      <strong>Achtung: </strong> Beachte und prüfe die korrekte Verdrahtung bevor das Board mit Spannung versorgt wird. 
+      Nutze ein Multimeter um Durchgang zu prüfen und Kurzschlüsse zwischen Masse und der Versorgungsspannung auszuschließen.
+    </div>
+    <div class="step-media">
+      <img src="assets/T-01-step-04-verloeten.jpg"
+           alt="Komponenten verlöten"
+           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+      <div class="media-placeholder">
+        <span class="placeholder-icon">🔧</span>
+        <strong>Bild folgt</strong>
+        <small>docs/assets/T-01-step-04-verloeten.jpg</small>
+      </div>
+    </div>
+  </li>
+
+  <li class="build-step">
+    <h3>Erster Einschalt-Test</h3>
+    <p>
+      Das Board mit Strom versorgen - für den Test genügt der <strong>Micro-USB</strong>.
+      Die <strong>Test-Firmware</strong> ist bereits aufgespielt. Für den Test
+      die Lötstellen einmal per Durchgangsprüfung (Multimeter) gegenchecken.
+    </p>
+    <div class="step-tip">
+      <strong>Check vor dem Einschalten:</strong>
+      <ul>
+        <li><label><input type="checkbox"><code>3V3</code>/<code>GND</code> nirgends vertauscht</label></li>
+        <li><label><input type="checkbox">Taster beim Einschalten <strong>nicht gedrückt</strong> halten</label></li>
+        <li><label><input type="checkbox">Display nur mit <strong>3,3 V</strong> versorgen (nicht 5 V)</label></li>
+        <li><label><input type="checkbox">LDR-Teiler auf <strong>≤ 1 V Peak</strong> ausgelegt</label></li>
+      </ul>
+    </div>
+    <div class="step-tip">
+      <strong>Bestanden, wenn …</strong>
+      <ul>
+        <li><label><input type="checkbox">die Testsequenz auf dem <strong>Display</strong> läuft</label></li>
+        <li><label><input type="checkbox">der <strong>Buzzer</strong> deutlich ertönt</label></li>
+        <li><label><input type="checkbox">der <strong>Taster</strong> eine sichtbare Reaktion auslöst</label></li>
+        <li><label><input type="checkbox">der <strong>LDR-Wert</strong> sich mit dem Licht ändert</label></li>
+      </ul>
+    </div>
+    <div class="step-media">
+      <img src="assets/T-01-step-05-einschalt-test.jpg"
+           alt="Erster Einschalt-Test"
+           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+      <div class="media-placeholder">
+        <span class="placeholder-icon">🔌</span>
+        <strong>Bild folgt</strong>
+        <small>docs/assets/T-01-step-05-einschalt-test.jpg</small>
+      </div>
+    </div>
+  </li>
+
+  <li class="build-step">
+    <h3>Ausschalten &amp; Display einkleben</h3>
+    <p>
+      Bei Erfolg: Spannung wegnehmen, dann das Display vorsichtig in seinen
+      Halter einkleben - das Bildschirmglas liegt danach bündig in der
+      Aussparung.
+    </p>
+    <div class="step-media">
+      <img src="assets/T-01-step-06-display-einkleben.jpg"
+           alt="Display einkleben"
+           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+      <div class="media-placeholder">
+        <span class="placeholder-icon">🖼️</span>
+        <strong>Bild folgt</strong>
+        <small>docs/assets/T-01-step-06-display-einkleben.jpg</small>
+      </div>
+    </div>
+  </li>
+
+  <li class="build-step">
+    <h3>Montage - Display-Gehäuse, Mast und Hut</h3>
+    <p>
+      Den Display-Halter an den Mast schrauben und das Oberteil zusammensetzen
+      (Mast + Hut). Keine Kabel einklemmen. Zuletzt den Mast von unten an die Basis schrauben.
+    </p>
+    <div class="step-media">
+      <img src="assets/T-01-step-07-oberteil.jpg"
+           alt="Oberteil montieren"
+           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+      <div class="media-placeholder">
+        <span class="placeholder-icon">🧱</span>
+        <strong>Bild folgt</strong>
+        <small>docs/assets/T-01-step-07-oberteil.jpg</small>
+      </div>
+    </div>
+  </li>
+</ol>
+
+<hr class="divider" />
+
+<div class="task-card">
+  <h3>„Geschafft“ - woran du es erkennst</h3>
+  <p>Modul T01 ist abgeschlossen, wenn auf dem fertigen Aufbau:</p>
+  <ul>
+    <li>das Display im Gehäuse ein Testbild zeigt,</li>
+    <li>der Buzzer beim Einschalt-Test einen Ton ausgibt,</li>
+    <li>der Taster eine sichtbare Reaktion auslöst,</li>
+    <li>sich der LDR-Wert mit dem Licht ändert</li>
+    <li>und die Halterung stabil zusammengeschraubt ist.</li>
+  </ul>
+  <p class="lead">
+    Hake das Modul unten als erledigt ab und weiter geht’s mit
+    <strong>T02 - Git &amp; Repo</strong>.
+  </p>
+</div>

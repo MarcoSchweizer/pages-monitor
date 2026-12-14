@@ -21,7 +21,7 @@ constexpr int ROW_WIDTH  = 320;
 constexpr int ROW_HEIGHT = 56;
 
 // ---------------------------------------------------------------------
-// LGFX-Panelklasse (ST7789 170x320) – Konfiguration aus config.h
+// LGFX-Panelklasse (ST7789 170x320) - Konfiguration aus config.h
 // ---------------------------------------------------------------------
 class LGFX : public lgfx::LGFX_Device {
   lgfx::Panel_ST7789 _panel_instance;

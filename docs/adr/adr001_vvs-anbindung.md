@@ -32,9 +32,9 @@ Die `XML_DM_REQUEST`-Abfrage liefert an dieser Haltestelle nur drei Ziele:
 ## Entscheidung
 
 1. **Mehrere Optionen gewogen**:
-   - **A – Clientseitig filtern:** ESP lädt die komplette Antwort (~36 KB) und
+   - **A - Clientseitig filtern:** ESP lädt die komplette Antwort (~36 KB) und
      sortiert selbst. Flexibel, aber hohe RAM-Last → `IncompleteInput`-Risiko.
-   - **B – Wenig holen, minimal filtern:** Haltestelle-only, kleines `limit`,
+   - **B - Wenig holen, minimal filtern:** Haltestelle-only, kleines `limit`,
      nur Linie/Ziel/Abfahrtszeit(plan+Echtzeit) auslesen → **gewählt** wegen
      weniger Last am ESP.
 

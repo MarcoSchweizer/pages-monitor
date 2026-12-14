@@ -1,5 +1,5 @@
 // =====================================================================
-// catch-it – Produktiv-Firmware (Display + EFA (VVS) + Taster/Buzzer + OTA)
+// catch-it - Produktiv-Firmware (Display + EFA (VVS) + Taster/Buzzer + OTA)
 // ---------------------------------------------------------------------
 //   pio run -e firmware                    (main-Kanal)
 //   pio run -e firmware_dev                (dev-Kanal)

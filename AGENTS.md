@@ -22,7 +22,7 @@ Kit-Ziel ist der **VVS** (Stuttgart-Fils), z. B. „Sielmingen, Kantstraße“.
 - **Begründe Schritte.** Insbesondere wenn mehrere Optionen existieren, kurz
   erläutern, warum die gewählte Lösung gewählt wurde.
 - **Niemals `include/secrets.h` oder `.env` committen.** Diese enthalten reale
-  Zugangsdaten (WLAN, GitLab-Deploy-Token) und sind per `.gitignore` geschützt.
+  Zugangsdaten (WLAN, CI-/OTA-Zugangsdaten) und sind per `.gitignore` geschützt.
   Werte nur über die Vorlage `include/secrets.example.h` anlegen.
 - **Ziel-Hardware ist der ESP8266 NodeMCU v1.0.** Nicht mit dem früher
   dokumentierten ESP32-C3/S3 vermischen; die Firmware ist ein reiner
@@ -30,6 +30,11 @@ Kit-Ziel ist der **VVS** (Stuttgart-Fils), z. B. „Sielmingen, Kantstraße“.
 - **Verbund wird über Konfiguration abgebildet**, nicht über fest verdrahtete
   Haltestellen im Code. KVV-Referenz siehe `include/config.h` — hier sind die
   Haltestellen/Linien/Richtungen als Daten hinterlegt (nicht hart gecodet).
+- **Tutorial/Kit läuft über GitHub.** Anleitung (`tutorial.md`, `docs/pages`)
+  und Kit-Workflow gehen von GitHub aus: eigenes Repo, Pull Requests,
+  GitHub Actions + GitHub Releases für OTA. Der laufende Prototyp ist noch auf
+  dem KIT-GitLab beheimatet (`.gitlab-ci.yml`, `GITLAB_HOST`/`PROJECT_ID` im
+  Code) - beim Kit-Release auf `.github/workflows/` + Releases portieren.
 
 ### Build / Flash / Monitor
 
@@ -73,28 +78,28 @@ nicht).
   `tft.init()` wieder freigegeben (`PIN_GPIO12_FREE`) und bleibt als normaler
   GPIO nutzbar. **Nicht** DC darauf legen (dafür ist GPIO5/D1).
 
-## Lernpfad (Quests) – Roadmap für das Kit
+## Lernpfad (Quests) - Roadmap für das Kit
 
 Der Bausatz ist in drei Phasen gegliedert. Ziel: Komplexität schrittweise,
 ohne Protokoll-/Hardware-Hürden.
 
-1. **Out-of-the-Box:** Zusammenstecken, einschalten – Startbildschirm + Live-
+1. **Out-of-the-Box:** Zusammenstecken, einschalten - Startbildschirm + Live-
    Abfahrten erscheinen. Kein Programmier-Zwang.
 2. **Spielwiese (`starter`-Branch):** Eine übersichtlich gehaltene `main.cpp`
    mit klaren Schnittstellen (`*Client`/Netz, Display) und gestuften Quests.
 3. **Referenz (`solution`-Branch):** Vollständig ausprogrammierte Version zum
    Vergleich oder als Endprodukt.
 
-### Quests (Level 1–4)
+### Quests (Level 1-4)
 
-- **Level 1 – Hello Hardware:** Taster per `digitalRead` auslesen; beim Drücken
+- **Level 1 - Hello Hardware:** Taster per `digitalRead` auslesen; beim Drücken
   einen Bestätigungston auf dem Buzzer ausgeben.
-- **Level 2 – „Catch-It“-Alarm:** Eine Abfahrt per Tastendruck auswählen. Wenn
+- **Level 2 - „Catch-It“-Alarm:** Eine Abfahrt per Tastendruck auswählen. Wenn
   die verbleibende Zeit (inkl. Echtzeit-Verspätung) unter die persönliche
   Laufzeit fällt (z. B. ≤ 4 min), akustisch alarmieren.
-- **Level 3 – Eigenes UI:** Verspätungs-Hervorhebung (+3 min orange/rot),
+- **Level 3 - Eigenes UI:** Verspätungs-Hervorhebung (+3 min orange/rot),
   Fortschrittsbalken für den Countdown, automatisches Dimmen (Nachtmodus).
-- **Level 4 – Smarte Extras:** Richtungsfilter (Doppelklick), kleine Start-
+- **Level 4 - Smarte Extras:** Richtungsfilter (Doppelklick), kleine Start-
   melodie auf dem Buzzer, Energiesparmodus per Tastendruck.
 
 ## Hardware (Bausatz-Komponenten)
@@ -107,7 +112,7 @@ ohne Protokoll-/Hardware-Hürden.
 - **Feedback:** passiver Piezo-Buzzer (`GPIO4`, PWM/`tone()`) — auf GPIO4 statt
   GPIO2, damit die Onboard-LED an GPIO2 nicht mitblinkt.
 - **Sensor (Level 3):** LDR an `A0` — einziger Analog-Input, misst nur
-  0–1,0 V (Spannungsteiler auf ~1 V Peak auslegen).
+  0-1,0 V (Spannungsteiler auf ~1 V Peak auslegen).
 - **Gehäuse:** 3D-Druck mit Aussparungen für Display, Taster, Schall und USB-C
 
 Taster (Button) und Buzzer sind **noch nicht** im Code angelegt — Lebenszeichen
@@ -125,6 +130,28 @@ des Boards wird ab Level 1 eingebaut.
 - Freie Pins für Erweiterungen: `A0` (LDR), `GPIO12/D6` und `GPIO2/D4` (digital).
   `TX(1)`/`RX(3)` nur als Notfall, seriell belegt. Fest belegt: `GPIO0` (Taster),
   `GPIO4` (Buzzer), `GPIO5` (Display-DC).
+
+## Code-Konventionen
+
+Gilt für die Firmware und alle Tutorial-Code-Blöcke (die Kit-Lösung soll
+wörtlich dem Tutorial folgen):
+
+- **Dateien:** snake_case; ein Modul = `include/<modul>.h` +
+  `src/<modul>.cpp` (z. B. `gpio`, `audio`, `net_manager`). Eigene Header
+  mit `#include "gpio.h"` einbinden, System-Header mit spitzen Klammern.
+- **Freie Funktionen (frühe Module):** `<modul><Verb>[Objekt]()` in
+  camelCase - `gpioInit()`, `gpioReadButton()`, `audioPlayTone()`. Das Verb
+  sagt, was passiert (Init/Read/Set/Play).
+- **Klassen:** PascalCase mit Rollen-Suffix (`DisplayManager`,
+  `NetManager`, `EfaClient`, `OtaManager`); Methoden camelCase
+  (`checkAndApply()`); Member mit führendem Unterstrich (`_lastError`).
+- **Konstanten:** SCREAMING_SNAKE als `constexpr` (kein `#define`); Pins als
+  `PIN_<FUNKTION>` mit GPIO-Nummer (`-1` = nicht beschaltet); Einheit als
+  Suffix (`OTA_CHECK_INTERVAL_MS`); Display-Panel `TFT_*`. Keine Magic
+  Numbers - Hardware-Bezug gehört in `include/config.h`.
+- **ISR:** `on<Ereignis>()`, so kurz wie möglich (nur `volatile`-Flag
+  setzen), Attribut `IRAM_ATTR` (nicht das veraltete `ICACHE_RAM_ATTR`).
+- **Sprache:** Bezeichner englisch, Kommentare deutsch.
 
 ## Architektur-Hinweis
 

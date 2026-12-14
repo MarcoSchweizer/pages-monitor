@@ -1,0 +1,429 @@
+<h2>Echte Abfahrten abrufen (VVS EFA-API)</h2>
+<p class="lead">
+  Jetzt kommt Internet aufs Board: Du richtest <code>secrets.h</code> ein,
+  baust ein WLAN-Modul, ermittelst deine Haltestellen-ID, holst per HTTPS echte
+  Abfahrten von der VVS-EFA-API - und gibst sie gefiltert im Seriell-Monitor aus.
+</p>
+
+<div class="two-col-cards">
+  <div class="info-box">
+    <h3>Voraussetzungen</h3>
+    <ul>
+      <li>T05 abgeschlossen - das Projekt baut und läuft</li>
+      <li>Board in WLAN-Reichweite</li>
+      <li>Zugangsdaten für dein WLAN liegen bereit</li>
+    </ul>
+  </div>
+
+  <div class="info-box">
+    <h3>Dateien in diesem Modul</h3>
+    <ul>
+      <li><code>include/secrets.h</code> - WLAN-Zugangsdaten (nie committen!)</li>
+      <li><code>platformio.ini</code> - ArduinoJson</li>
+      <li><code>net_manager.h/.cpp</code> - gemeinsames WLAN-Modul</li>
+      <li><code>efa_client.h/.cpp</code> - EFA-Client (JSON-Fetch + Filter)</li>
+      <li><code>include/config.h</code> - <code>STATIONS[]</code> + <code>EFA_BASE_URL</code></li>
+    </ul>
+  </div>
+</div>
+
+<hr class="divider" />
+
+<h3>Schritt für Schritt</h3>
+
+<ol class="build-steps">
+
+  <li class="build-step">
+    <h3><code>secrets.h</code> anlegen &amp; <code>.gitignore</code> prüfen</h3>
+    <p>Die WLAN-Zugangsdaten kommen in eine ignorierte Datei - mehr braucht
+    es für T07 nicht, der OTA-Download läuft später ohne Token:</p>
+    <pre><code>copy include\secrets.example.h include\secrets.h   # Windows
+# macOS/Linux: cp include/secrets.example.h include/secrets.h</code></pre>
+    <p>Dann in <code>include/secrets.h</code> das WLAN eintragen:</p>
+    <pre><code>#define WIFI_SSID     "dein-wlan"
+#define WIFI_PASSWORD "dein-passwort"</code></pre>
+    <div class="step-tip">
+      <strong>Wichtig:</strong> <code>include/secrets.h</code> steht bereits in
+      <code>.gitignore</code> - die Datei darf <strong>nie</strong> committet
+      werden (Zugangsdaten!).
+    </div>
+  </li>
+
+  <li class="build-step">
+    <h3>ArduinoJson in <code>platformio.ini</code> ergänzen</h3>
+    <p>Für das JSON-Parsing kommt ArduinoJson zu LovyanGFX dazu:</p>
+    <pre><code>lib_deps =
+    lovyan03/LovyanGFX@^1.2.7
+    bblanchon/ArduinoJson@^7.4.3</code></pre>
+    <div class="step-tip">
+      <code>ESP8266HTTPClient</code> und <code>WiFiClientSecure</code> sind im
+      Arduino-Core enthalten - kein Extra-Paket nötig.
+    </div>
+  </li>
+
+  <li class="build-step">
+    <h3>Gemeinsames WLAN-Modul (<code>net_manager.h</code> / <code>.cpp</code>)</h3>
+    <p>
+      WLAN braucht auch OTA (T07) - deshalb liegt der Verbindungs-Code in
+      einem eigenen Modul statt in <code>main.cpp</code>.
+    </p>
+    <p><code>include/net_manager.h</code>:</p>
+    <pre><code>#pragma once
+#include &lt;Arduino.h&gt;
+
+class NetManager {
+public:
+  bool connectWifi(unsigned long timeoutMs = 15000);
+  bool isConnected() const;
+};</code></pre>
+    <p><code>src/net_manager.cpp</code>:</p>
+    <pre><code>#include "net_manager.h"
+#include "secrets.h"
+#include &lt;ESP8266WiFi.h&gt;
+
+bool NetManager::connectWifi(unsigned long timeoutMs) {
+  WiFi.mode(WIFI_STA);
+  WiFi.persistent(false);
+  WiFi.setAutoReconnect(true);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+
+  const unsigned long start = millis();
+  while (WiFi.status() != WL_CONNECTED &amp;&amp; (millis() - start) &lt; timeoutMs) {
+    delay(250);
+  }
+  if (WiFi.status() != WL_CONNECTED) {
+    Serial.println("WLAN: keine Verbindung");
+    return false;
+  }
+  Serial.println("WLAN verbunden: " + WiFi.localIP().toString());
+  return true;
+}
+
+bool NetManager::isConnected() const {
+  return WiFi.status() == WL_CONNECTED;
+}</code></pre>
+    <div class="step-tip">
+      Der Name <code>NetManager</code> ist absichtlich gewählt - er vermeidet
+      einen Namenskonflikt mit dem Arduino-Core des ESP8266 (siehe AGENTS.md).
+    </div>
+  </li>
+
+  <li class="build-step">
+    <h3>Vorabtest: WLAN verbindet</h3>
+    <p><code>src/main.cpp</code>:</p>
+    <pre><code>#include &lt;Arduino.h&gt;
+#include "net_manager.h"
+
+NetManager net;
+
+void setup() {
+  Serial.begin(115200);
+  net.connectWifi();
+}
+
+void loop() {
+  delay(1000);
+}</code></pre>
+    <div class="step-tip">
+      <strong>Bestanden, wenn …</strong> „WLAN verbunden: 192.168.…“ im Monitor
+      erscheint.
+    </div>
+    <div class="step-media">
+      <img src="assets/T-06-step-04-wlan.jpg"
+           alt="WLAN verbunden im Seriell-Monitor"
+           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+      <div class="media-placeholder">
+        <span class="placeholder-icon">📶</span>
+        <strong>Bild folgt - „WLAN verbunden: 192.168…“</strong>
+        <small>docs/assets/T-06-step-04-wlan.jpg</small>
+      </div>
+    </div>
+  </li>
+
+  <li class="build-step">
+    <h3>Haltestellen-ID am PC ermitteln (Windows)</h3>
+    <p>PowerShell (mit <code>Invoke-RestMethod</code>):</p>
+    <pre><code>$r = Invoke-RestMethod "https://www3.vvs.de/mngvvs/XML_STOPFINDER_REQUEST?outputFormat=rapidJSON&amp;type_sf=stop&amp;name_sf=Sielmingen%20Kantstrasse"
+$r.locations | ForEach-Object { "$($_.name)`tstopId=$($_.properties.stopId)`tid=$($_.id)" }</code></pre>
+    <p>Ausgabe z. B.:</p>
+    <pre><code>Sielmingen, Kantstraße   stopId=5002033   id=de:08116:2033</code></pre>
+    <p>macOS/Linux-Alternative (curl + python3):</p>
+    <pre><code>curl -s 'https://www3.vvs.de/mngvvs/XML_STOPFINDER_REQUEST?outputFormat=rapidJSON&amp;type_sf=any&amp;name_sf=Sielmingen%20Kantstra%C3%9Fe' \
+  | python3 -m json.tool | grep -E '"id"|"name"|stopId'</code></pre>
+    <div class="step-tip">
+      In <code>config.h</code> kommt die <strong>numerische <code>stopId</code></strong>
+      (ohne <code>de:</code>-Präfix) in den <code>STATIONS[]</code>-Eintrag -
+      hier <code>"5002033"</code> für „Sielmingen, Kantstraße“. Die
+      <code>id</code> (DHID) ist die moderne Form; die Firmware nutzt die
+      <code>stopId</code>.
+    </div>
+    <p><code>STATIONS[]</code> in <code>include/config.h</code>:</p>
+    <pre><code>const StationConfig STATIONS[] = {
+  // stopId     Kurz  Linie  Ziel(e)                Plattform
+  { "5002033",  "SI", "74", DIR_DEGERLOCH, "" }, // Sielmingen, Kantstraße
+};</code></pre>
+    <div class="step-media">
+      <img src="assets/T-06-step-05-stopfinder.jpg"
+           alt="PowerShell-Ausgabe des Stopfinders"
+           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+      <div class="media-placeholder">
+        <span class="placeholder-icon">🔎</span>
+        <strong>Bild folgt - PowerShell: stopId ermitteln</strong>
+        <small>docs/assets/T-06-step-05-stopfinder.jpg</small>
+      </div>
+    </div>
+  </li>
+
+  <li class="build-step">
+    <h3>Abfahrt-Endpunkt &amp; Fair Use</h3>
+    <ul class="check-list">
+      <li><strong>Finden:</strong> <code>XML_STOPFINDER_REQUEST</code> sucht die Haltestelle</li>
+      <li><strong>Abfahrten:</strong> <code>XML_DM_REQUEST</code> - steht in <code>config.h</code> schon als <code>EFA_BASE_URL</code> (z. B. VVS: <code>https://www3.vvs.de/mngvvs/XML_DM_REQUEST</code>)</li>
+      <li>Der Client setzt <code>limit=FETCH_LIMIT</code> und <code>name_dm=&lt;stopId&gt;</code> - die <strong>Richtung filtert er lokal</strong> über <code>STATIONS[].lineFilter</code> und <code>destinationAny</code> (EFA liefert die Haltestellen-Richtung oft unzuverlässig, siehe ADR001)</li>
+    </ul>
+    <div class="step-tip">
+      <strong>RAM beachten:</strong> <code>FETCH_LIMIT</code> klein halten
+      (Projektwert 6): Die Antwort muss unter ~30 KB bleiben (der ESP8266 hat
+      nur ~40 KB nutzbaren SRAM). Angezeigt werden maximal
+      <code>MAX_DEPARTURES</code> (4) Abfahrten.
+    </div>
+    <div class="step-tip">
+      <strong>Fair Use:</strong> Die EFA-Schnittstelle ist inoffiziell. Das
+      Abfrage-Intervall von <strong>45 s</strong> (<code>FETCH_INTERVAL_MS</code>)
+      nicht unterbieten, den User-Agent im Code setzen und nur die nötigen
+      Haltestellen abfragen - nicht die API mit Requests überfluten.
+    </div>
+  </li>
+
+  <li class="build-step">
+    <h3>Systemzeit per NTP (für Minuten)</h3>
+    <p>
+      Der ESP8266 hat <strong>keine Uhr</strong> - die Systemzeit muss nach dem
+      WLAN-Verbinden per NTP geholt werden. Für die Seriell-Ausgabe in Schritt 9
+      noch nicht zwingend, aber T08 (Minuten im Board) braucht sie. Also
+      jetzt schon einbauen:
+    </p>
+    <pre><code>// Nach erfolgreichem WLAN (im setup bzw. nach net.connectWifi()):
+configTime(0, 0, "pool.ntp.org", "time.nist.gov");
+
+// Optional: bis zu 10 s auf eine gültige Systemzeit warten:
+const unsigned long start = millis();
+while (time(nullptr) &lt; 1700000000 &amp;&amp; (millis() - start) &lt; 10000) {
+  delay(250);
+}
+const time_t now = time(nullptr);
+Serial.printf("Systemzeit: %s", ctime(&amp;now));</code></pre>
+    <div class="step-tip">
+      <code>configTime()</code> ist im ESP8266-Kern enthalten - keine Bibliothek
+      nötig. Im Seriell-Monitor sollte die aktuelle Uhrzeit erscheinen.
+    </div>
+  </li>
+
+  <li class="build-step">
+    <h3>EFA-Client bauen (<code>efa_client.h</code> / <code>.cpp</code>)</h3>
+    <p>
+      Der Client kapselt den kompletten API-Abruf: URL bauen, HTTPS-Anfrage,
+      JSON parsen und filtern. Wichtigste Regel dabei: Die Antwort wird
+      <strong>stückweise gelesen</strong>, nie mit <code>getString()</code>
+      über TLS - große Antworten brechen auf dem ESP8266 sonst ab (wenig
+      SRAM, chunked Transfer).
+    </p>
+    <p><code>include/efa_client.h</code>:</p>
+    <pre><code>#pragma once
+#include &lt;Arduino.h&gt;
+#include &lt;vector&gt;
+#include "config.h"
+
+struct Departure {
+  String line;        // z. B. "74"
+  String destination; // z. B. "Bernhausen Bahnhof"
+  String stationCode; // z. B. "SI"
+  String platform;    // z. B. "Gleis 1" oder ""
+};
+
+class EfaClient {
+public:
+  bool fetchDepartures(std::vector&lt;Departure&gt;&amp; out);
+  const String&amp; lastError() const { return _lastError; }
+private:
+  String _lastError;
+};</code></pre>
+    <p><code>src/efa_client.cpp</code>:</p>
+    <pre><code>#include "efa_client.h"
+#include &lt;ArduinoJson.h&gt;
+#include &lt;ESP8266HTTPClient.h&gt;
+#include &lt;WiFiClientSecure.h&gt;
+
+static bool lineMatches(const String&amp; line, const char* filter) {
+  if (!filter || !*filter) return true;
+  return line.equalsIgnoreCase(filter);
+}
+
+static bool destinationMatches(const String&amp; dest, const char* const* any) {
+  if (!any || !any[0]) return true;
+  String d = dest; d.toLowerCase();
+  for (const char* const* p = any; *p; ++p) {
+    if (d.indexOf(String(*p).toLowerCase()) &gt;= 0) return true;
+  }
+  return false;
+}
+
+bool EfaClient::fetchDepartures(std::vector&lt;Departure&gt;&amp; out) {
+  out.clear();
+  WiFiClientSecure client;
+  client.setInsecure();               // kein CA-Pinning (Hinweis: s. README)
+  client.setBufferSizes(2048, 512);   // spart Heap
+
+  String url = String(EFA_BASE_URL);
+  url += "?outputFormat=rapidJSON&amp;type_dm=stop&amp;mode=direct&amp;useRealtime=1";
+  url += "&amp;limit=" + String(FETCH_LIMIT);
+  url += "&amp;name_dm=" + String(STATIONS[0].stopId);
+
+  HTTPClient http;
+  http.setTimeout(9000);
+  http.setUserAgent("catch-it-esp8266/1.2");
+  if (!http.begin(client, url)) { _lastError = "HTTP begin fehlgeschlagen"; return false; }
+
+  const int code = http.GET();
+  if (code != HTTP_CODE_OK) { _lastError = "HTTP " + String(code); http.end(); return false; }
+
+  // WICHTIG: kein getString()/getStream() über TLS (bricht auf dem ESP8266 ab,
+  // siehe AGENTS.md) - Antwort chunked über readBytes() lesen. Die Referenz-
+  // Firmware nutzt stattdessen writeToStream() mit einem eigenen StringSink-
+  // Stream (siehe src/efa_client.cpp) - Hauptsache: nie getString() über TLS.
+  String body;
+  body.reserve(http.getSize() &gt; 0 ? http.getSize() + 1 : 4096);
+  WiFiClient* stream = http.getStreamPtr();
+  stream-&gt;setTimeout(1500);
+  uint8_t buf[512];
+  while (stream-&gt;available() || client.connected()) {
+    const size_t n = stream-&gt;readBytes(buf, sizeof(buf));
+    if (n &gt; 0) body.concat(reinterpret_cast&lt;const char*&gt;(buf), n);
+    else if (!client.connected()) break;
+    yield();
+  }
+  http.end();
+
+  if (body.length() == 0) { _lastError = "Leere Antwort"; return false; }
+
+  JsonDocument filter;                       // nur benötigte Felder einlesen
+  filter["stopEvents"][0]["transportation"]["number"] = true;
+  filter["stopEvents"][0]["transportation"]["destination"]["name"] = true;
+  filter["stopEvents"][0]["location"]["properties"]["platformName"] = true;
+
+  JsonDocument doc;
+  const DeserializationError err =
+      deserializeJson(doc, body, DeserializationOption::Filter(filter));
+  body = String();                           // RAM sofort freigeben
+  if (err) { _lastError = String("JSON: ") + err.c_str(); return false; }
+
+  int taken = 0;
+  for (JsonObject event : doc["stopEvents"].as&lt;JsonArray&gt;()) {
+    if (taken &gt;= MAX_DEPARTURES) break;
+
+    String line = event["transportation"]["number"] | "?";
+    String destination = event["transportation"]["destination"]["name"] | "?";
+    String platform = event["location"]["properties"]["platformName"] | "";
+
+    // lokaler Filter: Linie + Ziel (EFA ignoriert direction_dm, s. ADR001)
+    if (!lineMatches(line, STATIONS[0].lineFilter)) continue;
+    if (!destinationMatches(destination, STATIONS[0].destinationAny)) continue;
+
+    out.push_back({ line, destination, STATIONS[0].shortCode, platform });
+    ++taken;
+  }
+  return true;
+}</code></pre>
+  </li>
+
+  <li class="build-step">
+    <h3>Abruf, Erfolgsmeldung &amp; Seriell-Ausgabe</h3>
+    <p><code>src/main.cpp</code>:</p>
+    <pre><code>#include &lt;Arduino.h&gt;
+#include &lt;vector&gt;
+#include "net_manager.h"
+#include "efa_client.h"
+
+NetManager net;
+EfaClient efa;
+
+void setup() {
+  Serial.begin(115200);
+  net.connectWifi();
+}
+
+void loop() {
+  if (!net.isConnected()) {
+    Serial.println("Kein WLAN");
+    delay(5000);
+    return;
+  }
+
+  std::vector&lt;Departure&gt; deps;
+  if (efa.fetchDepartures(deps)) {                       // JSON geladen?
+    Serial.printf("Geladen: %d Abfahrten\n", (int)deps.size());
+    for (const Departure&amp; d : deps) {                    // gefilterte Zeilen
+      Serial.printf("  [%s] Linie %s -&gt; %s (%s)\n",
+                    d.stationCode.c_str(), d.line.c_str(),
+                    d.destination.c_str(), d.platform.c_str());
+    }
+  } else {
+    Serial.println("Fehler: " + efa.lastError());
+  }
+  delay(FETCH_INTERVAL_MS);
+}</code></pre>
+    <div class="step-tip">
+      <strong>Bestanden, wenn …</strong> „Geladen: n Abfahrten“ erscheint und
+      nur die gefilterten Linien (z. B. Linie 74 Richtung Bernhausen/Degerloch)
+      aufgelistet werden.
+    </div>
+    <div class="step-media">
+      <img src="assets/T-06-step-09-abfahrten.jpg"
+           alt="Geladene Abfahrten im Seriell-Monitor"
+           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+      <div class="media-placeholder">
+        <span class="placeholder-icon">🚏</span>
+        <strong>Bild folgt - „Geladen: n Abfahrten“</strong>
+        <small>docs/assets/T-06-step-09-abfahrten.jpg</small>
+      </div>
+    </div>
+  </li>
+
+  <li class="build-step">
+    <h3>Commit &amp; Tag</h3>
+    <p>Den Zwischenstand sichern:</p>
+    <pre><code>git add -A
+git commit -m "t06: EFA - secrets, Stopfinder, JSON-Fetch, Filter"
+git tag T06_01
+git push
+git push --tags</code></pre>
+    <div class="step-tip">
+      Der Tag <code>T06_01</code> markiert den fertigen Zwischenstand dieses
+      Moduls. Konvention <code>TXX_YY</code>: <code>XX</code> = Modul-Nummer
+      (hier T06), <code>YY</code> = laufende Nummer innerhalb des Moduls.
+    </div>
+    <p>
+      Anstelle der Befehle kannst du auch in VS Code über die
+      Source-Control-Leiste committen und pushen (wie in T02 gezeigt).
+    </p>
+  </li>
+</ol>
+
+<hr class="divider" />
+
+<div class="task-card">
+  <h3>„Geschafft“ - woran du es erkennst</h3>
+  <ul>
+    <li><code>secrets.h</code> ist aus der Vorlage erstellt, WLAN eingetragen, <strong>nicht committet</strong>,</li>
+    <li>ArduinoJson ist in <code>platformio.ini</code> ergänzt,</li>
+    <li>das WLAN-Modul <code>net_manager.h/.cpp</code> ist angelegt und verbindet („WLAN verbunden: …“),</li>
+    <li>die Haltestellen-ID ist per PowerShell ermittelt und in <code>config.h</code> eingetragen,</li>
+    <li>die Systemzeit ist per NTP synchronisiert („Systemzeit: …“),</li>
+    <li>JSON wird geladen („Geladen: n Abfahrten“) und gefilterte Zeilen erscheinen,</li>
+    <li>Commit + Tag <code>T06_01</code> sind gesetzt und gepusht.</li>
+  </ul>
+  <p class="lead">
+    Hake das Modul unten als erledigt ab und weiter geht’s mit
+    <strong>T07 - GitHub Actions &amp; OTA</strong>.
+  </p>
+</div>
