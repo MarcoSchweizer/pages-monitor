@@ -4,7 +4,7 @@
 // =====================================================================
 // BITMASKEN FÜR SYSTEMFEHLER (mehrere Fehler gleichzeitig kombinierbar)
 // =====================================================================
-using error_code = uint16_t;
+using ErrorCode = uint16_t;
 
 enum ErrorFlag : ErrorCode {
   NO_ERR      = 0,
@@ -13,7 +13,9 @@ enum ErrorFlag : ErrorCode {
   WIFI_ERR    = (1 << 2),
   TIME_ERR    = (1 << 3),
   OTA_ERR     = (1 << 4),
-  EFA_ERR     = (1 << 5)
+  EFA_ERR     = (1 << 5),
+  AUDIO_ERR   = (1 << 6),
+  SYS_ERR     = (1 << 7)
 };
 
 // =====================================================================
@@ -26,8 +28,30 @@ enum class SystemState {
   FETCH_DISPLAY,
   IDLE,
   LIGHT_SLEEP,
-  CONN_ERROR,
+  CONNECTING,
   SYS_ERROR
+};
+
+// =====================================================================
+// EFA-DATENTYP (geteilt zwischen efa_client & display_manager)
+// =====================================================================
+struct Departure {
+  String line;
+  String destination;
+  String stationCode;
+  String platform;
+  time_t departureEpoch;
+  bool   isRealtime;
+};
+
+// =====================================================================
+// AUDIO-TYPEN
+// =====================================================================
+enum SoundId { 
+  SOUND_NONE, 
+  SOUND_CLICK, 
+  SOUND_LONG_ACK, 
+  SOUND_ALARM 
 };
 
 // =====================================================================
@@ -54,7 +78,7 @@ enum class ButtonGesture {
   LONG_PRESS_3S
 };
 
-// Laufzeit-Kontext für deine Button-Entscheidungstabelle & Einstellungen
+// Laufzeit-Kontext für die Button-Entscheidungstabelle & Einstellungen
 struct AppContext {
   UiPage   currentPage       = UiPage::MAIN_BOARD;
   MenuItem selectedMenuItem  = MenuItem::EXIT;
@@ -66,5 +90,5 @@ struct AppContext {
 
   float    brightnessFactor  = 1.00f;  // 0.00 .. 1.00 (Step +0.10 mit Overflow)
   uint8_t  alertOffsetMin    = 4;      // 0 .. 60 min (Step +1 oder +5 mit Overflow)
-  uint32_t lastInteractionMs = 0;      // Für 5-Min-Inaktivitäts-Check vor Sleep
+  uint32_t lastInteractionMs = 0;      // für SLEEP_INACTIVITY_MS-Check vor Sleep
 };

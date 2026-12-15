@@ -1,0 +1,125 @@
+#include "sleep_manager.h"
+#include <Arduino.h>
+#include <ESP8266WiFi.h>
+
+// =====================================================================
+// Private Data & State
+// =====================================================================
+
+static struct {
+    WakeReason wakeReason;
+    uint32_t lastPowerUpdate;
+    uint32_t lastActivityTime;
+} sleepState = {
+    .wakeReason = WAKE_POWER_ON,
+    .lastPowerUpdate = 0,
+    .lastActivityTime = 0
+};
+
+// =====================================================================
+// Public Functions (High-Level Structure)
+// =====================================================================
+
+bool shouldEnterLightSleep(const AppContext& ctx) {
+    // Check night mode: 21:00 to 06:00
+    time_t now = time(nullptr);
+    struct tm *timeinfo = localtime(&now);
+    
+    bool isNightTime = (timeinfo->tm_hour >= NIGHT_START_HOUR || 
+                        timeinfo->tm_hour < NIGHT_END_HOUR);
+    
+    // Check low light conditions
+    uint8_t lightLevel = readLdrScaled();
+    bool isDark = (lightLevel < LOW_LIGHT_THRESHOLD);
+    
+    // Check inactivity timeout
+    bool isInactive = ((millis() - ctx.lastInteractionMs) > 
+                      (UI_INACTIVE_TIMEOUT_MS));
+    
+    // Check network state
+    bool networkIdle = !ctx.buzzerRinging && wifiIsConnected();
+    
+    return (isNightTime && isDark && isInactive && networkIdle);
+}
+
+void enterLightSleep() {
+    // Save current power state before sleeping
+    sleepState.lastPowerUpdate = millis();
+    
+    // Disable display backlight
+    setDisplayPower(false);
+    
+    // Configure wake sources
+    configureWakeSources();
+    
+    // Enter light sleep mode
+    // System will wake on interrupt or RTC timeout
+    
+    // After wake: restore display power and continue
+    setDisplayPower(true);
+}
+
+void enterDeepSleep(uint32_t wakeDurationMs) {
+    // Save state to RTC memory if supported
+    // Disable all peripherals
+    // Configure wake timer
+    // Call ESP.deepSleep(wakeDurationMs);
+}
+
+WakeReason getWakeReason() {
+    // Determine from system reset reason
+    // ESP.getResetReason()
+    
+    return sleepState.wakeReason;
+}
+
+void configureWakeSources() {
+    // Attach button interrupt for wake
+    // Note: Button is on GPIO0 which wakes from deep sleep
+    // For light sleep, external wake configuration
+    
+    attachInterrupt(digitalPinToInterrupt(PIN_BUTTON), 
+                   []{ flagButtonEdge = true; }, FALLING);
+}
+
+void updatePowerState(AppContext& ctx) {
+    // Adjust display brightness based on LDR
+    displayApplyBrightness(readLdrRaw(), ctx.brightnessFactor);
+    
+    // Check if display should be powered down
+    if (shouldPowerOffDisplay(ctx)) {
+        setDisplayPower(false);
+        ctx.displayOn = false;
+    } else {
+        ctx.displayOn = true;
+    }
+    
+    // Track activity for sleep timer
+    sleepState.lastActivityTime = ctx.lastInteractionMs;
+}
+
+bool shouldPowerOffDisplay(const AppContext& ctx) {
+    return !ctx.displayOn && (readLdrScaled() < LOW_LIGHT_THRESHOLD);
+}
+
+void enterStandby() {
+    // Minimal power state
+    // Fast wakeup via button interrupt
+    // Periodic maintenance without full power on
+}
+
+// =====================================================================
+// Private Helper Functions
+// =====================================================================
+
+static uint16_t calculateSleepDurationMinutes(const AppContext& ctx) {
+    // Based on time until 06:00 or until sleep window ends
+    // Return duration in minutes
+    
+    return 0;
+}
+
+static void savePowerMetrics() {
+    // Log power consumption for diagnostics
+    // Update battery level if monitored
+}

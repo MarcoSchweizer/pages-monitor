@@ -1,6 +1,127 @@
-// gpio.h
+#pragma once
+#include <Arduino.h>
+#include "types.h"
+
+// =====================================================================
+// GPIO & Hardware Abstraction Layer
+//
+// Responsibilities:
+// - Hardware initialization (buttons, buzzer, sensors)
+// - Interrupt service routines
+// - Hardware state polling
+// - Power mode management
+// =====================================================================
+
+/**
+ * Initialize GPIO subsystem
+ * - Configures button (GPIO0) with pull-up
+ * - Configures buzzer (GPIO4) for PWM output
+ * - Configures LDR (A0) for analog input
+ * - Configures display power control (GPIO16)
+ * - Sets initial states
+ *
+ * @return true if all initializations succeeded
+ */
 bool gpioInit();
-void timersInit();           // 40s-Fetch-Ticker & 24h-OTA-Ticker starten
-bool takeFetchDueFlag();     // liest & resettet 40s-Flag
-bool takeOtaDueFlag();       // liest & resettet 24h-Flag
-int  readLdrRaw();
+
+/**
+ * Initialize hardware timers and interrupts
+ * - 40s periodic fetch timer
+ * - 24h OTA check timer
+ * - Button interrupt configuration
+ * - RTC wake-up if using deep sleep
+ */
+void timersInit();
+
+/**
+ * Read the current button gesture
+ * - Checks ISR flag and debounce duration
+ * - Returns current gesture type
+ * - Resets ISR flags
+ *
+ * This is a polling function; interrupts set volatile flags that this
+ * function reads to determine button actions.
+ *
+ * @return Current button gesture
+ */
+ButtonGesture readButtonGesture();
+
+/**
+ * Direct button state check
+ * - For use in non-interrupt contexts
+ * - Returns HIGH/LOW state of button
+ *
+ * @return Current button state
+ */
+bool readButtonState();
+
+/**
+ * Read raw LDR (Light Dependent Resistor) value
+ * - Returns analogRead(A0) directly
+ * - No scaling or mapping applied
+ *
+ * @return Raw ADC value (0-1023)
+ */
+int readLdrRaw();
+
+/**
+ * Read light level with automatic scaling
+ * - Maps raw ADC to 0-255 range
+ * - Uses filter for stability
+ *
+ * @return Scaled light level (0-255)
+ */
+uint8_t readLdrScaled();
+
+/**
+ * Check if sleep should be entered based on environmental conditions
+ * - Checks light level (dark enough for sleep)
+ * - Checks time of day (21:00 - 06:00)
+ * - Checks inactivity timeout
+ *
+ * @param ctx Application context for time/inactivity tracking
+ * @return true if sleep conditions are met
+ */
+bool shouldEnterSleep(const AppContext& ctx);
+
+/**
+ * Set display power state
+ * - Controls GPIO16 for backlight power
+ * - Turns on/off display power circuit
+ *
+ * @param on true to power on, false to power off
+ */
+void setDisplayPower(bool on);
+
+/**
+ * Check if buzzer is currently active (producing sound)
+ * - Used for UI feedback and collision avoidance
+ *
+ * @return true if buzzer is active
+ */
+bool isBuzzerActive();
+
+/**
+ * Software debounce helper
+ * - Waits for stable GPIO state
+ * - Prevents false triggers
+ *
+ * @param pin GPIO pin to debounce
+ * @param stableState Expected stable state
+ * @param timeoutMs Maximum wait time
+ * @return true if stable state was reached within timeout
+ */
+bool debouncePin(uint8_t pin, uint8_t stableState, uint32_t timeoutMs);
+
+// Constants
+constexpr uint32_t BUTTON_DEBOUNCE_MS = 40;      // Anti-bounce delay
+constexpr uint32_t BUTTON_LONG_PRESS_MS = 3000;   // Long press threshold
+constexpr uint32_t BUTTON_DOUBLE_PRESS_MS = 500; // Max between presses
+constexpr uint32_t FETCH_PERIOD_MS = 45000;      // 45 seconds between fetches
+constexpr uint32_t OTA_CHECK_PERIOD_MS = 86400000; // 24 hours
+
+// Hardware pin definitions (from config.h, duplicated here for compilation)
+extern const int PIN_BUTTON;
+extern const int PIN_BUZZER;
+extern const int PIN_LDR;
+extern const int PIN_BL;

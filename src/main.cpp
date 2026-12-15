@@ -16,12 +16,12 @@ AppContext   ctx;
 void setup() {
   Serial.begin(115200);
 
-  if (!displayInit())  error |= DISPLAY_ERR; // SPI + ST7789 + Startscreen
-  if (!gpioInit())     error |= GPIO_ERR;    // Button-ISR, LDR, PIN_GPIO12_FREE
-  if (!audioInit())    error |= GPIO_ERR;    // Piezo + Start-Pieps
-  if (!settingsInit()) error |= SYS_ERR;     // Gespeicherte Helligkeit & Alert-Offset laden
+  if (!displayInit())  error |= DISPLAY_ERR;
+  if (!gpioInit())     error |= GPIO_ERR;
+  if (!audioInit())    error |= AUDIO_ERR;
+  if (!settingsInit()) error |= SYS_ERR;
 
-  timersInit();                            // 40s- & 24h-Ticker scharf schalten
+  timersInit();
   state = INIT;
 }
 
