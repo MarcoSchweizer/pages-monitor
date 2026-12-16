@@ -1,5 +1,6 @@
 #include "gpio.h"
 #include <Arduino.h>
+#include <Ticker.h>
 
 // =====================================================================
 // Private Data & State
@@ -9,9 +10,19 @@
 static volatile bool flagButtonEdge = false;
 static volatile uint32_t buttonPressDuration = 0;
 
+static void IRAM_ATTR onButtonPressed();
+
 // ISR flags for timer triggers (taken by main loop)
 static volatile bool flagFetchDue = false;
 static volatile bool flagOtaDue = false;
+
+static void IRAM_ATTR onTimer40s();
+static void IRAM_ATTR onTimer24h();
+
+// Ticker-Instanzen (ESP8266-Core-Lib): Callbacks laufen im SYS-Timer-Kontext
+// und setzen deshalb nur volatile Flags
+static Ticker tickerFetch;
+static Ticker tickerOta;
 
 // Current hardware states
 static bool buzzerActive = false;
@@ -22,23 +33,28 @@ static uint8_t lastLdrValue = 0;
 // =====================================================================
 
 bool gpioInit() {
-    // Initialize hardware pins:
-    // - Button (GPIO0): INPUT_PULLUP, attach interrupt
-    // - Buzzer (GPIO4): pinMode, initial off
-    // - LDR (A0): analog reference setup
-    // - Backlight (GPIO16): output for display power control
-    
-    // Set initial states
-    digitalWrite(PIN_BL, LOW); // Display off initially
-    
+    // Taster: GPIO0 gegen GND, Pull-up -> gedrueckt = LOW; Interrupt (FALLING = Druck): ISR setzt nur Flags
+    pinMode(PIN_BUTTON, INPUT_PULLUP);
+    attachInterrupt(digitalPinToInterrupt(PIN_BUTTON), onButtonPressed, FALLING);
+
+    // Buzzer: passiver Piezo an GPIO4, Ruhesignal LOW (kein Floaten)
+    pinMode(PIN_BUZZER, OUTPUT);
+    digitalWrite(PIN_BUZZER, LOW);
+
+    // LDR an A0: Festbelegung des ESP8266 (10 Bit, 0-1,0 V) - kein
+    // pinMode noetig, readLdrRaw() liest direkt analogRead(A0).
+
+    // Backlight (PIN_BL/GPIO16) bewusst NICHT anfassen: das Display-Modul
+    // besitzt es (displayInit schaltet an, displaySetPower/dimmen steuern).
+
     return true;
 }
 
 void timersInit() {
-    // Initialize NodeMCU timers for:
-    // - Periodic 40s fetch trigger
-    // - Periodic 24h OTA check trigger
-    // - Possibly RTC for wake scheduling
+    // 40 s: regelmaessiger EFA-Abruf (Flag -> State FETCH_DISPLAY)
+    tickerFetch.attach_ms(FETCH_PERIOD_MS, onTimer40s);
+    // 24 h: taeglicher OTA-Check (Flag -> State CHECK_OTA)
+    tickerOta.attach_ms(OTA_CHECK_PERIOD_MS, onTimer24h);
 }
 
 bool takeFetchDueFlag() {
@@ -118,19 +134,19 @@ bool debouncePin(uint8_t pin, uint8_t stableState, uint32_t timeoutMs) {
 // Interrupt Service Routines (Private)
 // =====================================================================
 
-void IRAM_ATTR onButtonPressed() {
+static void IRAM_ATTR onButtonPressed() {
     // Set edge flag
     // Record press start time with millis()
     flagButtonEdge = true;
     buttonPressDuration = 0;
 }
 
-void IRAM_ATTR onTimer40s() {
+static void IRAM_ATTR onTimer40s() {
     // Set volatile flag for main loop
     flagFetchDue = true;
 }
 
-void IRAM_ATTR onTimer24h() {
+static void IRAM_ATTR onTimer24h() {
     // Set volatile flag for main loop
     flagOtaDue = true;
 }

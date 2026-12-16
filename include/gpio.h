@@ -15,21 +15,20 @@
 
 /**
  * Initialize GPIO subsystem
- * - Configures button (GPIO0) with pull-up
- * - Configures buzzer (GPIO4) for PWM output
- * - Configures LDR (A0) for analog input
- * - Configures display power control (GPIO16)
- * - Sets initial states
+ * - Configures button (GPIO0) with pull-up (against GND, pressed = LOW)
+ * - Attaches the button interrupt (FALLING edge, ISR sets flags only)
+ * - Configures buzzer (GPIO4) as output, initial LOW
+ * - LDR (A0) needs no pinMode (fixed ESP8266 ADC, 0-1.0 V)
+ * - Backlight (GPIO16) is owned by the display module, not touched here
  *
  * @return true if all initializations succeeded
  */
 bool gpioInit();
 
 /**
- * Initialize hardware timers and interrupts
+ * Initialize hardware timers
  * - 40s periodic fetch timer
  * - 24h OTA check timer
- * - Button interrupt configuration
  * - RTC wake-up if using deep sleep
  */
 void timersInit();
@@ -134,5 +133,5 @@ bool debouncePin(uint8_t pin, uint8_t stableState, uint32_t timeoutMs);
 constexpr uint32_t BUTTON_DEBOUNCE_MS = 40;      // Anti-bounce delay
 constexpr uint32_t BUTTON_LONG_PRESS_MS = 3000;   // Long press threshold
 constexpr uint32_t BUTTON_DOUBLE_PRESS_MS = 500; // Max between presses
-constexpr uint32_t FETCH_PERIOD_MS = 45000;      // 45 seconds between fetches
+constexpr uint32_t FETCH_PERIOD_MS = 40000;      // 40 seconds between fetches
 constexpr uint32_t OTA_CHECK_PERIOD_MS = 86400000; // 24 hours
