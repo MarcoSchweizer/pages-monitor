@@ -8,16 +8,24 @@ constexpr int PIN_BUTTON = 0;   // D3 (boot-kritisch, GPIO0)
 constexpr int PIN_BUZZER = 4;   // D2 (unkritisch; GPIO2 nur fuer LED)
 constexpr int PIN_LDR    = A0;  // A0 (analog, 0..1.0 V)
 
+// LDR-Dimming: duty-Rampe zwischen den Schwellen (unter DARK aus, oberhalb
+// LIGHT voll, dazwischen linear). Schwellen je nach Spannungsteiler
+// kalibrieren (LDR-Wert im Serial-Monitor beobachten).
+constexpr int LDR_ADC_MAX         = 1023;
+constexpr int LDR_DARK_THRESHOLD  = 200; // unterhalb -> Nachtmodus an
+constexpr int LDR_LIGHT_THRESHOLD = 350; // oberhalb -> Nachtmodus aus
+
 // =====================================================================
 // DISPLAY-PINOUT & PANEL (ESP8266 NodeMCU v1.0 -> 1,9" ST7789 170x320)
 // =====================================================================
 constexpr int PIN_SCK  = 14; // D5 (HW-SPI, fest)
 constexpr int PIN_MOSI = 13; // D7 (HW-SPI, fest)
 constexpr int PIN_MISO = -1; // nicht beschaltet (kein MISO-Anschluss noetig)
-constexpr int PIN_DC   = 5;  // D1 (D/C-Leitung; GPIO5, nicht MISO)
+constexpr int PIN_DC   = 16; // D0 (D/C-Leitung; digital genuegt - GPIO16 kann kein PWM)
 constexpr int PIN_CS   = 15; // D8
 constexpr int PIN_RST  = -1; // RES am HW-RST (kein eigener GPIO)
-constexpr int PIN_BL   = 16; // D0 (Backlight; Software-Dimming/Aus, s.o.)
+constexpr int PIN_BL   = 5;  // D1 (Backlight; GPIO5 ist PWM-faehig -> echtes Dimmen)
+constexpr int BL_PWM_MAX = 255; // Duty-Skala (analogWriteRange in displayInit)
 constexpr int PIN_GPIO12_FREE = 12; // D6 (GPIO12, HW-MISO des ESP8266)
 
 // SPI-Takt

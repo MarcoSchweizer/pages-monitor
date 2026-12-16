@@ -270,8 +270,8 @@ constexpr int PIN_LDR    = ; // Lichtsensor (analog) - ??
 | Konstante | Pin (D) | GPIO | Hinweis |
 | :--- | :--- | :--- | :--- |
 | `PIN_CS` | `D8` | `15` | - |
-| `PIN_DC` | `D1` | `5` | nicht `D6`/`GPIO12` (frei für andere Zwecke) |
-| `PIN_BL` | `D0` | `16` | Software-Dimmen möglich |
+| `PIN_DC` | `D0` | `16` | digital genügt - GPIO16 kann kein PWM |
+| `PIN_BL` | `D1` | `5` | PWM-fähig (`analogWrite`) → echtes Dimmen |
 | `PIN_BUTTON` | `D3` | `0` | boot-kritisch, `INPUT_PULLUP` |
 | `PIN_BUZZER` | `D2` | `4` | passiver Piezo |
 | `PIN_LDR` | `A0` | analog | nur 0-1 V (Teiler) |
@@ -482,7 +482,7 @@ Symbole und am Ende eine statische Abfahrtsanzeige.
 
 **Voraussetzungen**
 - Schritt 3 abgeschlossen; `config.h` um die Display-Pins erweitert (s. 4.2)
-- Display verdrahtet laut README („Verdrahtung") - CS/D5, DC/D1, BL/D0 …
+- Display verdrahtet laut README („Verdrahtung") - SCK/D5, CS/D8, DC/D0, BL/D1 …
 
 **4.1 LovyanGFX in `platformio.ini` einbinden**
 
@@ -513,10 +513,10 @@ constexpr int PIN_SCK  = 14; // D5 (fest)
 constexpr int PIN_MOSI = 13; // D7 (fest)
 constexpr int PIN_MISO = -1; // kein MISO nötig
 // Steuerleitungen (aus 2.4 übernehmen!)
-constexpr int PIN_DC   = ; // ?? D/C - Lösung: 5 (D1)
+constexpr int PIN_DC   = ; // ?? D/C - Lösung: 16 (D0)
 constexpr int PIN_CS   = ; // ?? Chip Select - Lösung: 15 (D8)
 constexpr int PIN_RST  = -1; // RES am HW-RST
-constexpr int PIN_BL   = ; // ?? Backlight - Lösung: 16 (D0)
+constexpr int PIN_BL   = ; // ?? Backlight - Lösung: 5 (D1, PWM-fähig)
 // GPIO12 nach SPI-Init freigeben (für spätere Nutzung)
 constexpr int PIN_GPIO12_FREE = 12;
 
@@ -1670,32 +1670,33 @@ ESP.restart();   // setzt alle Timer zurück, RAM ist frisch
 
 **7.5 LDR-Dimming (Nachtmodus, Level 3)** - Konzept
 
-Im `Idle`-State periodisch (z. B. alle 5 s) den LDR lesen und die
-Display-Helligkeit anpassen:
+BL liegt auf GPIO5 (D1) und ist PWM-fähig - `analogWrite` dimmt das
+Backlight stufenlos. Im `Idle`-State periodisch (z. B. alle 5 s) den LDR
+lesen und den Duty als Rampe zwischen zwei Schwellen setzen:
 
 ```cpp
-// Zwei Schwellen mit Abstand = Hysterese (verhindert Flackern an der Kante):
-constexpr int LDR_DARK_THRESHOLD  = 200;  // unterhalb → dunkel schalten
-constexpr int LDR_LIGHT_THRESHOLD = 350;  // oberhalb → wieder hell schalten
+constexpr int LDR_DARK_THRESHOLD  = 200;  // unterhalb → aus
+constexpr int LDR_LIGHT_THRESHOLD = 350;  // oberhalb → voll
+constexpr int BL_PWM_MAX          = 255;  // analogWriteRange
 
 void updateBrightness() {
-  static bool isDark = false;
   const int ldr = analogRead(PIN_LDR);              // 0..1023
-  if (!isDark && ldr < LDR_DARK_THRESHOLD)  isDark = true;   // einschalten
-  else if (isDark && ldr > LDR_LIGHT_THRESHOLD) isDark = false; // ausschalten
-  // nur bei Änderung ausgeben/setzen - spart CPU, kein Flackern:
-  // display.setBrightness(isDark ? 16 : 255);
+  int duty = 0;                                     // unter DARK: aus
+  if (ldr >= LDR_LIGHT_THRESHOLD) {
+    duty = BL_PWM_MAX;                              // oberhalb LIGHT: voll
+  } else if (ldr > LDR_DARK_THRESHOLD) {
+    duty = (ldr - LDR_DARK_THRESHOLD) * BL_PWM_MAX /
+           (LDR_LIGHT_THRESHOLD - LDR_DARK_THRESHOLD); // dazwischen: Rampe
+  }
+  display.applyBrightness(duty * brightnessFactor); // Nutzer-Faktor 0.0..1.0
 }
 ```
 
-> **Warum zwei Schwellen?** Ohne Hysterese würde ein LDR-Wert, der dauerhaft
-> knapp um die Schwelle pendelt, das Display im Sekundentakt hell/dunkel
-> schalten. `LDR_LIGHT_THRESHOLD > LDR_DARK_THRESHOLD` erzwingt einen festen
-> Wechselpunkt: Erst deutlich heller wird wieder hell geschaltet.
-
-> **Hinweis für später:** `GPIO16` (BL) kann **kein natives PWM** - sauberes
-> Dimmen löst die Referenz/du ggf. mit Software-PWM oder digitalem
-> Ein/Aus. Genauigkeit folgt in Level 3-Umsetzung.
+> **Warum eine Rampe statt Ein/Aus?** Beim binären Schalten bräuchte man
+> Hysterese gegen Flackern an der Kante. Mit PWM ändert sich die Helligkeit
+> kontinuierlich - ein LDR-Wert an der Kante verschiebt den Duty nur um
+> wenige Stufen, kein sichtbares Flackern. Dafür liegt DC auf GPIO16 (D0):
+> digital genügt dort, PWM kann der Pin ohnehin nicht.
 
 **7.6 Button & Einstellungen (Level 4) - Ausblick, später per KI**
 

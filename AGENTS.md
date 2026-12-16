@@ -76,7 +76,7 @@ nicht).
   GPIO (`PIN_BL`).
 - **GPIO12 (D6) ist frei:** Das ST7789 braucht kein MISO. GPIO12 wird nach
   `tft.init()` wieder freigegeben (`PIN_GPIO12_FREE`) und bleibt als normaler
-  GPIO nutzbar. **Nicht** DC darauf legen (dafür ist GPIO5/D1).
+  GPIO nutzbar. **Nicht** DC darauf legen (DC liegt auf D0/GPIO16).
 
 ## Lernpfad (Quests) - Roadmap für das Kit
 
@@ -107,7 +107,7 @@ ohne Protokoll-/Hardware-Hürden.
 - **MCU:** ESP8266 NodeMCU v1.0 (ESP-12E); Versorgung über externe USB-C-Buchse
   an `VIN`/`GND` (gehäusegebohrt), Micro-USB nur zum Flashen.
 - **Display:** 1,9" IPS-TFT (ST7789, 170×320, SPI); RES am HW-RST
-  (`PIN_RST = -1`), BL auf GPIO16 (`PIN_BL`).
+  (`PIN_RST = -1`), BL auf GPIO5 (`PIN_BL`, PWM-fähig).
 - **Interaktion:** taktiler Taster (`GPIO0`, gegen `GND`, `INPUT_PULLUP`)
 - **Feedback:** passiver Piezo-Buzzer (`GPIO4`, PWM/`tone()`) — auf GPIO4 statt
   GPIO2, damit die Onboard-LED an GPIO2 nicht mitblinkt.
@@ -122,9 +122,11 @@ des Boards wird ab Level 1 eingebaut.
 
 - **Display-RES am HW-RST** (`PIN_RST = -1`): Reset passiert nur beim Boot,
   ein GPIO böte keinen Spielwert.
-- **Layout:** Display-Pins `D0`(BL)+`D1`(DC) nebeneinander, Peripherie-Pins
+- **Layout:** Display-Pins `D0`(DC)+`D1`(BL) nebeneinander, Peripherie-Pins
   `D2`(Buzzer)+`D3`(Taster) nebeneinander — keine Kreuzung.
-- **BL auf GPIO16** behalten (Software-Dimmen/Aus, Level 3/4); **nicht** an 3V3.
+- **BL auf GPIO5/D1** (PWM-fähig → echtes Dimmen per `analogWrite`, Level 3/4);
+  **nicht** an 3V3. DC liegt dafür auf GPIO16/D0 — dort genügt digitales
+  Schalten (GPIO16 kann ohnehin kein PWM).
 - Alle GPIOs außer GPIO16 sind interruptfähig (`attachInterrupt`) — es gibt keine
   separaten Interrupt-Pins.
 - Freie Pins für Erweiterungen: `A0` (LDR), `GPIO12/D6` und `GPIO2/D4` (digital).
