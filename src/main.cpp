@@ -25,7 +25,6 @@ void setup() {
 void loop() {
   switch (state) {
     case SystemState::INIT:
-      // Boot-Checkliste einmalig abarbeiten, dann je nach Ergebnis routen
       error |= bootCheckRun();
       if (error & (GPIO_ERR | DISPLAY_ERR | SYS_ERR)) state = SystemState::SYS_ERROR;
       else if (error & (WIFI_ERR | TIME_ERR))         state = SystemState::CONNECTING;
@@ -38,6 +37,7 @@ void loop() {
       break;
 
     case SystemState::PERFORM_UPDATE:
+      displayShowStatus("OTA", "Update wird heruntergeladen");
       otaPerformUpdate();
       error |= OTA_ERR;
       state = SystemState::IDLE;
@@ -57,7 +57,11 @@ void loop() {
 
     case SystemState::IDLE:
       // 1. UI & Audio haben immer höchste Priorität (nicht-blockierend)
-      handleUiInput(pollButtonGesture(), ctx);
+      {
+        const ButtonGesture gesture = pollButtonGesture();
+        handleUiInput(gesture, ctx);
+        if (gesture != ButtonGesture::NONE) renderActivePage(ctx); // Sofort-Feedback
+      }
       audioUpdate();
       displayApplyBrightness(readLdrRaw(), ctx.brightnessFactor);
 
@@ -72,7 +76,7 @@ void loop() {
 
     case SystemState::LIGHT_SLEEP:
       displaySetPower(false);
-      enterLightSleep();  // wacht bei Button-Push oder um 06:00 Uhr auf
+      enterLightSleep();
       displaySetPower(true);
       state = SystemState::FETCH_DISPLAY;
       break;
@@ -83,7 +87,7 @@ void loop() {
       if (wifiConnect(WIFI_CONNECT_TIMEOUT_S * 1000, &ip) && timeSync()) {
         error &= ~WIFI_ERR;
         const String ipStr = ip.toString();
-        displayShowStatus("IP: ", ipStr.c_str());
+        displayShowStatus("WLAN", ipStr.c_str());
         state = SystemState::CHECK_OTA;
       } else {
         error |= WIFI_ERR;

@@ -4,6 +4,7 @@
 #include "audio.h"
 #include "settings.h"
 #include "net_manager.h"
+#include "efa_client.h"
 
 namespace {
 
@@ -27,6 +28,7 @@ const BootStep BOOT_STEPS[] = {
   { "Initialize GPIO",        gpioInit,      GPIO_ERR    },
   { "Initialize Audio",       audioInit,     AUDIO_ERR   },
   { "Initialize Filesystem",  settingsInit,  SYS_ERR     },
+  { "Check EFA Config",       efaInit,       EFA_ERR     },
   { "Connect Wifi",           stepWifi,      WIFI_ERR    },
   { "Connect Time",           timeSync,      TIME_ERR    },
 };

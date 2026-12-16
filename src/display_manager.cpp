@@ -1,8 +1,11 @@
 #include <Arduino.h>
 #define LGFX_USE_V1
 #include <LovyanGFX.hpp>
+#include <time.h>
 #include "config.h"
 #include "display_manager.h"
+#include "display_figures.h"
+#include "efa_client.h"
 
 // =====================================================================
 // Display Manager (ST7789 170x320 via LovyanGFX)
@@ -65,11 +68,113 @@ void displayApplyBrightness(int ldrRaw, float factor) {
   // TODO(Level 3): LDR-Rohwert + Faktor -> PWM-Dimming
 }
 
+// =====================================================================
+// Seiten (Pages) - Abfahrts-Board & Einstellungs-Menue
+// =====================================================================
+namespace {
+
+constexpr int BOARD_ROW_Y0  = 26;   // erste Abfahrtszeile unter der Kopfzeile
+constexpr int BOARD_ROW_H   = 34;   // bis zu 4 Zeilen: 26 + 4*34 = 162 <= 170
+constexpr int BOARD_ICON_X  = 58;
+constexpr int BOARD_DEST_X  = 80;   // Ziel, 13 Zeichen breit (Default-Font)
+
+bool isSbahn(const String& line) {
+  return line.length() > 0 && (line[0] == 'S' || line[0] == 's');
+}
+
+void drawDestTruncated(const String& dest, int x, int y) {
+  // Default-Font: 6 px Vorschub pro Zeichen * TextSize 2 -> 13 Zeichen passen
+  String shown = dest;
+  if (shown.length() > 13) {
+    shown.remove(11);
+    shown += "..";
+  }
+  tft.drawString(shown, x, y);
+}
+
+void renderBoardPage(const AppContext& ctx) {
+  tft.fillScreen(COL_BLACK);
+
+  // Kopfzeile: WLAN-/Alarm-Status links, Uhrzeit rechts
+  drawWifiIcon(tft, 8, 4, COL_BLACK);
+  if (ctx.alertEnabled) drawBuzzerIcon(tft, 28, 3, COL_BLACK);
+  const time_t now = time(nullptr);
+  char clock[6] = "";
+  strftime(clock, sizeof(clock), "%H:%M", localtime(&now));
+  tft.setTextSize(2);
+  tft.setTextColor(COL_WHITE);
+  tft.setTextDatum(lgfx::textdatum::top_right);
+  tft.drawString(clock, tft.width() - 8, 2);
+
+  const std::vector<Departure>& deps = efaDepartures();
+  if (deps.empty()) {
+    tft.setTextDatum(lgfx::textdatum::middle_center);
+    tft.setTextColor(COL_RED);
+    tft.drawString("Keine Abfahrten", tft.width() / 2, tft.height() / 2 + 10);
+    return;
+  }
+
+  tft.setTextDatum(lgfx::textdatum::top_left);
+  const uint8_t count =
+      deps.size() > MAX_DEPARTURES ? MAX_DEPARTURES : deps.size();
+  for (uint8_t i = 0; i < count; ++i) {
+    const Departure& d = deps[i];
+    const int y = BOARD_ROW_Y0 + i * BOARD_ROW_H;
+
+    // 1) Linien-Badge + Fahrzeug-Icon (S-Bahn = rot/Zug, Bus = blau/Bus)
+    const uint16_t badgeCol = isSbahn(d.line) ? COL_RED : COL_BLUE;
+    tft.setTextColor(badgeCol);
+    tft.drawString(d.line, 8, y);
+    if (isSbahn(d.line)) drawTrainIcon(tft, BOARD_ICON_X, y + 2, COL_BLACK, badgeCol);
+    else                 drawBusIcon(tft, BOARD_ICON_X, y + 2, COL_BLACK, badgeCol);
+
+    // 2) Ziel
+    tft.setTextColor(COL_WHITE);
+    drawDestTruncated(d.destination, BOARD_DEST_X, y);
+
+    // 3) Minuten rechtsbuendig; Echtzeit-Minuten gelb hervorgehoben
+    long minutes = static_cast<long>(d.departureEpoch - now) / 60;
+    if (minutes < 0) minutes = 0;
+    tft.setTextDatum(lgfx::textdatum::top_right);
+    tft.setTextColor(d.isRealtime ? COL_YELLOW : COL_WHITE);
+    tft.drawString(String(minutes), tft.width() - 8, y);
+    tft.setTextDatum(lgfx::textdatum::top_left);
+  }
+}
+
+void renderMenuPage(const AppContext& ctx) {
+  tft.fillScreen(COL_BLACK);
+  tft.setTextSize(2);
+  tft.setTextColor(COL_WHITE);
+  tft.setTextDatum(lgfx::textdatum::top_left);
+  tft.drawString("Einstellungen", 8, 4);
+
+  // Reihenfolge wie MenuItem-Enum; Cursor & Editier-Ansicht folgen in Level 3
+  static const char* LABELS[] = { "Zurueck", "Helligkeit", "Alarmvorlauf", "Firmware" };
+  for (uint8_t i = 0; i < 4; ++i) {
+    tft.drawString(LABELS[i], 8, 34 + i * 26);
+  }
+
+  tft.setTextDatum(lgfx::textdatum::top_right);
+  tft.drawString(String(static_cast<int>(ctx.brightnessFactor * 100)) + "%",
+                 tft.width() - 8, 34 + 1 * 26);
+  tft.drawString(String(ctx.alertOffsetMin) + " min",
+                 tft.width() - 8, 34 + 2 * 26);
+}
+
+} // namespace
+
 void displayRenderActivePage(const AppContext& ctx) {
-  // Skizze:
-  //   MAIN_BOARD    -> renderDepartures(departures, ctx.alertEnabled)
-  //   SETTINGS_MENU -> renderMenu(ctx, editMode=false)
-  //   PARAM_EDIT    -> renderMenu(ctx, editMode=true)
+  switch (ctx.currentPage) {
+    case UiPage::MAIN_BOARD:
+      renderBoardPage(ctx);
+      break;
+    case UiPage::SETTINGS_MENU:
+    case UiPage::PARAM_EDIT:
+    default:
+      renderMenuPage(ctx);
+      break;
+  }
 }
 
 void displayShowStatus(const char* title, const char* sub) {
@@ -124,14 +229,14 @@ void displayRenderChecklist(const char* title, const CheckItem* items,
 
   tft.drawString(title, 8, 4);
 
-  // 6 Zeilen * 22 px + Titel <= 170 px (Rotation 1: 320x170)
+  // bis zu 7 Zeilen * 20 px + Titel <= 170 px (Rotation 1: 320x170)
   for (uint8_t i = 0; i < count; ++i) {
-    const int y = 26 + i * 22;
+    const int y = 24 + i * 20;
     if (i == activeIndex) {
-      tft.fillRect(0, y, tft.width(), 22, COL_HIGHLIGHT);
+      tft.fillRect(0, y, tft.width(), 20, COL_HIGHLIGHT);
     }
-    drawCheckGlyph(tft, 16, y + 11, items[i].state);
-    tft.drawString(items[i].label, 30, y + 3);
+    drawCheckGlyph(tft, 16, y + 10, items[i].state);
+    tft.drawString(items[i].label, 30, y + 2);
   }
 }
 
