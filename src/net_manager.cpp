@@ -1,4 +1,5 @@
 #include "net_manager.h"
+#include "config.h" // NTP_SERVER_*, TZ_INFO
 #include <ESP8266WiFi.h>
 #include <ESP8266HTTPClient.h>
 #include <time.h>
@@ -6,7 +7,6 @@
 #include "secrets.h" // WIFI_SSID/WIFI_PASSWORD
 
 // Forward declarations (defined below)
-static void setSyncProvider();
 
 // =====================================================================
 // Private Data & State
@@ -73,21 +73,32 @@ bool wifiIsConnected() {
 }
 
 bool timeSync() {
-    // Configure NTP servers
-    // Use settimeofday() if available
-    // Validate time is reasonable (> year 2023)
-    // Wait up to timeout for synchronization
-    
-    setSyncProvider(); // TODO: NTP-Server konfigurieren (sntp_*)
-    
-    const time_t now = time(nullptr);
-    if (now > 1600000000) {
-        netState.timeSynced = true;
+    // Bereits synchron? SNTP haelt die Zeit im Hintergrund aktuell
+    time_t now = time(nullptr);
+    if (netState.timeSynced && now > TIME_VALID_THRESHOLD) {
         netState.currentTime = now;
         return true;
     }
-    
-    return false;
+
+    // POSIX-TZ (DST-Regeln) + NTP-Server; SNTP synchronisiert asynchron
+    configTime(TZ_INFO, NTP_SERVER_1, NTP_SERVER_2, nullptr);
+
+    // Blockierend warten, bis die Zeit plausibel ist (max. NTP_SYNC_TIMEOUT_S)
+    const unsigned long start = millis();
+    now = time(nullptr);
+    while (now <= TIME_VALID_THRESHOLD && (millis() - start) < NTP_SYNC_TIMEOUT_S * 1000UL) {
+        delay(250);
+        now = time(nullptr);
+    }
+
+    if (now <= TIME_VALID_THRESHOLD) {
+        netState.timeSynced = false;
+        return false;
+    }
+
+    netState.timeSynced = true;
+    netState.currentTime = now;
+    return true;
 }
 
 time_t getCurrentTimestamp() {
@@ -127,8 +138,3 @@ bool updateWifiCredentials(const char* ssid, const char* password) {
 // =====================================================================
 // Private Helper Functions
 // =====================================================================
-
-static void setSyncProvider() {
-    // Use built-in time synchronization
-    // May need custom NTP config
-}

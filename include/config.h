@@ -85,6 +85,14 @@ constexpr unsigned long FETCH_INTERVAL_MS   = 45UL * 1000UL;
 constexpr unsigned long FETCH_RETRY_MS      = 30UL * 1000UL;
 
 // =====================================================================
+// ZEIT (NTP & Zeitzone)
+// =====================================================================
+constexpr const char* NTP_SERVER_1 = "pool.ntp.org";
+constexpr const char* NTP_SERVER_2 = "de.pool.ntp.org";
+// POSIX-TZ Deutschland: MEZ/MESZ, Sommerzeit automatisch
+constexpr const char* TZ_INFO = "CET-1CEST,M3.5.0,M10.5.0/3";
+
+// =====================================================================
 // OTA (GitLab Generic Package Registry)
 // =====================================================================
 #define FIRMWARE_VERSION "1.0.0"

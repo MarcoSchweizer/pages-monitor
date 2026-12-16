@@ -49,9 +49,9 @@ bool wifiIsConnected();
 
 /**
  * Synchronize system time with NTP server
- * - Updates RTC clock
- * - Validates time is reasonable (not year 1970)
- * - Uses pool.ntp.org by default
+ * - Configures POSIX time zone (DST rules) + servers from config.h
+ * - Waits up to NTP_SYNC_TIMEOUT_S for a plausible time
+ * - Fast-path when SNTP is already running and time is valid
  *
  * @return true if time synchronization succeeded
  */
@@ -115,6 +115,7 @@ bool updateWifiCredentials(const char* ssid, const char* password);
 // Constants
 constexpr uint8_t WIFI_CONNECT_TIMEOUT_S = 30;  // Seconds to wait for WiFi
 constexpr uint8_t NTP_SYNC_TIMEOUT_S = 5;      // Maximum NTP sync wait
+constexpr time_t TIME_VALID_THRESHOLD = 1600000000; // ~Sep 2020: Zeit gilt als plausibel
 constexpr uint16_t DEFAULT_AP_CHANNEL = 6;     // WiFi channel for optimal range
 constexpr int8_t DEFAULT_TX_POWER = 20;       // dBm WiFi transmit power
 
