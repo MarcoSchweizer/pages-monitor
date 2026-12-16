@@ -73,7 +73,66 @@ void displayRenderActivePage(const AppContext& ctx) {
 }
 
 void displayShowStatus(const char* title, const char* sub) {
-  // TODO: Lade-/Statusbild
+  // Lade-/Statusbild: Titel oben, optionale Info-Zeile darunter
+  tft.fillScreen(COL_BLACK);
+  tft.setTextColor(COL_WHITE);
+  tft.setTextSize(2);
+  tft.setTextDatum(lgfx::textdatum::middle_center);
+  tft.drawString(title, tft.width() / 2, tft.height() / 2 - 16);
+  if (sub && sub[0]) {
+    tft.drawString(sub, tft.width() / 2, tft.height() / 2 + 16);
+  }
+}
+
+// =====================================================================
+// Checklisten-Glyphen (Haken / X / Spinner / offener Kreis)
+// =====================================================================
+static void drawCheckGlyph(lgfx::LGFXBase& g, int cx, int cy, CheckState state) {
+  switch (state) {
+    case CheckState::PASS:
+      g.fillCircle(cx, cy, 6, COL_GREEN);
+      g.drawLine(cx - 3, cy,     cx - 1, cy + 3, COL_WHITE);  // Haken
+      g.drawLine(cx - 1, cy + 3, cx + 4, cy - 3, COL_WHITE);
+      g.drawLine(cx - 3, cy + 1, cx - 1, cy + 4, COL_WHITE);
+      g.drawLine(cx - 1, cy + 4, cx + 4, cy - 2, COL_WHITE);
+      break;
+    case CheckState::FAIL:
+      g.fillCircle(cx, cy, 6, COL_RED);
+      g.drawLine(cx - 3, cy - 3, cx + 3, cy + 3, COL_WHITE);  // X
+      g.drawLine(cx - 3, cy + 3, cx + 3, cy - 3, COL_WHITE);
+      g.drawLine(cx - 4, cy - 3, cx + 2, cy + 3, COL_WHITE);
+      g.drawLine(cx - 4, cy + 3, cx + 2, cy - 3, COL_WHITE);
+      break;
+    case CheckState::RUNNING:
+      for (int a = 0; a < 360; a += 90) {                     // 4 Bogen mit Luecken
+        g.drawArc(cx, cy, 6, 5, a + 10, a + 70, COL_CYAN);
+      }
+      break;
+    case CheckState::PENDING:
+    default:
+      g.drawCircle(cx, cy, 6, COL_BLUE);
+      break;
+  }
+}
+
+void displayRenderChecklist(const char* title, const CheckItem* items,
+                            uint8_t count, uint8_t activeIndex) {
+  tft.fillScreen(COL_BLACK);
+  tft.setTextColor(COL_WHITE);
+  tft.setTextSize(2);
+  tft.setTextDatum(lgfx::textdatum::top_left);
+
+  tft.drawString(title, 8, 4);
+
+  // 6 Zeilen * 22 px + Titel <= 170 px (Rotation 1: 320x170)
+  for (uint8_t i = 0; i < count; ++i) {
+    const int y = 26 + i * 22;
+    if (i == activeIndex) {
+      tft.fillRect(0, y, tft.width(), 22, COL_HIGHLIGHT);
+    }
+    drawCheckGlyph(tft, 16, y + 11, items[i].state);
+    tft.drawString(items[i].label, 30, y + 3);
+  }
 }
 
 void displayShowError(ErrorCode error) {

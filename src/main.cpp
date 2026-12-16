@@ -9,6 +9,7 @@
 #include "ui_controller.h"
 #include "settings.h"
 #include "sleep_manager.h"
+#include "boot_check.h"
 
 ErrorCode   error = NO_ERR;
 SystemState state;
@@ -17,11 +18,6 @@ AppContext   ctx;
 void setup() {
   Serial.begin(115200);
 
-  if (!displayInit())  error |= DISPLAY_ERR;
-  if (!gpioInit())     error |= GPIO_ERR;
-  if (!audioInit())    error |= AUDIO_ERR;
-  if (!settingsInit()) error |= SYS_ERR;
-
   timersInit();
   state = SystemState::INIT;
 }
@@ -29,8 +25,11 @@ void setup() {
 void loop() {
   switch (state) {
     case SystemState::INIT:
+      // Boot-Checkliste einmalig abarbeiten, dann je nach Ergebnis routen
+      error |= bootCheckRun();
       if (error & (GPIO_ERR | DISPLAY_ERR | SYS_ERR)) state = SystemState::SYS_ERROR;
-      else                                            state = SystemState::CONNECTING;
+      else if (error & (WIFI_ERR | TIME_ERR))         state = SystemState::CONNECTING;
+      else                                            state = SystemState::CHECK_OTA;
       break;
 
     case SystemState::CHECK_OTA:
@@ -78,12 +77,20 @@ void loop() {
       state = SystemState::FETCH_DISPLAY;
       break;
 
-    case SystemState::CONNECTING:
-      if (wifiConnect() && timeSync()) {
+    case SystemState::CONNECTING: {
+      IPAddress ip;
+      displayShowStatus("WLAN", "verbinde...");
+      if (wifiConnect(WIFI_CONNECT_TIMEOUT_S * 1000, &ip) && timeSync()) {
         error &= ~WIFI_ERR;
+        const String ipStr = ip.toString();
+        displayShowStatus("IP: ", ipStr.c_str());
         state = SystemState::CHECK_OTA;
+      } else {
+        error |= WIFI_ERR;
+        displayShowStatus("WLAN", "fehlgeschlagen");
       }
       break;
+    }
 
     case SystemState::SYS_ERROR:
     default:

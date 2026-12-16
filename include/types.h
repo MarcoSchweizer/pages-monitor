@@ -92,3 +92,18 @@ struct AppContext {
   uint8_t  alertOffsetMin    = 4;      // 0 .. 60 min (Step +1 oder +5 mit Overflow)
   uint32_t lastInteractionMs = 0;      // für SLEEP_INACTIVITY_MS-Check vor Sleep
 };
+
+// =====================================================================
+// BOOT-CHECKLISTE (Anzeige-Zustand einer Pruefzeile)
+// =====================================================================
+enum class CheckState : uint8_t {
+  PENDING,  // offener Kreis
+  RUNNING,  // gestrichelter Kreis (aktueller Schritt)
+  PASS,     // gruenes Haken-Symbol
+  FAIL      // rotes X-Symbol
+};
+
+struct CheckItem {
+  const char* label;
+  CheckState  state;
+};

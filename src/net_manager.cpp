@@ -3,11 +3,10 @@
 #include <ESP8266HTTPClient.h>
 #include <time.h>
 #include <coredecls.h>
+#include "secrets.h" // WIFI_SSID/WIFI_PASSWORD
 
 // Forward declarations (defined below)
 static void setSyncProvider();
-static bool validateWiFiConnection();
-static uint32_t calculateNextReconnectDelay();
 
 // =====================================================================
 // Private Data & State
@@ -17,14 +16,10 @@ static struct {
     bool    wifiConnected;
     bool    timeSynced;
     time_t  currentTime;
-    uint8_t connectionAttempts;
-    uint32_t lastReconnectAttempt;
 } netState = {
     .wifiConnected = false,
     .timeSynced = false,
-    .currentTime = 0,
-    .connectionAttempts = 0,
-    .lastReconnectAttempt = 0
+    .currentTime = 0
 };
 
 // =====================================================================
@@ -48,22 +43,32 @@ bool netInit() {
     return false;
 }
 
-bool wifiConnect(unsigned long timeoutMs) {
-    // Disable WiFi sleep for connection attempt
-    // Configure WiFi station mode
-    // Attempt connection with exponential backoff
-    // Set static IP if configured
-    // Validate connection with ping
-    
-    // Suppress loop() WiFi sleep during critical operations
-    return false; // Placeholder
+bool wifiConnect(unsigned long timeoutMs, IPAddress* outIp) {
+    // Vorlage: OtaManager::connectWifi (main) - blockierender Aufbau mit
+    // Timeout. Statusanzeige (IP) uebernimmt main, nicht dieses Modul.
+    WiFi.mode(WIFI_STA);
+    WiFi.persistent(false);
+    WiFi.setSleepMode(WIFI_NONE_SLEEP);
+    WiFi.setAutoReconnect(true);
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+
+    const unsigned long start = millis();
+    while (WiFi.status() != WL_CONNECTED && (millis() - start) < timeoutMs) {
+        delay(250);
+    }
+    if (WiFi.status() != WL_CONNECTED) {
+        netState.wifiConnected = false;
+        return false;
+    }
+
+    netState.wifiConnected = true;
+    if (outIp) *outIp = WiFi.localIP();
+    return true;
 }
 
 bool wifiIsConnected() {
-    // Check WiFi status
-    // Optionally perform keepalive by pinging gateway
-    // Update connection state
-    
+    // Live-Status (Vorlage: OtaManager::isConnected)
+    netState.wifiConnected = (WiFi.status() == WL_CONNECTED);
     return netState.wifiConnected;
 }
 
@@ -126,16 +131,4 @@ bool updateWifiCredentials(const char* ssid, const char* password) {
 static void setSyncProvider() {
     // Use built-in time synchronization
     // May need custom NTP config
-}
-
-static bool validateWiFiConnection() {
-    // Ping gateway to verify internet access
-    // Return success if ping succeeds
-    return true; // TODO: ping gateway
-}
-
-static uint32_t calculateNextReconnectDelay() {
-    // Implement exponential backoff
-    // Return delay in milliseconds
-    return CONNECTION_BACKOFF_MS[0]; // TODO: exponential backoff
 }

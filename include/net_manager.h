@@ -28,13 +28,14 @@ bool netInit();
  * Connect to WiFi network
  * - Blocks until connection established or timeout
  * - Sets WiFi mode to station
- * - Attempts with configured SSID/password
- * - Implements retry logic with exponential backoff
+ * - Attempts with configured SSID/password (secrets.h)
+ * - Template: OtaManager::connectWifi (main branch)
  *
  * @param timeoutMs Maximum wait time for connection
+ * @param outIp Optional: receives the assigned IP on success
  * @return true if connection succeeded
  */
-bool wifiConnect(unsigned long timeoutMs = 15000);
+bool wifiConnect(unsigned long timeoutMs = 15000, IPAddress* outIp = nullptr);
 
 /**
  * Check WiFi connection status
