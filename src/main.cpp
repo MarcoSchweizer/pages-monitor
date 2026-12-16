@@ -18,6 +18,11 @@ AppContext   ctx;
 // Zaehler fuer sichtbare WLAN-Retrys im CONNECTING-State (0 = erster Versuch)
 static uint8_t wifiRetryCount = 0;
 
+// Start-Melodie nur einmal, beim ersten IDLE-Betreten: audioUpdate schaltet
+// dort die Noten weiter - in den blockierenden Boot-States (OTA-Check, Fetch)
+// wuerde die Melodie stocken
+static bool startupJinglePlayed = false;
+
 void setup() {
   Serial.begin(115200);
 
@@ -59,6 +64,10 @@ void loop() {
 
     case SystemState::IDLE:
       // 1. UI & Audio haben immer höchste Priorität (nicht-blockierend)
+      if (!startupJinglePlayed) {
+        startupJinglePlayed = true;
+        audioPlaySound(SOUND_START); // Level 4: kleine Start-Melodie
+      }
       {
         const ButtonGesture gesture = pollButtonGesture();
         if (handleUiInput(gesture, ctx)) renderActivePage(ctx); // nur bei Änderung

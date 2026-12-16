@@ -64,7 +64,8 @@ FETCH_DISPLAY ──► IDLE ◄──────────────┐
   `alertEnabled`, `buzzerRinging`, `buzzerSnoozed`, `refreshRequested`,
   `brightnessFactor`, `volume`, `alertOffsetMin`, `standbyTimeoutMin`,
   `lastInteractionMs`.
-- **`Departure`**: line/destination/stationCode/platform/departureEpoch/isRealtime.
+- **`Departure`**: line/destination/stationCode/platform/departureEpoch/
+  isRealtime/**delayMin** (Echtzeit minus Planzeit, min).
 
 ## Modulgrenzen (Besitz-Regeln, eingehalten)
 
@@ -128,17 +129,22 @@ FETCH_DISPLAY ──► IDLE ◄──────────────┐
   Flag, aber kein State zeigt es an (SYS_ERROR triggert nur bei
   GPIO/DISPLAY/SYS). Nach OTA-Fehler läuft der Normalbetrieb weiter.
 
+**Umgesetzt nach dem Review (Level 3/4-Einstieg):**
+- **Verspätungs-Hervorhebung (Level 3):** `Departure.delayMin` (Echtzeit
+  minus `departureTimePlanned`, in efa_client beim Parsen berechnet); die
+  Minutenzahl auf dem Board färbt sich orange/rot ab
+  `DELAY_ORANGE_MIN`/`DELAY_RED_MIN` (config.h), gelb = pünktliche Echtzeit.
+- **Start-Melodie (Level 4):** `SOUND_START` (C5-E5-G5-Fanfare) läuft
+  einmalig beim ersten IDLE-Betreten (`startupJinglePlayed` in main.cpp) -
+  dort schaltet `audioUpdate` die Noten weiter, in den blockierenden
+  Boot-States würde die Melodie stocken.
+
 **Offen (Kandidaten für Lernpfad-Quests):**
-- **Verspätungs-Hervorhebung (Level 3):** `departureTimePlanned` wird in
-  efa_client bereits geladen, das Delta (RT minus Plan) aber verworfen - ein
-  `delayMin`-Feld in `Departure` + Farblogik auf dem Board genügt.
 - **Countdown-Fortschrittsbalken (Level 3):** Board zeigt Minuten als Text.
 - **Abfahrt-Auswahl per Taster (Level 2):** Alarm springt automatisch auf die
   erste Abfahrt im Vorlauffenster; keine manuelle Auswahl.
 - **Richtungsfilter per Doppelklick (Level 4):** config.h kennt nur
   Linien-/Gleis-Filter; Doppelklick ist in der UI belegt (wählen/zurück).
-- **Start-Melodie (Level 4):** Hook `audioPlayMelody` vorhanden (Engine läuft
-  im Alarm), aber nicht im Boot verdrahtet.
 - **Energiesparmodus per Tastendruck (Level 4):** Standby ist policy-getrieben
   (Nacht+dunkel+inaktiv); kein manueller "jetzt schlafen"-Trigger.
 

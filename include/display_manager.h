@@ -15,6 +15,7 @@ constexpr uint16_t COL_RED      = 0xF800;
 constexpr uint16_t COL_GREEN    = 0x07E0;
 constexpr uint16_t COL_BLUE     = 0x001F;
 constexpr uint16_t COL_YELLOW   = 0xFFE0;
+constexpr uint16_t COL_ORANGE   = 0xFD20; // Verspaetung ab +3 min (Level 3)
 constexpr uint16_t COL_CYAN     = 0x07FF;
 constexpr uint16_t COL_MAGENTA  = 0xF81F;
 constexpr uint16_t COL_GREY     = 0xC618; // helles Grau (sekundaere Werte, Hinweise)

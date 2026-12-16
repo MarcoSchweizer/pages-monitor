@@ -47,11 +47,23 @@ gehaltener LONG dort unbeabsichtigt "zurück" auslösen).
 ### BOARD (Abfahrtsmonitor)
 
 Kopfzeile: WLAN-/Alarm-Icon links, Uhrzeit rechts. Darunter die Abfahrtsliste
-(Linien-Badge, Ziel, Minuten rechtsbündig - gelb wenn Echtzeit). SHORT ist
-kontextabhängig: klingelt der Alarm, snoozt er (Dismiss für diese Abfahrt);
-sonst fordert er frische Daten an (`ctx.refreshRequested` → `FETCH_DISPLAY`,
-bei totem WLAN stattdessen `CONNECTING`). DOUBLE toggelt den Alarm-Eingang
-an/aus (Icon in der Kopfzeile zeigt den Zustand).
+(Linien-Badge, Ziel, Minuten rechtsbündig). Die Minutenzahl codiert die
+Verspätung (aus Echtzeit minus Fahrplanzeit, `delayMin` in `Departure`):
+
+| Farbe | Bedeutung |
+|---|---|
+| **weiß** | Fahrplanzeit (keine Echtzeitdaten) |
+| **gelb** | Echtzeit, pünktlich oder < +3 min |
+| **orange** | Echtzeit, ≥ +3 min Verspätung (`DELAY_ORANGE_MIN`) |
+| **rot** | Echtzeit, ≥ +5 min Verspätung (`DELAY_RED_MIN`) |
+
+SHORT ist kontextabhängig: klingelt der Alarm, snoozt er (Dismiss für diese
+Abfahrt); sonst fordert er frische Daten an (`ctx.refreshRequested` →
+`FETCH_DISPLAY`, bei totem WLAN stattdessen `CONNECTING`). DOUBLE toggelt den
+Alarm-Eingang an/aus (Icon in der Kopfzeile zeigt den Zustand).
+
+Beim ersten Erreichen des IDLE (Daten stehen) läuft einmalig die
+Start-Melodie `SOUND_START` (Dreiklang-Fanfare, Level 4).
 
 ### MENU (Einstellungen)
 

@@ -42,6 +42,7 @@ struct Departure {
   String platform;
   time_t departureEpoch;
   bool   isRealtime;
+  int16_t delayMin = 0;   // Echtzeit-Verspaetung in min (negativ = frueher)
 };
 
 // =====================================================================
@@ -51,7 +52,8 @@ enum SoundId {
   SOUND_NONE, 
   SOUND_CLICK, 
   SOUND_LONG_ACK, 
-  SOUND_ALARM 
+  SOUND_ALARM,
+  SOUND_START  // Start-Melodie beim ersten IDLE-Betreten (Level 4)
 };
 
 // =====================================================================

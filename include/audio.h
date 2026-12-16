@@ -73,7 +73,8 @@ void audioPlayMelody(const uint16_t pattern[][2], size_t length);
 /**
  * Play a named sound from the SoundId vocabulary (types.h)
  * - Maps: SOUND_CLICK (kurz), SOUND_LONG_ACK (lang), SOUND_ALARM
- *   (Alarm-Muster, loopt solange ctx.buzzerRinging)
+ *   (Alarm-Muster, loopt solange ctx.buzzerRinging), SOUND_START
+ *   (Dreiklang-Fanfare beim ersten IDLE)
  *
  * @param id Sound to play
  */

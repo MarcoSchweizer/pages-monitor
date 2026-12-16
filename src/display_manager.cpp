@@ -157,11 +157,18 @@ void renderBoardPage(const AppContext& ctx) {
     tft.setTextColor(COL_WHITE);
     drawDestTruncated(d.destination, BOARD_DEST_X, y);
 
-    // 3) Minuten rechtsbuendig; Echtzeit-Minuten gelb hervorgehoben
+    // 3) Minuten rechtsbuendig; Farbe codiert die Verspaetung:
+    //    rot/orange ab Schwelle, gelb = Echtzeit puenktlich, weiss = Fahrplan
     long minutes = static_cast<long>(d.departureEpoch - now) / 60;
     if (minutes < 0) minutes = 0;
     tft.setTextDatum(lgfx::textdatum::top_right);
-    tft.setTextColor(d.isRealtime ? COL_YELLOW : COL_WHITE);
+    uint16_t minuteCol = COL_WHITE;
+    if (d.isRealtime) {
+      if      (d.delayMin >= DELAY_RED_MIN)    minuteCol = COL_RED;
+      else if (d.delayMin >= DELAY_ORANGE_MIN) minuteCol = COL_ORANGE;
+      else                                     minuteCol = COL_YELLOW;
+    }
+    tft.setTextColor(minuteCol);
     tft.drawString(String(minutes), tft.width() - 8, y);
     tft.setTextDatum(lgfx::textdatum::top_left);
   }

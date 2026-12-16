@@ -82,6 +82,11 @@ constexpr int  MAX_DEPARTURES    = 4;
 constexpr int  FETCH_LIMIT       = 6;
 constexpr int  MAX_MINUTES_AHEAD = 90;
 
+// Verspaetungs-Hervorhebung auf dem Board (Level 3): die Minutenzahl einer
+// Echtzeit-Abfahrt faerbt sich ab den Schwellen orange bzw. rot
+constexpr int DELAY_ORANGE_MIN = 3; // ab +3 min orange
+constexpr int DELAY_RED_MIN    = 5; // ab +5 min rot
+
 // =====================================================================
 // ZEIT (NTP & Zeitzone)
 // =====================================================================

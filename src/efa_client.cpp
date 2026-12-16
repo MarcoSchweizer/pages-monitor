@@ -249,12 +249,22 @@ bool fetchStation(const StationConfig& station, time_t now,
     departureEntry.platform = platform;
     departureEntry.departureEpoch = departure;
     departureEntry.isRealtime = (estimated && *estimated);
+
+    // Verspaetung = Echtzeit minus Fahrplan; ohne parsebare Planzeit 0
+    int16_t delayMin = 0;
+    if (departureEntry.isRealtime && planned && *planned) {
+      time_t plannedEpoch = departure; // Fallback bei Parsefehler: 0 min
+      if (parseIsoUtc(planned, plannedEpoch)) {
+        delayMin = static_cast<int16_t>((departure - plannedEpoch) / 60);
+      }
+    }
+    departureEntry.delayMin = delayMin;
     outDepartures.push_back(departureEntry);
     ++addedForStation;
 
-    Serial.printf("  [EFA] %-2s %s -> %-16s %lldmin %s\n",
+    Serial.printf("  [EFA] %-2s %s -> %-16s %lldmin (%+dmin) %s\n",
                   station.shortCode, line.c_str(), destination.c_str(),
-                  (long long)(departure - now) / 60,
+                  (long long)(departure - now) / 60, delayMin,
                   platform.length() > 0 ? platform.c_str() : "");
   }
 

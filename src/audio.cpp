@@ -24,6 +24,16 @@ static const uint16_t ALARM_PATTERN[][2] = {
 constexpr size_t ALARM_PATTERN_LEN =
     sizeof(ALARM_PATTERN) / sizeof(ALARM_PATTERN[0]);
 
+// Start-Melodie: kurze aufsteigende Dreiklang-Fanfare (Level 4), läuft
+// einmalig beim ersten IDLE-Betreten (nicht-blockierend über audioUpdate)
+static const uint16_t STARTUP_MELODY[][2] = {
+  { 523, 110 },  // C5
+  { 659, 110 },  // E5
+  { 784, 200 },  // G5
+};
+constexpr size_t STARTUP_MELODY_LEN =
+    sizeof(STARTUP_MELODY) / sizeof(STARTUP_MELODY[0]);
+
 // Current audio state (Lautstaerke lebt im AppContext: ctx.volume)
 static struct {
     bool     melodyActive;
@@ -157,6 +167,7 @@ void audioPlaySound(SoundId id) {
             audioState.melodyIndex  = 0;
             playNextMelodyNote();
             break;
+        case SOUND_START:    audioPlayMelody(STARTUP_MELODY, STARTUP_MELODY_LEN); break;
         default:             break; // SOUND_NONE = still
     }
 }
