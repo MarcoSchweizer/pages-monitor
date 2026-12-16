@@ -139,15 +139,6 @@ FETCH_DISPLAY ──► IDLE ◄──────────────┐
   dort schaltet `audioUpdate` die Noten weiter, in den blockierenden
   Boot-States würde die Melodie stocken.
 
-**Offen (Kandidaten für Lernpfad-Quests):**
-- **Countdown-Fortschrittsbalken (Level 3):** Board zeigt Minuten als Text.
-- **Abfahrt-Auswahl per Taster (Level 2):** Alarm springt automatisch auf die
-  erste Abfahrt im Vorlauffenster; keine manuelle Auswahl.
-- **Richtungsfilter per Doppelklick (Level 4):** config.h kennt nur
-  Linien-/Gleis-Filter; Doppelklick ist in der UI belegt (wählen/zurück).
-- **Energiesparmodus per Tastendruck (Level 4):** Standby ist policy-getrieben
-  (Nacht+dunkel+inaktiv); kein manueller "jetzt schlafen"-Trigger.
-
 ## Verwandte Dokumentation
 
 - [`../gui.md`](../gui.md) - UI/Gesten-Referenz

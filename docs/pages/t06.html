@@ -189,7 +189,7 @@ $r.locations | ForEach-Object { "$($_.name)`tstopId=$($_.properties.stopId)`tid=
     </div>
     <div class="step-tip">
       <strong>Fair Use:</strong> Die EFA-Schnittstelle ist inoffiziell. Das
-      Abfrage-Intervall von <strong>45 s</strong> (<code>FETCH_INTERVAL_MS</code>)
+      Abfrage-Intervall von <strong>40 s</strong> (<code>FETCH_PERIOD_MS</code>)
       nicht unterbieten, den User-Agent im Code setzen und nur die nötigen
       Haltestellen abfragen - nicht die API mit Requests überfluten.
     </div>
@@ -370,7 +370,7 @@ void loop() {
   } else {
     Serial.println("Fehler: " + efa.lastError());
   }
-  delay(FETCH_INTERVAL_MS);
+  delay(FETCH_PERIOD_MS);
 }</code></pre>
     <div class="step-tip">
       <strong>Bestanden, wenn …</strong> „Geladen: n Abfahrten“ erscheint und

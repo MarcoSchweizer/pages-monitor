@@ -10,7 +10,7 @@
     <h3>Voraussetzungen</h3>
     <ul>
       <li>T03 abgeschlossen - <code>config.h</code> mit Pins ausgefüllt</li>
-      <li>Display verdrahtet laut T01: <code>CS/D8</code>, <code>DC/D1</code>, <code>BL/D0</code>, SCK/MOSI fest auf <code>D5/D7</code></li>
+      <li>Display verdrahtet laut T01: <code>CS/D8</code>, <code>DC/D0</code>, <code>BL/D1</code>, SCK/MOSI fest auf <code>D5/D7</code></li>
       <li>Display-RES am Board-<code>RST</code> (<code>PIN_RST = -1</code>)</li>
     </ul>
   </div>
@@ -96,9 +96,9 @@ constexpr int  TFT_ROTATION  = 1; // Querformat</code></pre>
     <details class="spoiler">
       <summary>🔍 Lösung (erst nach eigenem Versuch öffnen)</summary>
       <table class="clean-table">
-        <tr><td><code>PIN_DC</code></td><td><code>5</code></td><td><code>D1</code> - nicht D6/GPIO12 (frei für andere Zwecke)</td></tr>
+        <tr><td><code>PIN_DC</code></td><td><code>16</code></td><td><code>D0</code> - digital genügt (GPIO16 kann kein PWM)</td></tr>
         <tr><td><code>PIN_CS</code></td><td><code>15</code></td><td><code>D8</code></td></tr>
-        <tr><td><code>PIN_BL</code></td><td><code>16</code></td><td><code>D0</code> - Software-Dimmen möglich</td></tr>
+        <tr><td><code>PIN_BL</code></td><td><code>5</code></td><td><code>D1</code> - PWM-fähig (echtes Dimmen per analogWrite)</td></tr>
       </table>
     </details>
   </li>

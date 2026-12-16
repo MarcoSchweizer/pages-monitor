@@ -760,7 +760,7 @@ void loop() {
 ```
 
 > **Design-Tipp:** Ein komplettes Layout (Badge + Ziel + Minuten) rendert die
-> Referenz in ein Zeilen-Sprite (`drawDepartureRow`/`renderBoard` in
+> Referenz in ein Zeilen-Sprite (`renderBoardPage`/`renderActivePage` in
 > `include/display_manager.h`) - das ergibt flackerarmes Scrollen. Das
 > gestalten wir in Schritt 7.
 
@@ -934,7 +934,7 @@ const StationConfig STATIONS[] = {
   bleiben (der ESP8266 hat nur ~40 KB nutzbaren SRAM). Angezeigt werden
   maximal `MAX_DEPARTURES` (`4`) Abfahrten.
 - **Fair Use:** Die EFA-Schnittstelle ist inoffiziell. Das Abfrage-Intervall
-  von **45 s** (`FETCH_INTERVAL_MS`) nicht unterbieten, den User-Agent im Code
+  von **40 s** (`FETCH_PERIOD_MS`) nicht unterbieten, den User-Agent im Code
   setzen und nur die nötigen Haltestellen abfragen - nicht die API mit
   Requests überfluten.
 
@@ -1110,7 +1110,7 @@ void loop() {
   } else {
     Serial.println("Fehler: " + efa.lastError());
   }
-  delay(FETCH_INTERVAL_MS);
+  delay(FETCH_PERIOD_MS);
 }
 ```
 
@@ -1380,7 +1380,7 @@ void setup() {
 
 void loop() {
   // Start mit 5 min (Testen!), später auf 24 h erhöhen (s. config.h)
-  if (millis() - lastOtaCheck >= OTA_CHECK_INTERVAL_MS) {
+  if (millis() - lastOtaCheck >= OTA_CHECK_PERIOD_MS) {
     lastOtaCheck = millis();
     if (net.isConnected()) {
       Serial.println("[OTA] Pruefe auf Update …");
@@ -1398,14 +1398,14 @@ In `include/config.h` anlegen - **erst kurz zum Testen, dann der finale Takt**:
 constexpr const char* OTA_REPO = "DEIN-NAME/catch-it";   // owner/repo
 
 // ── Testphase: alle 5 Minuten prüfen (siehe 6.6) …
-constexpr unsigned long OTA_CHECK_INTERVAL_MS = 5UL * 60UL * 1000UL;
+constexpr unsigned long OTA_CHECK_PERIOD_MS = 5UL * 60UL * 1000UL;
 ```
 
 Final (so steht es auch in der Referenz-Firmware - drei Konstanten):
 
 ```cpp
 constexpr unsigned long OTA_INITIAL_DELAY_MS  = 60UL * 1000UL;                 // nach Boot warten
-constexpr unsigned long OTA_CHECK_INTERVAL_MS = 24UL * 60UL * 60UL * 1000UL;   // danach täglich
+constexpr unsigned long OTA_CHECK_PERIOD_MS = 24UL * 60UL * 60UL * 1000UL;   // danach täglich
 constexpr unsigned long OTA_RETRY_MS          = 5UL * 60UL * 1000UL;           // nach Fehlversuch
 ```
 
@@ -1463,7 +1463,7 @@ git push --tags
 ### 7. Kombinieren - Zustandsautomat & Gesamtsystem
 
 **Ziel:** alle Module in einem **nicht-blockierenden Zustandsautomat**
-zusammenführen: alle 45 s Abfahrten holen und anzeigen, alle 24 h per OTA auf
+zusammenführen: alle 40 s Abfahrten holen und anzeigen, alle 24 h per OTA auf
 neue Firmware prüfen - plus Ereignisse (Button, LDR) sauber eingebunden.
 
 **Voraussetzungen**
@@ -1481,7 +1481,7 @@ Nicht jede „Aktion" ist ein Zustand - und die Liste ist offen zum Diskutieren:
 | `connect_wifi` | **State** | WLAN kann dauerhaft weg sein → echte Rückkehrpfade nötig |
 | `check_for_update` | **State** | nur alle 24 h; eigener Takt |
 | `perform_update` (Download+Flashen) | **Aktion** | gehört zu `check_for_update`; bei Erfolg rebootet das Board |
-| `check_departures` | **State** | alle 45 s; blockiert kurz (TLS-Puffer) |
+| `check_departures` | **State** | alle 40 s; blockiert kurz (TLS-Puffer) |
 | `render` | **Aktion** | nach dem Fetch, gehört zu `check_departures` |
 | `idle` | **State** | Standardzustand: wartet auf Timer/Events |
 | `dim_brightness` | **Aktion** | im `idle` periodisch (LDR), kein eigener State |
@@ -1490,6 +1490,14 @@ Nicht jede „Aktion" ist ein Zustand - und die Liste ist offen zum Diskutieren:
 > Es gibt bewusst **keine** parallelen Zustände: EFA- und OTA-Verkehr nutzen
 > beide TLS-Puffer (ESP8266 hat nur ~40 KB Heap) - nie gleichzeitig.
 > Blockieren nur der Fetch/Update, die `loop()` bleibt sonst nicht-blockierend.
+
+> **Stand im Referenz-Code:** dort sind es **acht** States (`INIT`,
+> `CHECK_OTA`, `PERFORM_UPDATE`, `FETCH_DISPLAY`, `IDLE`, `LIGHT_SLEEP`,
+> `CONNECTING`, `SYS_ERROR`) plus Module, die dieses Tutorial bewusst erst
+> später (oder gar nicht) einbaut: `boot_check` (Fehler-Bitmaske),
+> `ui_controller` (Menü/Gesten), `settings` (LittleFS-Persistenz),
+> `sleep_manager` (Standby). Details:
+> `docs/architecture/architecture-current.md`.
 
 **7.2 Zustandsautomat: `src/main.cpp`**
 
@@ -1558,7 +1566,7 @@ void loop() {
 
     case State::CheckUpdate: {
       // erster Check direkt nach Boot, danach nur alle 24 h
-      const bool due = !otaInitialDone || (now - lastOtaCheckMs >= OTA_CHECK_INTERVAL_MS);
+      const bool due = !otaInitialDone || (now - lastOtaCheckMs >= OTA_CHECK_PERIOD_MS);
       if (due) {
         lastOtaCheckMs = now;
         otaInitialDone = true;
@@ -1570,7 +1578,7 @@ void loop() {
     }
 
     case State::Fetch: {
-      if (now - lastFetchMs >= FETCH_INTERVAL_MS) {  // alle 45 s
+      if (now - lastFetchMs >= FETCH_PERIOD_MS) {  // alle 40 s
         lastFetchMs = now;
         // Departure -> DeparureItem und Board zeichnen (wie in 7.3)
       }
@@ -1580,9 +1588,9 @@ void loop() {
 
     case State::Idle: {
       // 1) Abfahrten fällig?
-      if (now - lastFetchMs >= FETCH_INTERVAL_MS) gotoState(State::Fetch);
+      if (now - lastFetchMs >= FETCH_PERIOD_MS) gotoState(State::Fetch);
       // 2) OTA-Check fällig (24 h)?
-      if (now - lastOtaCheckMs >= OTA_CHECK_INTERVAL_MS) gotoState(State::CheckUpdate);
+      if (now - lastOtaCheckMs >= OTA_CHECK_PERIOD_MS) gotoState(State::CheckUpdate);
       // 3) Ereignisse: LDR-Dimmen (7.5), Button (7.6) - nicht-blockierend
       delay(50);
       break;
@@ -1591,7 +1599,7 @@ void loop() {
 }
 ```
 
-> **Warum kein `delay(FETCH_INTERVAL_MS)`?** Dann würde der Button nie
+> **Warum kein `delay(FETCH_PERIOD_MS)`?** Dann würde der Button nie
 > abgefragt und das Dimmen nie laufen. Der Zustandsautomat fragt in `Idle`
 > regelmäßig ab, **ob** etwas fällig ist - so bleibt alles nebenläufig.
 
@@ -1644,21 +1652,21 @@ while (time(nullptr) < 1700000000 && (millis() - start) < 10000) delay(250);
 > vollständigen Client aus `include/efa_client.h` (Referenz) - er parst die
 > Zeiten bereits.
 
-**7.4 Taktung: 45 s Abfahrten, 24 h Updates**
+**7.4 Taktung: 40 s Abfahrten, 24 h Updates**
 
-In `config.h` bereits vorhanden und genau richtig (finale Werte der
-Referenz-Firmware):
+Finale Werte der Referenz-Firmware - die leben in `include/gpio.h` und werden
+dort per `Ticker` als Flags gesetzt (der `loop()` fragt nur ab):
 
 ```cpp
-constexpr unsigned long OTA_INITIAL_DELAY_MS  = 60UL * 1000UL;        // nach Boot warten
-constexpr unsigned long OTA_CHECK_INTERVAL_MS = 24UL * 60UL * 60UL * 1000UL; // danach täglich
-constexpr unsigned long OTA_RETRY_MS          = 5UL * 60UL * 1000UL; // nach Fehlversuch
-constexpr unsigned long FETCH_INTERVAL_MS     = 45UL * 1000UL;       // Abfahrten
+constexpr uint32_t FETCH_PERIOD_MS     = 40000UL;    // Abfahrten (Ticker-Flag)
+constexpr uint32_t OTA_CHECK_PERIOD_MS = 86400000UL; // 24 h (Ticker-Flag)
 ```
 
-> Ablauf in der Referenz: erster OTA-Check `OTA_INITIAL_DELAY_MS` (60 s) nach
-> dem Boot, danach alle 24 h - nach einem Fehlschlag erneut nach
-> `OTA_RETRY_MS` (5 min). Die Abfahrten kommen alle 45 s.
+> Ablauf in der Referenz: erster OTA-Check direkt nach dem Boot (State
+> `CHECK_OTA`), danach alle 24 h; ein fehlgeschlagener Check wartet bis zum
+> nächsten Tages-Takt. Die Abfahrten kommen alle 40 s. Unser Lern-Automat
+> oben behält die Werte in `config.h` und fragt per `millis()` ab -
+> funktional gleichwertig, nur ohne Ticker.
 
 Optional: **einmal täglich neu starten** (im `CheckUpdate`-State), um
 Heap-Fragmentierung zu vermeiden:
@@ -1737,7 +1745,7 @@ AI-Unterstützung umgesetzt, du implementierst ihn aktuell nicht selbst):
 
 ```bash
 git add -A
-git commit -m "tutorial: Kombinieren - Zustandsautomat, 45s/24h-Takt, Dimmen"
+git commit -m "tutorial: Kombinieren - Zustandsautomat, 40s/24h-Takt, Dimmen"
 git tag T07_01
 git push
 git push --tags
@@ -1745,8 +1753,8 @@ git push --tags
 
 **Checkliste „geschafft“**
 - [ ] Zustände diskutiert & Zustandsautomat in `main.cpp` läuft
-- [ ] Abfahrten alle 45 s aktualisiert (`FETCH_INTERVAL_MS`)
-- [ ] OTA-Check alle 24 h (erster Check nach `OTA_INITIAL_DELAY_MS`, Retry nach `OTA_RETRY_MS`)
+- [ ] Abfahrten alle 40 s aktualisiert (`FETCH_PERIOD_MS`)
+- [ ] OTA-Check alle 24 h (erster Check direkt nach dem Boot)
 - [ ] NTP-Zeit synchron, Minuten stimmen im Board
 - [ ] LDR-Dimming (Konzept) eingebaut bzw. als Level-3-Aufgabe notiert
 - [ ] Button-Indikationen (Snooze/Doppeltipp/Hold) als Level-4-Ausblick notiert

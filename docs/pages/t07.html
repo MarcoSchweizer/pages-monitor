@@ -302,10 +302,10 @@ bool OtaManager::checkAndApply() {
 constexpr const char* OTA_REPO = "DEIN-NAME/catch-it";   // owner/repo
 
 // ── Testphase: alle 5 Minuten prüfen (siehe Schritt 6) …
-constexpr unsigned long OTA_CHECK_INTERVAL_MS = 5UL * 60UL * 1000UL;</code></pre>
+constexpr unsigned long OTA_CHECK_PERIOD_MS = 5UL * 60UL * 1000UL;</code></pre>
     <p>Final (so steht es auch in der Referenz-Firmware - drei Konstanten):</p>
     <pre><code>constexpr unsigned long OTA_INITIAL_DELAY_MS  = 60UL * 1000UL;                 // nach Boot warten
-constexpr unsigned long OTA_CHECK_INTERVAL_MS = 24UL * 60UL * 60UL * 1000UL;   // danach täglich
+constexpr unsigned long OTA_CHECK_PERIOD_MS = 24UL * 60UL * 60UL * 1000UL;   // danach täglich
 constexpr unsigned long OTA_RETRY_MS          = 5UL * 60UL * 1000UL;           // nach Fehlversuch</code></pre>
     <p>Und in <code>src/main.cpp</code> regelmäßig prüfen:</p>
     <pre><code>#include &lt;Arduino.h&gt;
@@ -325,7 +325,7 @@ void setup() {
 
 void loop() {
   // Start mit 5 min (Testen!), später auf 24 h erhöhen (s. config.h)
-  if (millis() - lastOtaCheck &gt;= OTA_CHECK_INTERVAL_MS) {
+  if (millis() - lastOtaCheck &gt;= OTA_CHECK_PERIOD_MS) {
     lastOtaCheck = millis();
     if (net.isConnected()) {
       Serial.println("[OTA] Pruefe auf Update …");
