@@ -136,7 +136,45 @@ void displayRenderChecklist(const char* title, const CheckItem* items,
 }
 
 void displayShowError(ErrorCode error) {
-  // TODO: gesetzte ErrorFlags als Text ausgeben
+  // Zeichnet nur bei geaenderter Fehlermaske neu (SYS_ERROR ruft jede
+  // Loop-Iteration auf); aeussert sich als "steht das Fehlerbild"
+  static ErrorCode lastShown = 0xFFFF;
+  if (error == lastShown) return;
+  lastShown = error;
+
+  struct FlagText {
+    ErrorCode   flag;
+    const char* text;
+  };
+  static const FlagText FLAGS[] = {
+    { GPIO_ERR,    "GPIO"    },
+    { DISPLAY_ERR, "Display" },
+    { WIFI_ERR,    "WLAN"    },
+    { TIME_ERR,    "Time"    },
+    { OTA_ERR,     "OTA"     },
+    { EFA_ERR,     "EFA"     },
+    { AUDIO_ERR,   "Audio"   },
+    { SYS_ERR,     "System"  },
+  };
+
+  tft.fillScreen(COL_BLACK);
+  tft.setTextColor(COL_WHITE);
+  tft.setTextSize(2);
+  tft.setTextDatum(lgfx::textdatum::top_left);
+  tft.drawString("System Error", 8, 4);
+
+  // Eine Zeile pro gesetztem Flag, rotes X wie in der Boot-Checkliste
+  int y = 30;
+  for (auto& f : FLAGS) {
+    if (!(error & f.flag)) continue;
+    if (y + 22 > tft.height() - 16) break;  // Platz fuer Hinweiszeile
+    drawCheckGlyph(tft, 16, y + 11, CheckState::FAIL);
+    tft.drawString(f.text, 30, y + 3);
+    y += 22;
+  }
+
+  tft.setTextSize(1);
+  tft.drawString("Press button to restart", 8, tft.height() - 12);
 }
 
 lgfx::LGFXBase& displayPanel() { return tft; }
