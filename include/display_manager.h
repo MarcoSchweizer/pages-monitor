@@ -1,10 +1,28 @@
 // display_manager.h
 #pragma once
+#include <LovyanGFX.hpp>
 #include "types.h"
 
-bool displayInit();                                    // SPI + ST7789 + Startscreen
+// =====================================================================
+// BASIS-FARBEN (RGB565) - Display-Palette
+// ---------------------------------------------------------------------
+// Grundfarben für Panel, Pages & Figuren. Weitere Farben bei Bedarf
+// ueber lgfx::color565(r,g,b) erzeugen.
+// =====================================================================
+constexpr uint16_t COL_BLACK    = 0x0000;
+constexpr uint16_t COL_WHITE    = 0xFFFF;
+constexpr uint16_t COL_RED      = 0xF800;
+constexpr uint16_t COL_GREEN    = 0x07E0;
+constexpr uint16_t COL_BLUE     = 0x001F;
+constexpr uint16_t COL_YELLOW   = 0xFFE0;
+constexpr uint16_t COL_CYAN     = 0x07FF;
+constexpr uint16_t COL_MAGENTA  = 0xF81F;
+
+bool displayInit();                                    // SPI + ST7789 + Startbildschirm
 void displaySetPower(bool on);                         // Backlight aus/ein (PIN_BL)
 void displayApplyBrightness(int ldrRaw, float factor); // LDR-Wert + Faktor -> Dimmen
 void displayRenderActivePage(const AppContext& ctx);   // wählt Main-Board oder Settings-Menü
 void displayShowStatus(const char* title, const char* sub); // Lade-/Statusbild
 void displayShowError(ErrorCode error);                // gesetzte ErrorFlags als Text
+
+lgfx::LGFXBase& displayPanel();                        // Zeichenfläche für display_figures & Sprites

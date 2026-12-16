@@ -43,21 +43,6 @@ constexpr bool TFT_DLEN_16BIT       = false;
 constexpr bool TFT_BUS_SHARED       = false;
 
 // =====================================================================
-// BASIS-FARBEN (RGB565, AdafruitGFX-kompatibel)
-// ---------------------------------------------------------------------
-// Damit Header/main.cpp nicht LovyanGFX inkludieren muessen, liegen hier
-// die Grundfarben. Weitere Farben ueber rgb565(r,g,b) erzeugen.
-// =====================================================================
-constexpr uint16_t COL_BLACK    = 0x0000;
-constexpr uint16_t COL_WHITE    = 0xFFFF;
-constexpr uint16_t COL_RED      = 0xF800;
-constexpr uint16_t COL_GREEN    = 0x07E0;
-constexpr uint16_t COL_BLUE     = 0x001F;
-constexpr uint16_t COL_YELLOW   = 0xFFE0;
-constexpr uint16_t COL_CYAN     = 0x07FF;
-constexpr uint16_t COL_MAGENTA  = 0xF81F;
-
-// =====================================================================
 // EFA-API (Verbund) & Haltestellen (VVS)
 // =====================================================================
 constexpr const char* EFA_BASE_URL = "https://www3.vvs.de/mngvvs/XML_DM_REQUEST";

@@ -11,7 +11,7 @@
 #include "sleep_manager.h"
 
 ErrorCode   error = NO_ERR;
-SystemState state = SystemState::INIT;
+SystemState state;
 AppContext   ctx;
 
 void setup() {
@@ -30,7 +30,7 @@ void loop() {
   switch (state) {
     case SystemState::INIT:
       if (error & (GPIO_ERR | DISPLAY_ERR)) state = SystemState::SYS_ERROR;
-      else                                state = SystemState::CONNECTING; // Erstmalig WLAN + NTP holen
+      else                                  state = SystemState::CONNECTING;
       break;
 
     case SystemState::CHECK_OTA:
@@ -39,7 +39,7 @@ void loop() {
       break;
 
     case SystemState::PERFORM_UPDATE:
-      otaPerformUpdate();      // rebootet bei Erfolg
+      otaPerformUpdate();
       error |= OTA_ERR;
       state = SystemState::IDLE;
       break;
