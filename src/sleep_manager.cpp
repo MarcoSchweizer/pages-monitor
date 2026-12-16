@@ -49,17 +49,21 @@ bool shouldEnterLightSleep(const AppContext& ctx) {
 void enterLightSleep() {
     // Save current power state before sleeping
     sleepState.lastPowerUpdate = millis();
-    
-    // Disable display backlight
+
+    // System schlafbereit machen: Display aus, Funk in MODEM_SLEEP
+    // (Assoziation bleibt, ~15-20 mA statt ~70-80 mA im Idle)
     displaySetPower(false);
-    
+    wifiEnterLowPowerMode();
+
     // Configure wake sources
     configureWakeSources();
-    
+
     // Enter light sleep mode
     // System will wake on interrupt or RTC timeout
-    
-    // After wake: restore display power and continue
+
+    // After wake: Funk wieder voll bereit (Zustand wie in wifiConnect),
+    // dann Display zurueck mit dem letzten Helligkeits-Duty
+    wifiExitLowPowerMode();
     displaySetPower(true);
 }
 

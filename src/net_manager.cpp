@@ -1,47 +1,18 @@
 #include "net_manager.h"
 #include "config.h" // NTP_SERVER_*, TZ_INFO
 #include <ESP8266WiFi.h>
-#include <ESP8266HTTPClient.h>
 #include <time.h>
-#include <coredecls.h>
 #include "secrets.h" // WIFI_SSID/WIFI_PASSWORD
-
-// Forward declarations (defined below)
 
 // =====================================================================
 // Private Data & State
 // =====================================================================
 
-static struct {
-    bool    wifiConnected;
-    bool    timeSynced;
-    time_t  currentTime;
-} netState = {
-    .wifiConnected = false,
-    .timeSynced = false,
-    .currentTime = 0
-};
+static bool timeSynced = false; // true nach erfolgreicher timeSync()
 
 // =====================================================================
 // Public Functions (High-Level Structure)
 // =====================================================================
-
-bool netInit() {
-    // Initialize WiFi connection
-    // Call timeSync()
-    // Configure low power mode
-    
-    bool wifiOk = wifiConnect(WIFI_CONNECT_TIMEOUT_S * 1000);
-    bool timeOk = timeSync();
-    
-    if (wifiOk && timeOk) {
-        netState.wifiConnected = true;
-        netState.timeSynced = true;
-        return true;
-    }
-    
-    return false;
-}
 
 bool wifiConnect(unsigned long timeoutMs, IPAddress* outIp) {
     // Vorlage: OtaManager::connectWifi (main) - blockierender Aufbau mit
@@ -57,26 +28,22 @@ bool wifiConnect(unsigned long timeoutMs, IPAddress* outIp) {
         delay(250);
     }
     if (WiFi.status() != WL_CONNECTED) {
-        netState.wifiConnected = false;
         return false;
     }
 
-    netState.wifiConnected = true;
     if (outIp) *outIp = WiFi.localIP();
     return true;
 }
 
 bool wifiIsConnected() {
     // Live-Status (Vorlage: OtaManager::isConnected)
-    netState.wifiConnected = (WiFi.status() == WL_CONNECTED);
-    return netState.wifiConnected;
+    return WiFi.status() == WL_CONNECTED;
 }
 
 bool timeSync() {
     // Bereits synchron? SNTP haelt die Zeit im Hintergrund aktuell
     time_t now = time(nullptr);
-    if (netState.timeSynced && now > TIME_VALID_THRESHOLD) {
-        netState.currentTime = now;
+    if (timeSynced && now > TIME_VALID_THRESHOLD) {
         return true;
     }
 
@@ -91,50 +58,22 @@ bool timeSync() {
         now = time(nullptr);
     }
 
-    if (now <= TIME_VALID_THRESHOLD) {
-        netState.timeSynced = false;
-        return false;
-    }
-
-    netState.timeSynced = true;
-    netState.currentTime = now;
-    return true;
-}
-
-time_t getCurrentTimestamp() {
-    return netState.currentTime;
+    timeSynced = (now > TIME_VALID_THRESHOLD);
+    return timeSynced;
 }
 
 bool isTimeSynced() {
-    // Check if time has been set
-    return netState.timeSynced;
+    return timeSynced;
 }
 
 void wifiEnterLowPowerMode() {
-    // Disable power saving to ensure connectivity
-    // WiFi.setSleepMode(WIFI_NONE_SLEEP);
+    // MODEM_SLEEP: Radio schlafen zwischen DTIM-Beacons, Assoziation bleibt.
+    // (WIFI_LIGHT_SLEEP ist auf dem ESP8266 unzuverlaessig - bewusst nicht
+    // verwendet; die CPU-Levels macht sleep_manager, nicht dieses Modul.)
+    WiFi.setSleepMode(WIFI_MODEM_SLEEP);
 }
 
 void wifiExitLowPowerMode() {
-    // Re-enable power saving if needed
+    // Volle Funk-Bereitschaft (Zustand wie in wifiConnect aufgebaut)
+    WiFi.setSleepMode(WIFI_NONE_SLEEP);
 }
-
-bool wifiReconfigure(const char* ssid, const char* password) {
-    // Update credentials in runtime (secrets.h backup)
-    // Attempt reconnection
-    // Return success
-    
-    return false;
-}
-
-bool updateWifiCredentials(const char* ssid, const char* password) {
-    // Save to configuration
-    // Validate format if possible
-    // Return storage result
-    
-    return false;
-}
-
-// =====================================================================
-// Private Helper Functions
-// =====================================================================
