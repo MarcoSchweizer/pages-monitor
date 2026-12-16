@@ -1,6 +1,5 @@
 #include "audio.h"
 #include <Arduino.h>
-#include <tone.h>
 
 // =====================================================================
 // Private Data & State

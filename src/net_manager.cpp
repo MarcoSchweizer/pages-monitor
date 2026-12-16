@@ -4,6 +4,11 @@
 #include <time.h>
 #include <coredecls.h>
 
+// Forward declarations (defined below)
+static void setSyncProvider();
+static bool validateWiFiConnection();
+static uint32_t calculateNextReconnectDelay();
+
 // =====================================================================
 // Private Data & State
 // =====================================================================
@@ -68,9 +73,12 @@ bool timeSync() {
     // Validate time is reasonable (> year 2023)
     // Wait up to timeout for synchronization
     
-    if (setSyncProvider() == time(nullptr) && time(nullptr) > 1600000000) {
+    setSyncProvider(); // TODO: NTP-Server konfigurieren (sntp_*)
+    
+    const time_t now = time(nullptr);
+    if (now > 1600000000) {
         netState.timeSynced = true;
-        netState.currentTime = time(nullptr);
+        netState.currentTime = now;
         return true;
     }
     
@@ -123,9 +131,11 @@ static void setSyncProvider() {
 static bool validateWiFiConnection() {
     // Ping gateway to verify internet access
     // Return success if ping succeeds
+    return true; // TODO: ping gateway
 }
 
 static uint32_t calculateNextReconnectDelay() {
     // Implement exponential backoff
     // Return delay in milliseconds
+    return CONNECTION_BACKOFF_MS[0]; // TODO: exponential backoff
 }

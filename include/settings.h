@@ -2,5 +2,6 @@
 #pragma once
 #include "types.h"
 
-bool settingsInit();                        // Stub: Defaults (später EEPROM-Load)
-void settingsSave(const AppContext& ctx);   // Stub: no-op (später EEPROM-Save)
+bool settingsInit();
+void settingsSave(const AppContext& ctx);
+void settingsResetDefaults(AppContext& ctx);

@@ -9,6 +9,10 @@
 static volatile bool flagButtonEdge = false;
 static volatile uint32_t buttonPressDuration = 0;
 
+// ISR flags for timer triggers (taken by main loop)
+static volatile bool flagFetchDue = false;
+static volatile bool flagOtaDue = false;
+
 // Current hardware states
 static bool buzzerActive = false;
 static uint8_t lastLdrValue = 0;
@@ -35,6 +39,18 @@ void timersInit() {
     // - Periodic 40s fetch trigger
     // - Periodic 24h OTA check trigger
     // - Possibly RTC for wake scheduling
+}
+
+bool takeFetchDueFlag() {
+    const bool due = flagFetchDue;
+    flagFetchDue = false;
+    return due;
+}
+
+bool takeOtaDueFlag() {
+    const bool due = flagOtaDue;
+    flagOtaDue = false;
+    return due;
 }
 
 ButtonGesture readButtonGesture() {
@@ -67,6 +83,7 @@ uint8_t readLdrScaled() {
     // Apply exponential moving average for stability
     // Map to 0-255 range
     // lastLdrValue = filtered value
+    return lastLdrValue; // TODO: implement filter
 }
 
 bool shouldEnterSleep(const AppContext& ctx) {
@@ -94,6 +111,7 @@ bool debouncePin(uint8_t pin, uint8_t stableState, uint32_t timeoutMs) {
     // Wait for pin to stabilize in specified state
     // Handle timing with millis()
     // Return success/failure
+    return true; // TODO: implement stabilization wait
 }
 
 // =====================================================================
@@ -109,12 +127,12 @@ void IRAM_ATTR onButtonPressed() {
 
 void IRAM_ATTR onTimer40s() {
     // Set volatile flag for main loop
-    // flagFetchDue = true;
+    flagFetchDue = true;
 }
 
 void IRAM_ATTR onTimer24h() {
     // Set volatile flag for main loop
-    // flagOtaDue = true;
+    flagOtaDue = true;
 }
 
 // =====================================================================
@@ -124,4 +142,5 @@ void IRAM_ATTR onTimer24h() {
 static uint8_t calculateAverageLdr() {
     // Implement moving average filter
     // Prevents flickering display brightness
+    return 0; // TODO: implement moving average
 }

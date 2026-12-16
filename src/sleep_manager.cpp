@@ -1,4 +1,8 @@
 #include "sleep_manager.h"
+#include "gpio.h"
+#include "display_manager.h"
+#include "net_manager.h"
+#include "ui_controller.h"
 #include <Arduino.h>
 #include <ESP8266WiFi.h>
 
@@ -74,12 +78,9 @@ WakeReason getWakeReason() {
 }
 
 void configureWakeSources() {
-    // Attach button interrupt for wake
-    // Note: Button is on GPIO0 which wakes from deep sleep
-    // For light sleep, external wake configuration
-    
-    attachInterrupt(digitalPinToInterrupt(PIN_BUTTON), 
-                   []{ flagButtonEdge = true; }, FALLING);
+    // Button-ISR haengt am GPIO-Modul (onButtonPressed) - hier kein
+    // zweites attachInterrupt. Light-Sleep-Wake via GPIO0 konfiguriert
+    // gpio.cpp mit (TODO: gpio_pin_wakeup_enable).
 }
 
 void updatePowerState(AppContext& ctx) {

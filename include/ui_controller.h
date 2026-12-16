@@ -143,7 +143,7 @@ void renderParamEditor(const AppContext& ctx);
  *
  * @param error Error code to display
  */
-void renderErrorDisplay(error_code error);
+void renderErrorDisplay(ErrorCode error);
 
 /**
  * Render firmware information

@@ -7,10 +7,11 @@
 #include "ota_manager.h"
 #include "efa_client.h"
 #include "ui_controller.h"
+#include "settings.h"
 #include "sleep_manager.h"
 
 ErrorCode   error = NO_ERR;
-SystemState state = INIT;
+SystemState state = SystemState::INIT;
 AppContext   ctx;
 
 void setup() {
@@ -22,69 +23,69 @@ void setup() {
   if (!settingsInit()) error |= SYS_ERR;
 
   timersInit();
-  state = INIT;
+  state = SystemState::INIT;
 }
 
 void loop() {
   switch (state) {
-    case INIT:
-      if (error & (GPIO_ERR | DISPLAY_ERR)) state = SYS_ERROR;
-      else                                state = CONN_ERROR; // Erstmalig WLAN + NTP holen
+    case SystemState::INIT:
+      if (error & (GPIO_ERR | DISPLAY_ERR)) state = SystemState::SYS_ERROR;
+      else                                state = SystemState::CONNECTING; // Erstmalig WLAN + NTP holen
       break;
 
-    case CHECK_OTA:
-      if (otaCheckAvailable()) state = PERFORM_UPDATE;
-      else                     state = FETCH_DISPLAY;
+    case SystemState::CHECK_OTA:
+      if (otaCheckAvailable()) state = SystemState::PERFORM_UPDATE;
+      else                     state = SystemState::FETCH_DISPLAY;
       break;
 
-    case PERFORM_UPDATE:
+    case SystemState::PERFORM_UPDATE:
       otaPerformUpdate();      // rebootet bei Erfolg
       error |= OTA_ERR;
-      state = IDLE;
+      state = SystemState::IDLE;
       break;
 
-    case FETCH_DISPLAY:
+    case SystemState::FETCH_DISPLAY:
       if (efaFetchDepartures()) {
-        displayApplyBrightness(readLdrRaw(), ctx.brightFactor);
+        displayApplyBrightness(readLdrRaw(), ctx.brightnessFactor);
         audioCheckAlarm(ctx);
         displayRenderActivePage(ctx);
-        state = IDLE;
+        state = SystemState::IDLE;
       } else {
         error |= EFA_ERR;
-        state = IDLE;
+        state = SystemState::IDLE;
       }
       break;
 
-    case IDLE:
+    case SystemState::IDLE:
       // 1. UI & Audio haben immer höchste Priorität (nicht-blockierend)
       handleUiInput(pollButtonGesture(), ctx);
       audioUpdate();
-      displayApplyBrightness(readLdrRaw(), ctx.brightFactor);
+      displayApplyBrightness(readLdrRaw(), ctx.brightnessFactor);
 
       // 2. Hintergrund-Tasks (OTA, EFA, Sleep) nur starten, wenn UI frei ist
       if (!uiIsBusy(ctx)) {
-        if (!wifiIsConnected())         state = CONN_ERROR;
-        else if (takeOtaDueFlag())      state = CHECK_OTA;
-        else if (takeFetchDueFlag())    state = FETCH_DISPLAY;
-        else if (sleepShouldEnter(ctx)) state = LIGHT_SLEEP;
+        if (!wifiIsConnected())                  state = SystemState::CONNECTING;
+        else if (takeOtaDueFlag())               state = SystemState::CHECK_OTA;
+        else if (takeFetchDueFlag())             state = SystemState::FETCH_DISPLAY;
+        else if (shouldEnterLightSleep(ctx))     state = SystemState::LIGHT_SLEEP;
       }
       break;
 
-    case LIGHT_SLEEP:
+    case SystemState::LIGHT_SLEEP:
       displaySetPower(false);
-      sleepEnterLightSleep();  // wacht bei Button-Push oder um 06:00 Uhr auf
+      enterLightSleep();  // wacht bei Button-Push oder um 06:00 Uhr auf
       displaySetPower(true);
-      state = FETCH_DISPLAY;
+      state = SystemState::FETCH_DISPLAY;
       break;
 
-    case CONN_ERROR:
+    case SystemState::CONNECTING:
       if (wifiConnect() && timeSync()) {
         error &= ~WIFI_ERR;
-        state = CHECK_OTA;
+        state = SystemState::CHECK_OTA;
       }
       break;
 
-    case SYS_ERROR:
+    case SystemState::SYS_ERROR:
     default:
       displayShowError(error);
       break;

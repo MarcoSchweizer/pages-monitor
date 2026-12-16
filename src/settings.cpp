@@ -1,0 +1,120 @@
+#include "settings.h"
+#include <LittleFS.h>
+#include <math.h>
+#include <string.h>
+
+// Referenz auf den globalen AppContext in main.cpp
+extern AppContext ctx;
+
+namespace {
+
+constexpr char     SETTINGS_PATH[]  = "/settings.bin";
+constexpr uint32_t SETTINGS_MAGIC   = 0xCA7C1701UL;
+constexpr uint16_t SETTINGS_VERSION = 1;
+
+struct PersistedSettings {
+  uint32_t magic;
+  uint16_t version;
+  float    brightnessFactor; // 0.00 .. 1.00
+  int16_t  alertOffsetMin;  // 0 .. 60 min
+  uint8_t  alertEnabled;      // 0 oder 1
+  uint32_t checksum;
+};
+
+uint32_t calcChecksum(const PersistedSettings& s) {
+  uint32_t hash = s.magic ^ s.version ^ static_cast<uint32_t>(s.alertOffsetMin) ^ s.alertEnabled;
+  uint32_t brightBits = 0;
+  memcpy(&brightBits, &s.brightnessFactor, sizeof(float));
+  return hash ^ brightBits;
+}
+
+bool isValid(const PersistedSettings& s) {
+  if (s.magic != SETTINGS_MAGIC) return false;
+  if (s.version != SETTINGS_VERSION) return false;
+  if (isnan(s.brightnessFactor) || s.brightnessFactor < 0.0f || s.brightnessFactor > 1.0f) return false;
+  if (s.alertOffsetMin < 0 || s.alertOffsetMin > 60) return false;
+  if (s.checksum != calcChecksum(s)) return false;
+  return true;
+}
+
+} // namespace
+
+void settingsResetDefaults(AppContext& targetCtx) {
+  targetCtx.brightnessFactor    = 1.00f;
+  targetCtx.alertOffsetMin      = 4;
+  targetCtx.alertEnabled        = true;
+}
+
+bool settingsInit() {
+  settingsResetDefaults(ctx);
+
+  if (!LittleFS.begin()) {
+    // Frisch geflashtes Board: Dateisystem einmalig anlegen
+    Serial.println("[CFG] LittleFS mount fehlgeschlagen -> formatiere");
+    if (!LittleFS.format() || !LittleFS.begin()) {
+      Serial.println("[CFG] LittleFS nicht nutzbar -> nutze Defaults");
+      return false;
+    }
+  }
+
+  if (!LittleFS.exists(SETTINGS_PATH)) {
+    Serial.println("[CFG] Erste Einrichtung -> schreibe Defaults");
+    settingsSave(ctx);
+    return true;
+  }
+
+  File f = LittleFS.open(SETTINGS_PATH, "r");
+  if (!f || f.size() != sizeof(PersistedSettings)) {
+    if (f) f.close();
+    Serial.println("[CFG] Ungueltige Dateigroesse -> resette Defaults");
+    settingsSave(ctx);
+    return true;
+  }
+
+  PersistedSettings stored{};
+  const size_t n = f.read(reinterpret_cast<uint8_t*>(&stored), sizeof(stored));
+  f.close();
+
+  if (n != sizeof(stored) || !isValid(stored)) {
+    Serial.println("[CFG] Pruefsumme/Version ungueltig -> resette Defaults");
+    settingsSave(ctx);
+    return true;
+  }
+
+  ctx.brightnessFactor = stored.brightnessFactor;
+  ctx.alertOffsetMin  = stored.alertOffsetMin;
+  ctx.alertEnabled      = (stored.alertEnabled != 0);
+
+  Serial.printf("[CFG] Geladen: bright=%.2f, offset=%dmin, alert=%d\n",
+                ctx.brightnessFactor, ctx.alertOffsetMin, ctx.alertEnabled);
+  return true;
+}
+
+void settingsSave(const AppContext& srcCtx) {
+  PersistedSettings out{};
+  out.magic        = SETTINGS_MAGIC;
+  out.version      = SETTINGS_VERSION;
+  out.brightnessFactor = constrain(srcCtx.brightnessFactor, 0.0f, 1.0f);
+  out.alertOffsetMin  = constrain(srcCtx.alertOffsetMin, 0, 60);
+  out.alertEnabled      = srcCtx.alertEnabled ? 1 : 0;
+  out.checksum     = calcChecksum(out);
+
+  // Atomares Schreiben via Temp-Datei schützt vor Datenverlust bei Stromausfall
+  File f = LittleFS.open("/settings.tmp", "w");
+  if (!f) {
+    Serial.println("[CFG] Speichern fehlgeschlagen (open)");
+    return;
+  }
+
+  const size_t written = f.write(reinterpret_cast<const uint8_t*>(&out), sizeof(out));
+  f.close();
+
+  if (written != sizeof(out)) {
+    LittleFS.remove("/settings.tmp");
+    Serial.println("[CFG] Speichern unvollstaendig");
+    return;
+  }
+
+  LittleFS.remove(SETTINGS_PATH);
+  LittleFS.rename("/settings.tmp", SETTINGS_PATH);
+}

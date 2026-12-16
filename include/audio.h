@@ -24,7 +24,7 @@ bool audioInit();
 
 /**
  * Check if an alarm should sound based on current departures
- * - Compares departure time with alertOffset
+ * - Compares departure time with alertOffsetMin
  * - Triggers buzzer with appropriate frequency if alert is active
  * - Sets ctx.buzzerRinging flag
  *

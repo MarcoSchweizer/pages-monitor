@@ -1,6 +1,7 @@
 #pragma once
 #include <Arduino.h>
 #include "types.h"
+#include "config.h" // PIN_* (einzige Wahrheitsquelle, keine extern-Dubletten)
 
 // =====================================================================
 // GPIO & Hardware Abstraction Layer
@@ -32,6 +33,22 @@ bool gpioInit();
  * - RTC wake-up if using deep sleep
  */
 void timersInit();
+
+/**
+ * Take the periodic fetch flag (read & clear)
+ * - Set by the 40s timer ISR
+ *
+ * @return true once per fetch period
+ */
+bool takeFetchDueFlag();
+
+/**
+ * Take the OTA-check flag (read & clear)
+ * - Set by the 24h timer ISR
+ *
+ * @return true once per OTA check interval
+ */
+bool takeOtaDueFlag();
 
 /**
  * Read the current button gesture
@@ -119,9 +136,3 @@ constexpr uint32_t BUTTON_LONG_PRESS_MS = 3000;   // Long press threshold
 constexpr uint32_t BUTTON_DOUBLE_PRESS_MS = 500; // Max between presses
 constexpr uint32_t FETCH_PERIOD_MS = 45000;      // 45 seconds between fetches
 constexpr uint32_t OTA_CHECK_PERIOD_MS = 86400000; // 24 hours
-
-// Hardware pin definitions (from config.h, duplicated here for compilation)
-extern const int PIN_BUTTON;
-extern const int PIN_BUZZER;
-extern const int PIN_LDR;
-extern const int PIN_BL;

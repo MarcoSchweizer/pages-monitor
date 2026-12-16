@@ -1,19 +1,24 @@
 #include "ui_controller.h"
 #include "display_manager.h"
+#include "gpio.h"
+#include "audio.h"
 #include "types.h"
+
+// Laufzeit-Kontext aus main.cpp (gleiches Muster wie settings.cpp)
+extern AppContext ctx;
 
 // =====================================================================
 // Private Data & State
 // =====================================================================
 
 static struct {
-    uint8_t     menuCursor;
-    ParamMode   currentParam;
-    bool        editing;
-    uint32_t    lastInteractionTime;
+    uint8_t   menuCursor;
+    MenuItem  currentParam;
+    bool      editing;
+    uint32_t  lastInteractionTime;
 } uiState = {
     .menuCursor = 0,
-    .currentParam = PARAM_BRIGHTNESS,
+    .currentParam = MenuItem::BRIGHTNESS_FACTOR,
     .editing = false,
     .lastInteractionTime = 0
 };
@@ -23,8 +28,12 @@ static struct {
 // =====================================================================
 
 static void updateMenuCursor(MenuItem& current, int8_t direction);
-static void renderParamValue(ParamMode param, uint8_t cursorPos, AppContext& ctx);
+static void renderParamValue(MenuItem param, uint8_t cursorPos, const AppContext& ctx);
 static uint8_t clampCursor(uint8_t cursor, uint8_t max);
+static void handleMainBoardInput(ButtonGesture gesture, AppContext& ctx);
+static void handleSettingsInput(ButtonGesture gesture, AppContext& ctx);
+static void handleParamEditInput(ButtonGesture gesture, AppContext& ctx);
+static void adjustCurrentParameter(MenuItem param, bool increment);
 
 // =====================================================================
 // Public Functions (High-Level Structure)
@@ -114,7 +123,7 @@ void setUiPage(UiPage page, AppContext& ctx) {
 
 void enterParamEdit(AppContext& ctx) {
     // Save current menu item
-    uiState.currentParam = static_cast<ParamMode>(uiState.menuCursor);
+    uiState.currentParam = static_cast<MenuItem>(uiState.menuCursor);
     uiState.editing = true;
     
     // Set page to PARAM_EDIT
@@ -125,11 +134,13 @@ void exitParamEdit(bool saveChanges, AppContext& ctx) {
     if (saveChanges) {
         // Store value based on currentParam
         switch (uiState.currentParam) {
-            case PARAM_BRIGHTNESS:
+            case MenuItem::BRIGHTNESS_FACTOR:
                 // Update brightnessFactor
                 break;
-            case PARAM_ALERT_OFFSET:
+            case MenuItem::ALERT_OFFSET:
                 // Update alertOffsetMin
+                break;
+            default:
                 break;
         }
     }
@@ -159,20 +170,20 @@ void checkUiTimeout(AppContext& ctx) {
 // Private Rendering Implementations
 // =====================================================================
 
-static void renderMainBoard(const AppContext& ctx) {
+void renderMainBoard(const AppContext& ctx) {
     // Display current departures
     // Show alert status if active
     // Update lastInteractionMs for dimming
     displayRenderActivePage(ctx);
 }
 
-static void renderSettingsMenu(const AppContext& ctx) {
+void renderSettingsMenu(const AppContext& ctx) {
     // Draw menu with cursor
     // Show current values for parameters
     displayRenderActivePage(ctx);
 }
 
-static void renderParamEditor(const AppContext& ctx) {
+void renderParamEditor(const AppContext& ctx) {
     // Display parameter name and current value
     // Show +/- indicators for adjustment
     // Highlight current setting
@@ -180,13 +191,13 @@ static void renderParamEditor(const AppContext& ctx) {
     displayRenderActivePage(ctx);
 }
 
-static void renderErrorDisplay(error_code error) {
+void renderErrorDisplay(ErrorCode error) {
     // Display error code and message
     // Provide recovery options
     displayShowError(error);
 }
 
-static void renderFirmwareInfo(const AppContext& ctx) {
+void renderFirmwareInfo(const AppContext& ctx) {
     // Show version numbers
     // Display OTA status if update available
     displayRenderActivePage(ctx);
@@ -270,21 +281,28 @@ static void handleParamEditInput(ButtonGesture gesture, AppContext& ctx) {
 // Private Helper Functions
 // =====================================================================
 
-static void adjustCurrentParameter(ParamMode param, bool increment) {
+static void adjustCurrentParameter(MenuItem param, bool increment) {
     // Update parameter based on current value
     // Apply overflow and clamping
     
     switch (param) {
-        case PARAM_BRIGHTNESS:
+        case MenuItem::BRIGHTNESS_FACTOR:
             ctx.brightnessFactor += (increment ? 0.1 : -0.1);
             if (ctx.brightnessFactor > 1.0) ctx.brightnessFactor = 0.0;
             break;
             
-        case PARAM_ALERT_OFFSET:
+        case MenuItem::ALERT_OFFSET:
             ctx.alertOffsetMin += (increment ? 1 : -1);
             if (ctx.alertOffsetMin > 60) ctx.alertOffsetMin = 0;
             break;
+
+        default:
+            break;
     }
+}
+
+static void renderParamValue(MenuItem param, uint8_t cursorPos, const AppContext& ctx) {
+    // TODO(Level 3): Parametername + Wert rendern (ueber display_manager)
 }
 
 static uint8_t clampCursor(uint8_t cursor, uint8_t max) {

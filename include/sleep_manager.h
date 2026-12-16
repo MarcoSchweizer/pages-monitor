@@ -2,6 +2,15 @@
 #include <Arduino.h>
 #include "types.h"
 
+// Wake reason constants
+enum WakeReason {
+    WAKE_POWER_ON,      // Normal power-up
+    WAKE_DEEP_SLEEP,    // Woke from deep sleep
+    WAKE_BUTTON,        // Button press
+    WAKE_RTC,           // RTC timer expired
+    WAKE_UNKNOWN        // Unknown wake cause
+};
+
 // =====================================================================
 // Sleep/Power Management Module
 //
@@ -88,15 +97,6 @@ bool shouldPowerOffDisplay(const AppContext& ctx);
  * - Allows fast wakeup via button
  */
 void enterStandby();
-
-// Wake reason constants
-enum WakeReason {
-    WAKE_POWER_ON,      // Normal power-up
-    WAKE_DEEP_SLEEP,    // Woke from deep sleep
-    WAKE_BUTTON,        // Button press
-    WAKE_RTC,           // RTC timer expired
-    WAKE_UNKNOWN        // Unknown wake cause
-};
 
 // Power state constants
 constexpr uint8_t LIGHT_SLEEP_IDLE_TIMEOUT_MIN = 30;  // Minutes before sleep
