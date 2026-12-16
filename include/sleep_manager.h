@@ -2,112 +2,47 @@
 #include <Arduino.h>
 #include "types.h"
 
-// Wake reason constants
-enum WakeReason {
-    WAKE_POWER_ON,      // Normal power-up
-    WAKE_DEEP_SLEEP,    // Woke from deep sleep
-    WAKE_BUTTON,        // Button press
-    WAKE_RTC,           // RTC timer expired
-    WAKE_UNKNOWN        // Unknown wake cause
-};
-
 // =====================================================================
 // Sleep/Power Management Module
 //
 // Responsibilities:
-// - Determining when device should enter low-power mode
-// - Light sleep and wake conditions
-// - Power consumption optimization
-// - Wake-up event handling
+// - Sleep policy: decide when the device enters the night/off phase
+//   (shouldEnterLightSleep)
+// - Blocking sleep phase with wake on button, room light or end of the
+//   night window (enterLightSleep)
+//
+// Ownership boundaries: radio power modes belong to net_manager,
+// display power to display_manager - this module only orchestrates
+// the enter/leave sequence.
 // =====================================================================
 
 /**
  * Check if light sleep should be entered based on current conditions
- * - Night mode: 21:00 - 06:00
- * - Low light: LDR reading below threshold
- * - Inactivity: No user interaction for timeout period
- * - Network: WiFi idle, OTA not pending
+ * - Night window: 21:00 - 06:00 local time (DST-correct via localtime)
+ * - Dark room: LDR below LOW_LIGHT_THRESHOLD
+ * - Inactivity: no user interaction for LIGHT_SLEEP_IDLE_TIMEOUT_MS
+ * - Idle system: WiFi connected, no alarm ringing
  *
- * @param ctx Application context for tracking time/inactivity
+ * @param ctx Application context (lastInteractionMs, buzzerRinging)
  * @return true if all sleep conditions are met
  */
 bool shouldEnterLightSleep(const AppContext& ctx);
 
 /**
- * Enter light sleep mode
- * - Disables display backlight
- * - Configures wakeup sources (button, RTC)
- * - Enters low-power state
- * - Will wake on button press or RTC timeout
+ * Enter the light sleep phase (blocking until a wake event occurs)
+ * - Turns the display off and the radio into MODEM_SLEEP
+ *   (association kept, ~15-20 mA instead of ~70-80 mA idle)
+ * - Loops until wake: button pressed, night window over (06:00) or
+ *   room light turned on (LDR) - then restores radio and display
  *
- * Note: This function will not return until wake event occurs.
+ * Note: real CPU light sleep (wifi_fpm_do_sleep) would drop the WiFi
+ * association and force reconnect + NTP resync after every wake -
+ * deliberately not used.
  */
 void enterLightSleep();
 
-/**
- * Enter deep sleep mode (long-term power saving)
- * - Completely powers down all peripherals
- * - Wakes on RTC timer or external interrupt
- * - Stores wake reason for application recovery
- *
- * @param wakeDurationMs Duration to sleep (until wake)
- */
-void enterDeepSleep(uint32_t wakeDurationMs);
-
-/**
- * Get wake reason since last boot/reset
- * - Differentiates between power-on, deep sleep wake, etc.
- * - Used to handle wake-specific initialization
- *
- * @return Wake reason constant
- */
-WakeReason getWakeReason();
-
-/**
- * Configure wakeup sources for light sleep
- * - Sets button interrupt as wakeup trigger
- * - Configures RTC timer if used
- * - Enables wakeup from deep sleep if supported
- */
-void configureWakeSources();
-
-/**
- * Update power state based on environmental conditions
- * - Adjusts display brightness based on LDR
- * - Enters sleep when conditions warrant
- * - Updates ctx.lastInteractionMs
- *
- * @param ctx Application context
- */
-void updatePowerState(AppContext& ctx);
-
-/**
- * Check if device should power off display entirely
- * - Based on time of day and activity
- * - Stops display drivers to save power
- *
- * @param ctx Application context
- * @return true if display should be powered off
- */
-bool shouldPowerOffDisplay(const AppContext& ctx);
-
-/**
- * Enter standby mode (minimum power consumption)
- * - Used when device must be accessible but idle
- * - Allows fast wakeup via button
- */
-void enterStandby();
-
-// Power state constants
-constexpr uint8_t LIGHT_SLEEP_IDLE_TIMEOUT_MIN = 30;  // Minutes before sleep
-constexpr uint16_t LOW_LIGHT_THRESHOLD = 50;        // readLdrScaled-Skala (0-255)
-constexpr uint8_t NIGHT_START_HOUR = 21;              // 9 PM
-constexpr uint8_t NIGHT_END_HOUR = 6;                // 6 AM
-constexpr uint32_t STANDBY_AWAKE_MS = 300000;        // 5 minutes max standby
-
-// Power budget constants (approximate, for calculation)
-constexpr uint32_t DISPLAY_ON_MA = 150;              // mA when display on
-constexpr uint32_t DISPLAY_OFF_MA = 20;               // mA when display off
-constexpr uint32_t WIFI_IDLE_MA = 70;                // mA when WiFi idle
-constexpr uint32_t WIFI_ACTIVE_MA = 150;              // mA when WiFi active
-constexpr uint32_t BATTERY_CAPACITY_MAH = 2500;      // Typical 2500mAh battery
+// Sleep policy constants
+constexpr uint32_t LIGHT_SLEEP_IDLE_TIMEOUT_MS = 300000; // 5 min ohne Interaktion
+constexpr uint16_t LOW_LIGHT_THRESHOLD = 50;            // readLdrScaled-Skala (0-255)
+constexpr uint8_t  NIGHT_START_HOUR = 21;               // 21:00 local
+constexpr uint8_t  NIGHT_END_HOUR   = 6;                // 06:00 local

@@ -83,14 +83,13 @@ struct AppContext {
   UiPage   currentPage       = UiPage::MAIN_BOARD;
   MenuItem selectedMenuItem  = MenuItem::EXIT;
 
-  bool     displayOn         = true;
   bool     alertEnabled      = true;   // DOUBLE auf Main schaltet Alert ON/OFF
   bool     buzzerRinging     = false;  // Aktiver Catch-It-Alarm
   bool     buzzerSnoozed     = false;
 
   float    brightnessFactor  = 1.00f;  // 0.00 .. 1.00 (Step +0.10 mit Overflow)
   uint8_t  alertOffsetMin    = 4;      // 0 .. 60 min (Step +1 oder +5 mit Overflow)
-  uint32_t lastInteractionMs = 0;      // für SLEEP_INACTIVITY_MS-Check vor Sleep
+  uint32_t lastInteractionMs = 0;      // fuer LIGHT_SLEEP_IDLE_TIMEOUT_MS-Check
 };
 
 // =====================================================================

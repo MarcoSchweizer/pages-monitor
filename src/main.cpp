@@ -76,7 +76,7 @@ void loop() {
 
     case SystemState::LIGHT_SLEEP:
       // Sequenz (Display, Funk, Wake-Quellen) besitzt sleep_manager
-      enterLightSleep();  // wacht bei Button-Push oder um 06:00 Uhr auf
+      enterLightSleep();  // wacht bei Tasterdruck, 06:00 oder Raumlicht auf
       state = SystemState::FETCH_DISPLAY;
       break;
 

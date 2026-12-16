@@ -80,16 +80,14 @@ bool uiIsBusy(const AppContext& ctx) {
     // Determine if UI blocking operations are needed:
     // 1. Currently in settings or param edit: BLOCKING
     // 2. Button currently pressed: BLOCKING (guard against long press)
-    // 3. Display power state should block if off: BLOCKING
-    // 4. Parameter changes in progress: BLOCKING
-    // 5. Otherwise: NON-BLOCKING
-    
+    // 3. Parameter changes in progress: BLOCKING
+    // 4. Otherwise: NON-BLOCKING
+
     bool inMenu = (ctx.currentPage != UiPage::MAIN_BOARD);
     bool buttonPressed = readButtonState();
-    bool displayPowerOff = !ctx.displayOn;
     bool paramEditing = uiState.editing;
-    
-    return (inMenu || buttonPressed || displayPowerOff || paramEditing);
+
+    return (inMenu || buttonPressed || paramEditing);
 }
 
 void renderActivePage(const AppContext& ctx) {
