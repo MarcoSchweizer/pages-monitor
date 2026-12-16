@@ -100,7 +100,7 @@ void enterStandby();
 
 // Power state constants
 constexpr uint8_t LIGHT_SLEEP_IDLE_TIMEOUT_MIN = 30;  // Minutes before sleep
-constexpr uint16_t LOW_LIGHT_THRESHOLD = 200;       // LDR raw value
+constexpr uint16_t LOW_LIGHT_THRESHOLD = 50;        // readLdrScaled-Skala (0-255)
 constexpr uint8_t NIGHT_START_HOUR = 21;              // 9 PM
 constexpr uint8_t NIGHT_END_HOUR = 6;                // 6 AM
 constexpr uint32_t STANDBY_AWAKE_MS = 300000;        // 5 minutes max standby

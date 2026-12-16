@@ -37,8 +37,11 @@ static Ticker tickerFetch;
 static Ticker tickerOta;
 
 // Current hardware states
-static bool buzzerActive = false;
-static uint8_t lastLdrValue = 0;
+static int  ldrEma      = 0;     // EMA-geglätteter LDR-Rohwert (0-1023)
+static bool ldrEmaValid = false; // erster Messwert initialisiert ohne Rampe
+
+static void IRAM_ATTR onButtonPressed();
+static int  ldrFiltered();
 
 // =====================================================================
 // Public Functions (High-Level Structure)
@@ -50,8 +53,8 @@ bool gpioInit() {
     attachInterrupt(digitalPinToInterrupt(PIN_BUTTON), onButtonPressed, FALLING);
 
     // Buzzer (PIN_BUZZER/GPIO4) gehoert dem Audio-Modul (audioInit).
-    // LDR an A0: Festbelegung des ESP8266 (10 Bit, 0-1,0 V) - kein
-    // pinMode noetig, readLdrRaw() liest direkt analogRead(A0).
+    // LDR an A0: Festbelegung des ESP8266 (10 Bit, 0-1,0 V) - kein pinMode
+    // noetig; readLdrRaw()/readLdrScaled() lesen ueber den EMA-Filter.
 
     // Backlight (PIN_BL/GPIO16) bewusst NICHT anfassen: das Display-Modul
     // besitzt es (displayInit schaltet an, displaySetPower/dimmen steuern).
@@ -146,39 +149,13 @@ bool readButtonState() {
 }
 
 int readLdrRaw() {
-    // Read A0 analog value
-    // Return raw ADC reading
-    return analogRead(PIN_LDR);
+    // LDR in ADC-Skala (0-1023), EMA-geglättet gegen ADC-Rauschen
+    return ldrFiltered();
 }
 
 uint8_t readLdrScaled() {
-    // Read raw LDR
-    // Apply exponential moving average for stability
-    // Map to 0-255 range
-    // lastLdrValue = filtered value
-    return lastLdrValue; // TODO: implement filter
-}
-
-bool shouldEnterSleep(const AppContext& ctx) {
-    // Combine conditions:
-    // 1. Light level low (readLdrScaled() < threshold)
-    // 2. Time in sleep window (21:00-06:00)
-    // 3. Inactivity timeout (ctx.lastInteractionMs > timeout)
-    // 4. Not in middle of important operation
-    
-    return false;
-}
-
-bool isBuzzerActive() {
-    // Return buzzerActive flag
-    return buzzerActive;
-}
-
-bool debouncePin(uint8_t pin, uint8_t stableState, uint32_t timeoutMs) {
-    // Wait for pin to stabilize in specified state
-    // Handle timing with millis()
-    // Return success/failure
-    return true; // TODO: implement stabilization wait
+    // Derselbe gefilterte Wert wie readLdrRaw, auf 8 Bit skaliert (0-255)
+    return ldrFiltered() >> 2;
 }
 
 // =====================================================================
@@ -205,8 +182,13 @@ static void IRAM_ATTR onTimer24h() {
 // Private Helper Functions
 // =====================================================================
 
-static uint8_t calculateAverageLdr() {
-    // Implement moving average filter
-    // Prevents flickering display brightness
-    return 0; // TODO: implement moving average
+static int ldrFiltered() {
+    const int raw = analogRead(PIN_LDR);
+    if (!ldrEmaValid) {
+        ldrEma      = raw;  // erster Wert: keine Einschwing-Rampe von 0
+        ldrEmaValid = true;
+    } else {
+        ldrEma += (raw - ldrEma) / (1 << LDR_EMA_SHIFT); // EMA, alpha = 1/2^N
+    }
+    return ldrEma;
 }

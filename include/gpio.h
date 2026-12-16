@@ -7,10 +7,9 @@
 // GPIO & Hardware Abstraction Layer
 //
 // Responsibilities:
-// - Hardware initialization (buttons, buzzer, sensors)
-// - Interrupt service routines
-// - Hardware state polling
-// - Power mode management
+// - Hardware initialization (button, LDR sensor)
+// - Interrupt service routines (button edge, periodic timer flags)
+// - Hardware state polling (button state/gesture, filtered LDR)
 // =====================================================================
 
 /**
@@ -72,53 +71,21 @@ ButtonGesture readButtonGesture();
 bool readButtonState();
 
 /**
- * Read raw LDR (Light Dependent Resistor) value
- * - Returns analogRead(A0) directly
- * - No scaling or mapping applied
+ * Read LDR value in ADC scale
+ * - EMA-filtered (LDR_EMA_SHIFT) against ADC noise
+ * - No scaling/mapping applied
  *
- * @return Raw ADC value (0-1023)
+ * @return Filtered ADC value (0-1023)
  */
 int readLdrRaw();
 
 /**
  * Read light level with automatic scaling
- * - Maps raw ADC to 0-255 range
- * - Uses filter for stability
+ * - Same filtered value as readLdrRaw, mapped to 8 bit
  *
  * @return Scaled light level (0-255)
  */
 uint8_t readLdrScaled();
-
-/**
- * Check if sleep should be entered based on environmental conditions
- * - Checks light level (dark enough for sleep)
- * - Checks time of day (21:00 - 06:00)
- * - Checks inactivity timeout
- *
- * @param ctx Application context for time/inactivity tracking
- * @return true if sleep conditions are met
- */
-bool shouldEnterSleep(const AppContext& ctx);
-
-/**
- * Check if buzzer is currently active (producing sound)
- * - Used for UI feedback and collision avoidance
- *
- * @return true if buzzer is active
- */
-bool isBuzzerActive();
-
-/**
- * Software debounce helper
- * - Waits for stable GPIO state
- * - Prevents false triggers
- *
- * @param pin GPIO pin to debounce
- * @param stableState Expected stable state
- * @param timeoutMs Maximum wait time
- * @return true if stable state was reached within timeout
- */
-bool debouncePin(uint8_t pin, uint8_t stableState, uint32_t timeoutMs);
 
 // Constants
 constexpr uint32_t BUTTON_DEBOUNCE_MS = 40;      // Anti-bounce delay
@@ -126,3 +93,4 @@ constexpr uint32_t BUTTON_LONG_PRESS_MS = 3000;   // Long press threshold
 constexpr uint32_t BUTTON_DOUBLE_PRESS_MS = 500; // Max between presses
 constexpr uint32_t FETCH_PERIOD_MS = 40000;      // 40 seconds between fetches
 constexpr uint32_t OTA_CHECK_PERIOD_MS = 86400000; // 24 hours
+constexpr uint8_t LDR_EMA_SHIFT = 3;             // EMA-Glaettung, alpha = 1/8
