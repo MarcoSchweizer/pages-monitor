@@ -95,9 +95,9 @@ void loop() {
     case SystemState::SYS_ERROR:
     default:
       // Fehlerbild bleibt stehen (displayShowError zeichnet nur bei
-      // Aenderung neu); Tasterdruck startet das Kit neu
+      // Aenderung neu); Kurzdruck startet das Kit neu
       displayShowError(error);
-      if (readButtonState()) ESP.restart();
+      if (readButtonGesture() == ButtonGesture::SHORT_PRESS) ESP.restart();
       break;
   }
 }

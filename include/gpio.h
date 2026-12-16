@@ -50,13 +50,13 @@ bool takeFetchDueFlag();
 bool takeOtaDueFlag();
 
 /**
- * Read the current button gesture
- * - Checks ISR flag and debounce duration
- * - Returns current gesture type
- * - Resets ISR flags
- *
- * This is a polling function; interrupts set volatile flags that this
- * function reads to determine button actions.
+ * Read the current button gesture (non-blocking state machine)
+ * - Debounces the raw pin (BUTTON_DEBOUNCE_MS)
+ * - SHORT_PRESS: released, no second press within BUTTON_DOUBLE_PRESS_MS
+ * - DOUBLE_PRESS: second press within the window (fires on the press edge)
+ * - LONG_PRESS_3S: fires once while held after BUTTON_LONG_PRESS_MS;
+ *   its release is suppressed
+ * - Must be called every loop iteration for correct timing
  *
  * @return Current button gesture
  */

@@ -6,9 +6,21 @@
 // Private Data & State
 // =====================================================================
 
-// ISR flags for button handling
-static volatile bool flagButtonEdge = false;
-static volatile uint32_t buttonPressDuration = 0;
+// ISR-Flags fuer den Taster (AGENTS.md: ISR setzt nur Flags)
+static volatile bool     flagButtonEdge = false;
+static volatile uint32_t pressStartMs   = 0;  // Zeitstempel des rawen Druck-Edges
+
+// Gesten-FSM: nicht-blockierend, wird jede Loop-Iteration abgefragt
+enum class BtnFsm : uint8_t { IDLE, PRESSED, WAIT_SECOND };
+static BtnFsm   btnFsm         = BtnFsm::IDLE;
+static bool     btnLongFired   = false;      // Long-Press dieses Drucks schon gefeuert
+static uint32_t btnPressStart  = 0;
+static uint32_t btnWindowStart = 0;          // Start des Doppelklick-Fensters
+
+// Entprellung: roher Pin vs. stabiler Zustand (BUTTON_DEBOUNCE_MS)
+static bool     btnRawLast     = false;
+static bool     btnStable      = false;
+static uint32_t btnRawChangeMs = 0;
 
 static void IRAM_ATTR onButtonPressed();
 
@@ -67,16 +79,64 @@ bool takeOtaDueFlag() {
 }
 
 ButtonGesture readButtonGesture() {
-    // Read volatile ISR flags
-    // Debounce current button state
-    // Determine gesture type based on press duration
-    // Reset ISR flags after reading
-    
+    const uint32_t now = millis();
     ButtonGesture gesture = ButtonGesture::NONE;
-    
-    // Logic for SHORT_PRESS, DOUBLE_PRESS, LONG_PRESS_3S
-    // Use buttonPressDuration and flagButtonEdge
-    
+
+    // --- Entprellung: Wechsel gilt erst nach BUTTON_DEBOUNCE_MS stabil ---
+    const bool rawPressed = (digitalRead(PIN_BUTTON) == LOW);
+    if (rawPressed != btnRawLast) {
+        btnRawLast     = rawPressed;
+        btnRawChangeMs = now;
+    }
+    bool stableEdge = false;
+    if (rawPressed != btnStable && (now - btnRawChangeMs) >= BUTTON_DEBOUNCE_MS) {
+        btnStable  = rawPressed;
+        stableEdge = true;
+    }
+
+    // Verwaistes ISR-Flag verwerfen (Druck war kuerzer als die Entprellung)
+    if (btnFsm == BtnFsm::IDLE && !btnStable && !rawPressed && flagButtonEdge) {
+        flagButtonEdge = false;
+    }
+
+    // --- Gesten-FSM auf Basis der stabilen Edges ---
+    if (stableEdge) {
+        if (btnStable) {  // Druck-Edge
+            if (btnFsm == BtnFsm::WAIT_SECOND) {
+                gesture      = ButtonGesture::DOUBLE_PRESS;
+                btnLongFired = true;  // zweiter Druck gilt als konsumiert
+            } else {
+                btnLongFired = false;
+            }
+            btnFsm = BtnFsm::PRESSED;
+            if (flagButtonEdge) {
+                flagButtonEdge = false;
+                btnPressStart  = pressStartMs;  // echte Haltedauer ab rawem Edge
+            }
+        } else {          // Release-Edge
+            if (btnFsm == BtnFsm::PRESSED && !btnLongFired) {
+                btnFsm         = BtnFsm::WAIT_SECOND;
+                btnWindowStart = now;
+            } else {
+                btnFsm = BtnFsm::IDLE;  // Release nach Long-Press unterdrueckt
+            }
+        }
+    }
+
+    // Halten: Long-Press feuert einmalig bei Erreichen der Schwelle
+    if (btnFsm == BtnFsm::PRESSED && btnStable && !btnLongFired &&
+        (now - btnPressStart) >= BUTTON_LONG_PRESS_MS) {
+        gesture      = ButtonGesture::LONG_PRESS_3S;
+        btnLongFired = true;
+    }
+
+    // Doppelklick-Fenster abgelaufen -> einfacher Kurzdruck
+    if (btnFsm == BtnFsm::WAIT_SECOND &&
+        (now - btnWindowStart) >= BUTTON_DOUBLE_PRESS_MS) {
+        gesture = ButtonGesture::SHORT_PRESS;
+        btnFsm  = BtnFsm::IDLE;
+    }
+
     return gesture;
 }
 
@@ -132,10 +192,9 @@ bool debouncePin(uint8_t pin, uint8_t stableState, uint32_t timeoutMs) {
 // =====================================================================
 
 static void IRAM_ATTR onButtonPressed() {
-    // Set edge flag
-    // Record press start time with millis()
+    // AGENTS.md: ISR moeglichst kurz - nur Flag + Zeitstempel
+    pressStartMs   = millis();
     flagButtonEdge = true;
-    buttonPressDuration = 0;
 }
 
 static void IRAM_ATTR onTimer40s() {
