@@ -37,10 +37,7 @@ bool gpioInit() {
     pinMode(PIN_BUTTON, INPUT_PULLUP);
     attachInterrupt(digitalPinToInterrupt(PIN_BUTTON), onButtonPressed, FALLING);
 
-    // Buzzer: passiver Piezo an GPIO4, Ruhesignal LOW (kein Floaten)
-    pinMode(PIN_BUZZER, OUTPUT);
-    digitalWrite(PIN_BUZZER, LOW);
-
+    // Buzzer (PIN_BUZZER/GPIO4) gehoert dem Audio-Modul (audioInit).
     // LDR an A0: Festbelegung des ESP8266 (10 Bit, 0-1,0 V) - kein
     // pinMode noetig, readLdrRaw() liest direkt analogRead(A0).
 

@@ -1,5 +1,6 @@
 #include "audio.h"
 #include <Arduino.h>
+#include "config.h" // PIN_BUZZER
 
 // =====================================================================
 // Private Data & State
@@ -31,9 +32,18 @@ static size_t activeMelodyLength = 0;
 // =====================================================================
 
 bool audioInit() {
-    // Initialize GPIO4 for buzzer output
-    // Set initial volume
-    // Play startup melody
+    // GPIO4 fuer PWM-Ton-Ausgabe (bewusst dupliziert zu gpioInit: das
+    // Audio-Modul bleibt unabhaengig nutzbar; pinMode ist idempotent)
+    pinMode(PIN_BUZZER, OUTPUT);
+    digitalWrite(PIN_BUZZER, LOW);
+
+    // Lautstaerke auf Default (unabhaengig vom statischen Initialisierer)
+    audioState.volume = VOLUME_DEFAULT;
+
+    // Kurzer Testton als Lebenszeichen - nicht-blockierend, tone() stoppt
+    // nach AUDIO_BOOT_BEEP_MS von selbst (Timer-Interrupt)
+    tone(PIN_BUZZER, ALERT_FREQ_LOW, AUDIO_BOOT_BEEP_MS);
+
     return true; // Always succeed on ESP8266
 }
 

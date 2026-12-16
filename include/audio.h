@@ -15,9 +15,9 @@
 /**
  * Initialize audio subsystem
  * - Configures GPIO4 for PWM tone output
- * - Performs startup test sequence
- * - Sets default volume/melody
- * 
+ * - Performs startup test beep (short, non-blocking)
+ * - Sets default volume
+ *
  * @return true if initialization succeeded
  */
 bool audioInit();
@@ -89,4 +89,5 @@ uint8_t audioGetVolume();
 constexpr uint16_t ALERT_FREQ_HIGH = 2000;  // Hz for warning tones
 constexpr uint16_t ALERT_FREQ_LOW  = 1200;  // Hz for info tones
 constexpr uint32_t ALERT_DURATION   = 1000;  // ms for continuous alarm
+constexpr uint16_t AUDIO_BOOT_BEEP_MS = 80;  // kurzer Testton bei audioInit
 constexpr uint8_t  VOLUME_DEFAULT   = 128;   // 50% volume

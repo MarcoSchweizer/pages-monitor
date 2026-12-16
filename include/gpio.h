@@ -17,8 +17,8 @@
  * Initialize GPIO subsystem
  * - Configures button (GPIO0) with pull-up (against GND, pressed = LOW)
  * - Attaches the button interrupt (FALLING edge, ISR sets flags only)
- * - Configures buzzer (GPIO4) as output, initial LOW
  * - LDR (A0) needs no pinMode (fixed ESP8266 ADC, 0-1.0 V)
+ * - Buzzer (GPIO4) is owned by the audio module (audioInit)
  * - Backlight (GPIO16) is owned by the display module, not touched here
  *
  * @return true if all initializations succeeded
