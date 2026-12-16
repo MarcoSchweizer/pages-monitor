@@ -77,3 +77,8 @@ void wifiExitLowPowerMode() {
     // Volle Funk-Bereitschaft (Zustand wie in wifiConnect aufgebaut)
     WiFi.setSleepMode(WIFI_NONE_SLEEP);
 }
+
+IPAddress wifiGetLocalIp() {
+    // 0.0.0.0 solange nicht verbunden
+    return WiFi.localIP();
+}

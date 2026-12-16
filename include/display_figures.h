@@ -80,3 +80,4 @@ void drawBuzzerIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t fg
  * @param fgCol Vordergrundfarbe (Default COL_WHITE)
  */
 void drawFirmwareIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t fgCol = COL_WHITE);
+void drawBackArrowIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t fgCol = COL_WHITE);

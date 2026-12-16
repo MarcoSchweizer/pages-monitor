@@ -2,276 +2,192 @@
 #include "display_manager.h"
 #include "gpio.h"
 #include "audio.h"
-#include "types.h"
-
-// Laufzeit-Kontext aus main.cpp (gleiches Muster wie settings.cpp)
-extern AppContext ctx;
-
-// =====================================================================
-// Private Data & State
-// =====================================================================
-
-static struct {
-    uint8_t   menuCursor;
-    MenuItem  currentParam;
-    bool      editing;
-    uint32_t  lastInteractionTime;
-} uiState = {
-    .menuCursor = 0,
-    .currentParam = MenuItem::BRIGHTNESS_FACTOR,
-    .editing = false,
-    .lastInteractionTime = 0
-};
+#include "settings.h" // settingsSave - Einstellungen überleben den Reboot
 
 // =====================================================================
 // Forward Declarations for Helper Functions
 // =====================================================================
 
-static void updateMenuCursor(MenuItem& current, int8_t direction);
-static void renderParamValue(MenuItem param, uint8_t cursorPos, const AppContext& ctx);
-static uint8_t clampCursor(uint8_t cursor, uint8_t max);
-static void handleMainBoardInput(ButtonGesture gesture, AppContext& ctx);
-static void handleSettingsInput(ButtonGesture gesture, AppContext& ctx);
-static void handleParamEditInput(ButtonGesture gesture, AppContext& ctx);
-static void adjustCurrentParameter(MenuItem param, bool increment);
+static bool handleMainBoardInput(ButtonGesture gesture, AppContext& ctx);
+static bool handleSettingsInput(ButtonGesture gesture, AppContext& ctx);
+static bool handleParamEditInput(ButtonGesture gesture, AppContext& ctx);
+static bool handleFirmwareInput(ButtonGesture gesture, AppContext& ctx);
+static bool handleSoftwareInfoInput(ButtonGesture gesture, AppContext& ctx);
+static void adjustCurrentParameter(MenuItem param, AppContext& ctx);
 
 // =====================================================================
 // Public Functions (High-Level Structure)
 // =====================================================================
 
 ButtonGesture pollButtonGesture() {
-    // Read volatile button state from GPIO module
-    // Perform debounce with timing
-    // Determine gesture type:
-    // - SHORT_PRESS : < 3s duration
-    // - DOUBLE_PRESS : two presses within 500ms
-    // - LONG_PRESS_3S : >= 3s duration
-    
-    ButtonGesture gesture = ButtonGesture::NONE;
-    
-    // Call readButtonGesture() from gpio.h
-    // Count presses, measure duration
-    
-    return gesture;
+    // gpio-FSM ist die einzige Wahrheit fuer Gesten-Timing (Entprellung,
+    // Doppelklick-Fenster, Long-Press, Wert-Ramp)
+    return readButtonGesture();
 }
 
-void handleUiInput(ButtonGesture gesture, AppContext& ctx) {
-    // Branch based on current page
+bool handleUiInput(ButtonGesture gesture, AppContext& ctx) {
+    if (gesture == ButtonGesture::NONE) return false; // Zeitstempel nur bei echter Geste
+
+    bool changed = false;
     switch (ctx.currentPage) {
-        case UiPage::MAIN_BOARD:
-            handleMainBoardInput(gesture, ctx);
-            break;
-            
-        case UiPage::SETTINGS_MENU:
-            handleSettingsInput(gesture, ctx);
-            break;
-            
-        case UiPage::PARAM_EDIT:
-            handleParamEditInput(gesture, ctx);
-            break;
+        case UiPage::MAIN_BOARD:    changed = handleMainBoardInput(gesture, ctx);    break;
+        case UiPage::SETTINGS_MENU: changed = handleSettingsInput(gesture, ctx);     break;
+        case UiPage::PARAM_EDIT:    changed = handleParamEditInput(gesture, ctx);    break;
+        case UiPage::FIRMWARE_INFO: changed = handleFirmwareInput(gesture, ctx);     break;
+        case UiPage::SOFTWARE_INFO: changed = handleSoftwareInfoInput(gesture, ctx); break;
     }
-    
-    // Track interaction time
-    uiState.lastInteractionTime = millis();
+
     ctx.lastInteractionMs = millis();
+    return changed;
 }
 
 bool uiIsBusy(const AppContext& ctx) {
-    // Determine if UI blocking operations are needed:
-    // 1. Currently in settings or param edit: BLOCKING
-    // 2. Button currently pressed: BLOCKING (guard against long press)
-    // 3. Parameter changes in progress: BLOCKING
-    // 4. Otherwise: NON-BLOCKING
-
-    bool inMenu = (ctx.currentPage != UiPage::MAIN_BOARD);
-    bool buttonPressed = readButtonState();
-    bool paramEditing = uiState.editing;
-
-    return (inMenu || buttonPressed || paramEditing);
+    // Jede Seite ausser dem Board blockiert Hintergrund-Tasks; der
+    // gehaltene Taster schuetzt den Long-Press vor dazwischenlaufendem
+    // Refresh. (Param-Edit ist ueber currentPage abgedeckt.)
+    return ctx.currentPage != UiPage::MAIN_BOARD || readButtonState();
 }
 
 void renderActivePage(const AppContext& ctx) {
-    switch (ctx.currentPage) {
-        case UiPage::MAIN_BOARD:
-            renderMainBoard(ctx);
-            break;
-            
-        case UiPage::SETTINGS_MENU:
-            renderSettingsMenu(ctx);
-            break;
-            
-        case UiPage::PARAM_EDIT:
-            renderParamEditor(ctx);
-            break;
-    }
+    // Rendering gehört dem display-Modul; hier nur die Weiche
+    displayRenderActivePage(ctx);
 }
 
-void setUiPage(UiPage page, AppContext& ctx) {
-    // Save previous page state if needed
-    // Exit editing mode
-    uiState.editing = false;
-    
-    // Transition to new page
-    ctx.currentPage = page;
-    uiState.menuCursor = 0;
-    
-    // Render immediately
-    renderActivePage(ctx);
-}
-
-void enterParamEdit(AppContext& ctx) {
-    // Save current menu item
-    uiState.currentParam = static_cast<MenuItem>(uiState.menuCursor);
-    uiState.editing = true;
-    
-    // Set page to PARAM_EDIT
-    ctx.currentPage = UiPage::PARAM_EDIT;
-}
-
-void exitParamEdit(bool saveChanges, AppContext& ctx) {
-    if (saveChanges) {
-        // Store value based on currentParam
-        switch (uiState.currentParam) {
-            case MenuItem::BRIGHTNESS_FACTOR:
-                // Update brightnessFactor
-                break;
-            case MenuItem::ALERT_OFFSET:
-                // Update alertOffsetMin
-                break;
-            default:
-                break;
-        }
-    }
-    
-    uiState.editing = false;
-    ctx.currentPage = UiPage::SETTINGS_MENU;
-}
-
-void navigateMenu(int8_t direction, AppContext& ctx) {
-    // Update cursor with wrap-around
-    uiState.menuCursor = clampCursor(uiState.menuCursor + direction, 
-                                     static_cast<uint8_t>(MenuItem::COUNT) - 1);
-    
-    // Play navigation beep
-    audioPlayBeep(ALERT_FREQ_LOW, 50);
-}
-
-void checkUiTimeout(AppContext& ctx) {
-    // If timeout exceeded, return to main board
-    if ((millis() - uiState.lastInteractionTime) > UI_INACTIVE_TIMEOUT_MS) {
+bool checkUiTimeout(AppContext& ctx) {
+    // Menue/Param/Firmware niemals endlos blockieren: nach Timeout zurueck
+    // aufs Board. alertEnabled bleibt unberuehrt (kein stiller Alarm-Tod).
+    if (ctx.currentPage != UiPage::MAIN_BOARD &&
+        (millis() - ctx.lastInteractionMs) > UI_INACTIVE_TIMEOUT_MS) {
         ctx.currentPage = UiPage::MAIN_BOARD;
-        ctx.alertEnabled = false; // Clear alert state on timeout
+        settingsSave(ctx); // Timeout kann mitten im Param-Edit zuschlagen
+        return true;
     }
+    return false;
 }
 
 // =====================================================================
-// Private Rendering Implementations
+// Private Input Handlers (eine pro Seite)
 // =====================================================================
 
-void renderMainBoard(const AppContext& ctx) {
-    // Display current departures
-    // Show alert status if active
-    // Update lastInteractionMs for dimming
-    displayRenderActivePage(ctx);
-}
-
-void renderSettingsMenu(const AppContext& ctx) {
-    // Draw menu with cursor
-    // Show current values for parameters
-    displayRenderActivePage(ctx);
-}
-
-void renderParamEditor(const AppContext& ctx) {
-    // Display parameter name and current value
-    // Show +/- indicators for adjustment
-    // Highlight current setting
-    renderParamValue(uiState.currentParam, uiState.menuCursor, ctx);
-    displayRenderActivePage(ctx);
-}
-
-void renderErrorDisplay(ErrorCode error) {
-    // Display error code and message
-    // Provide recovery options
-    displayShowError(error);
-}
-
-void renderFirmwareInfo(const AppContext& ctx) {
-    // Show version numbers
-    // Display OTA status if update available
-    displayRenderActivePage(ctx);
-}
-
-// =====================================================================
-// Input Handlers
-// =====================================================================
-
-static void handleMainBoardInput(ButtonGesture gesture, AppContext& ctx) {
+static bool handleMainBoardInput(ButtonGesture gesture, AppContext& ctx) {
     switch (gesture) {
         case ButtonGesture::SHORT_PRESS:
             if (ctx.buzzerRinging) {
-                audioSnooze();
+                audioSnooze();                       // Alarm dieser Abfahrt beenden
+                audioPlaySound(SOUND_CLICK);          // Bestaetigung
+            } else {
+                ctx.refreshRequested = true;         // main geht in FETCH_DISPLAY
+                audioPlaySound(SOUND_CLICK);
             }
-            audioPlayBeep(ALERT_FREQ_LOW, 50);
-            break;
-            
+            return true;
+
         case ButtonGesture::DOUBLE_PRESS:
             ctx.alertEnabled = !ctx.alertEnabled;
-            audioPlayBeep(ALERT_FREQ_HIGH, 100);
-            break;
-            
+            settingsSave(ctx);                   // Einstellung persistieren
+            audioPlaySound(SOUND_LONG_ACK);
+            return true;
+
         case ButtonGesture::LONG_PRESS_3S:
-            ctx.currentPage = UiPage::SETTINGS_MENU;
-            uiState.menuCursor = static_cast<uint8_t>(MenuItem::EXIT);
-            break;
-            
-        case ButtonGesture::NONE:
+            ctx.currentPage      = UiPage::SETTINGS_MENU;
+            ctx.selectedMenuItem = MenuItem::EXIT;
+            return true;
+
         default:
-            break;
+            return false; // LONG_PRESS_REPEAT gehoert dem Param-Edit
     }
 }
 
-static void handleSettingsInput(ButtonGesture gesture, AppContext& ctx) {
+static bool handleSettingsInput(ButtonGesture gesture, AppContext& ctx) {
     switch (gesture) {
         case ButtonGesture::SHORT_PRESS:
-            navigateMenu(1, ctx);
-            break;
-            
+            // immer nur abwaerts scrollen, am Ende wrap nach oben
+            ctx.selectedMenuItem = static_cast<MenuItem>(
+                (static_cast<uint8_t>(ctx.selectedMenuItem) + 1) %
+                static_cast<uint8_t>(MenuItem::COUNT));
+            audioPlaySound(SOUND_CLICK);
+            return true;
+
         case ButtonGesture::DOUBLE_PRESS:
-            if (uiState.menuCursor == static_cast<uint8_t>(MenuItem::EXIT)) {
-                ctx.currentPage = UiPage::MAIN_BOARD;
-            } else {
-                enterParamEdit(ctx);
+            switch (ctx.selectedMenuItem) {
+                case MenuItem::EXIT:
+                    ctx.currentPage = UiPage::MAIN_BOARD;
+                    break;
+                case MenuItem::FIRMWARE_INFO:
+                    ctx.currentPage     = UiPage::FIRMWARE_INFO;
+                    ctx.firmwareCursor  = 0;         // Cursor startet auf "Zurueck"
+                    break;
+                default:                             // Helligkeit/Alarm/Standby
+                    ctx.currentPage = UiPage::PARAM_EDIT;
+                    break;
             }
-            break;
-            
+            audioPlaySound(SOUND_LONG_ACK);
+            return true;
+
         case ButtonGesture::LONG_PRESS_3S:
             ctx.currentPage = UiPage::MAIN_BOARD;
-            break;
-            
-        case ButtonGesture::NONE:
+            return true;
+
         default:
-            break;
+            return false;
     }
 }
 
-static void handleParamEditInput(ButtonGesture gesture, AppContext& ctx) {
+static bool handleParamEditInput(ButtonGesture gesture, AppContext& ctx) {
     switch (gesture) {
         case ButtonGesture::SHORT_PRESS:
-            // Adjust current parameter
-            adjustCurrentParameter(uiState.currentParam, true);
-            break;
-            
-        case ButtonGesture::DOUBLE_PRESS:
+            adjustCurrentParameter(ctx.selectedMenuItem, ctx);
+            audioPlaySound(SOUND_CLICK);
+            return true;
+
+        case ButtonGesture::LONG_PRESS_3S:     // Rampenstart ...
+        case ButtonGesture::LONG_PRESS_REPEAT: // ... und Wiederholungen
+            adjustCurrentParameter(ctx.selectedMenuItem, ctx);
+            return true;
+
+        case ButtonGesture::DOUBLE_PRESS:      // Wert bleibt (live editing)
             ctx.currentPage = UiPage::SETTINGS_MENU;
-            break;
-            
+            settingsSave(ctx);                     // geaenderten Wert persistieren
+            return true;
+
+        default:
+            return false;
+    }
+}
+
+static bool handleFirmwareInput(ButtonGesture gesture, AppContext& ctx) {
+    switch (gesture) {
+        case ButtonGesture::SHORT_PRESS:
+            ctx.firmwareCursor = 1 - ctx.firmwareCursor; // 2 Eintraege: Zurueck <-> Software
+            audioPlaySound(SOUND_CLICK);
+            return true;
+
+        case ButtonGesture::DOUBLE_PRESS:
+            ctx.currentPage = (ctx.firmwareCursor == 0) ? UiPage::SETTINGS_MENU
+                                                        : UiPage::SOFTWARE_INFO;
+            audioPlaySound(SOUND_LONG_ACK);
+            return true;
+
         case ButtonGesture::LONG_PRESS_3S:
             ctx.currentPage = UiPage::SETTINGS_MENU;
-            break;
-            
-        case ButtonGesture::NONE:
+            return true;
+
         default:
-            break;
+            return false;
+    }
+}
+
+static bool handleSoftwareInfoInput(ButtonGesture gesture, AppContext& ctx) {
+    switch (gesture) {
+        case ButtonGesture::DOUBLE_PRESS:
+            ctx.currentPage = UiPage::FIRMWARE_INFO;
+            return true;
+
+        case ButtonGesture::LONG_PRESS_3S:
+            ctx.currentPage = UiPage::SETTINGS_MENU;
+            return true;
+
+        default:
+            return false; // SHORT = nur Beep, am Bild nichts geaendert
     }
 }
 
@@ -279,32 +195,31 @@ static void handleParamEditInput(ButtonGesture gesture, AppContext& ctx) {
 // Private Helper Functions
 // =====================================================================
 
-static void adjustCurrentParameter(MenuItem param, bool increment) {
-    // Update parameter based on current value
-    // Apply overflow and clamping
-    
+static void adjustCurrentParameter(MenuItem param, AppContext& ctx) {
+    // Nur aufwaerts mit Wrap ("immer nur runter"-Bedienung); Werte wirken
+    // live (Display/Helligkeit, Alarm, Sleep-Check lesen ctx direkt)
     switch (param) {
-        case MenuItem::BRIGHTNESS_FACTOR:
-            ctx.brightnessFactor += (increment ? 0.1 : -0.1);
-            if (ctx.brightnessFactor > 1.0) ctx.brightnessFactor = 0.0;
+        case MenuItem::BRIGHTNESS_FACTOR: {
+            // Zehntel als Integer rechnen - vermeidet Float-Drift (0.999...)
+            int tenth = static_cast<int>(ctx.brightnessFactor * 10.0f + 0.5f);
+            tenth = (tenth >= 10) ? 0 : tenth + 1;
+            ctx.brightnessFactor = tenth * 0.1f;
             break;
-            
+        }
+
         case MenuItem::ALERT_OFFSET:
-            ctx.alertOffsetMin += (increment ? 1 : -1);
-            if (ctx.alertOffsetMin > 60) ctx.alertOffsetMin = 0;
+            ctx.alertOffsetMin = (ctx.alertOffsetMin >= 60) ? 0 : ctx.alertOffsetMin + 1;
+            break;
+
+        case MenuItem::VOLUME:
+            ctx.volume = (ctx.volume >= 100) ? 0 : ctx.volume + 10;
+            break;
+
+        case MenuItem::STANDBY_TIMEOUT:
+            ctx.standbyTimeoutMin = (ctx.standbyTimeoutMin >= 60) ? 1 : ctx.standbyTimeoutMin + 1;
             break;
 
         default:
-            break;
+            break; // EXIT/FIRMWARE_INFO haben keinen editierbaren Wert
     }
-}
-
-static void renderParamValue(MenuItem param, uint8_t cursorPos, const AppContext& ctx) {
-    // TODO(Level 3): Parametername + Wert rendern (ueber display_manager)
-}
-
-static uint8_t clampCursor(uint8_t cursor, uint8_t max) {
-    if (cursor > max) return 0;
-    if (cursor < 0) return max;
-    return cursor;
 }

@@ -55,6 +55,8 @@ bool takeOtaDueFlag();
  * - DOUBLE_PRESS: second press within the window (fires on the press edge)
  * - LONG_PRESS_3S: fires once while held after BUTTON_LONG_PRESS_MS;
  *   its release is suppressed
+ * - LONG_PRESS_REPEAT: fires every BUTTON_LONG_REPEAT_MS while still held
+ *   after LONG_PRESS_3S (value ramp; only PARAM_EDIT consumes it)
  * - Must be called every loop iteration for correct timing
  *
  * @return Current button gesture
@@ -91,6 +93,7 @@ uint8_t readLdrScaled();
 constexpr uint32_t BUTTON_DEBOUNCE_MS = 40;      // Anti-bounce delay
 constexpr uint32_t BUTTON_LONG_PRESS_MS = 3000;   // Long press threshold
 constexpr uint32_t BUTTON_DOUBLE_PRESS_MS = 500; // Max between presses
+constexpr uint32_t BUTTON_LONG_REPEAT_MS = 200;  // Wert-Ramp: Repeat-Intervall nach Long-Press
 constexpr uint32_t FETCH_PERIOD_MS = 40000;      // 40 seconds between fetches
 constexpr uint32_t OTA_CHECK_PERIOD_MS = 86400000; // 24 hours
 constexpr uint8_t LDR_EMA_SHIFT = 3;             // EMA-Glaettung, alpha = 1/8

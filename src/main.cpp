@@ -15,6 +15,9 @@ ErrorCode   error = NO_ERR;
 SystemState state;
 AppContext   ctx;
 
+// Zaehler fuer sichtbare WLAN-Retrys im CONNECTING-State (0 = erster Versuch)
+static uint8_t wifiRetryCount = 0;
+
 void setup() {
   Serial.begin(115200);
 
@@ -58,16 +61,21 @@ void loop() {
       // 1. UI & Audio haben immer höchste Priorität (nicht-blockierend)
       {
         const ButtonGesture gesture = pollButtonGesture();
-        handleUiInput(gesture, ctx);
-        if (gesture != ButtonGesture::NONE) renderActivePage(ctx); // Sofort-Feedback
+        if (handleUiInput(gesture, ctx)) renderActivePage(ctx); // nur bei Änderung
       }
+      if (checkUiTimeout(ctx)) renderActivePage(ctx); // Auto-Rueckkehr sichtbar machen
       audioCheckAlarm(ctx); // Countdown-Übergänge auch zwischen den Fetches
       audioUpdate();
       displayApplyBrightness(readLdrRaw(), ctx.brightnessFactor);
 
       // 2. Hintergrund-Tasks (OTA, EFA, Sleep) nur starten, wenn UI frei ist
       if (!uiIsBusy(ctx)) {
-        if (!wifiIsConnected())                  state = SystemState::CONNECTING;
+        if (ctx.refreshRequested) {  // SHORT auf Board: manueller Daten-Refresh
+          ctx.refreshRequested = false;
+          state = wifiIsConnected() ? SystemState::FETCH_DISPLAY
+                                    : SystemState::CONNECTING;
+        }
+        else if (!wifiIsConnected())             state = SystemState::CONNECTING;
         else if (takeOtaDueFlag())               state = SystemState::CHECK_OTA;
         else if (takeFetchDueFlag())             state = SystemState::FETCH_DISPLAY;
         else if (shouldEnterLightSleep(ctx))     state = SystemState::LIGHT_SLEEP;
@@ -77,6 +85,7 @@ void loop() {
     case SystemState::LIGHT_SLEEP:
       // Sequenz (Display, Funk, Wake-Quellen) besitzt sleep_manager
       enterLightSleep();  // wacht bei Tasterdruck, 06:00 oder Raumlicht auf
+      ctx.lastInteractionMs = millis(); // Weck-Taster zaehlt als Interaktion
       state = SystemState::FETCH_DISPLAY;
       break;
 
@@ -85,12 +94,17 @@ void loop() {
       displayShowStatus("WLAN", "verbinde...");
       if (wifiConnect(WIFI_CONNECT_TIMEOUT_S * 1000, &ip) && timeSync()) {
         error &= ~WIFI_ERR;
+        wifiRetryCount = 0;
         const String ipStr = ip.toString();
         displayShowStatus("WLAN", ipStr.c_str());
         state = SystemState::CHECK_OTA;
       } else {
+        // Fehlversuch sichtbar halten (mit Versuchsnummer), dann erneut
         error |= WIFI_ERR;
-        displayShowStatus("WLAN", "fehlgeschlagen");
+        ++wifiRetryCount;
+        const String msg = "fehlgeschlagen (" + String(wifiRetryCount) + ")";
+        displayShowStatus("WLAN", msg.c_str());
+        delay(2000); // bewusst blockierend: Fehlerbild soll lesbar bleiben
       }
       break;
     }

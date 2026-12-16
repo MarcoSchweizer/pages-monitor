@@ -330,6 +330,3 @@ const std::vector<Departure>& efaDepartures() {
   return departures;
 }
 
-const char* efaLastError() {
-  return lastError.c_str();
-}

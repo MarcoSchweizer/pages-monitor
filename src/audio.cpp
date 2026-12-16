@@ -24,16 +24,14 @@ static const uint16_t ALARM_PATTERN[][2] = {
 constexpr size_t ALARM_PATTERN_LEN =
     sizeof(ALARM_PATTERN) / sizeof(ALARM_PATTERN[0]);
 
-// Current audio state
+// Current audio state (Lautstaerke lebt im AppContext: ctx.volume)
 static struct {
-    uint8_t  volume;
     bool     melodyActive;
     size_t   melodyIndex;
     uint32_t noteEndMs;    // Ende der laufenden Note (millis-Basis)
     uint32_t beepUntilMs;  // 0 = kein Beep aktiv
     time_t   alarmEpoch;   // Abfahrt, fuer die alarmiert wurde/wird (0 = keine)
 } audioState = {
-    .volume = VOLUME_DEFAULT,
     .melodyActive = false,
     .melodyIndex = 0,
     .noteEndMs = 0,
@@ -64,9 +62,6 @@ bool audioInit() {
     pinMode(PIN_BUZZER, OUTPUT);
     digitalWrite(PIN_BUZZER, LOW);
 
-    // Lautstaerke auf Default (unabhaengig vom statischen Initialisierer)
-    audioState.volume = VOLUME_DEFAULT;
-
     // Kurzer Testton als Lebenszeichen - nicht-blockierend, tone() stoppt
     // nach AUDIO_BOOT_BEEP_MS von selbst (Timer-Interrupt)
     tone(PIN_BUZZER, ALERT_FREQ_LOW, AUDIO_BOOT_BEEP_MS);
@@ -87,14 +82,10 @@ void audioCheckAlarm(const AppContext& settings) {
         if (d.departureEpoch == audioState.alarmEpoch) continue; // schon gelaufen
 
         // Alarm starten: Muster loopt bis Snooze oder Abfahrt erreicht ist
-        audioState.alarmEpoch    = d.departureEpoch;
-        activeMelody             = ALARM_PATTERN;
-        activeMelodyLength       = ALARM_PATTERN_LEN;
-        audioState.melodyActive  = true;
-        audioState.melodyIndex   = 0;
-        ctx.buzzerSnoozed        = false;
-        ctx.buzzerRinging        = true;
-        playNextMelodyNote();
+        audioState.alarmEpoch = d.departureEpoch;
+        ctx.buzzerSnoozed     = false;
+        ctx.buzzerRinging     = true;
+        audioPlaySound(SOUND_ALARM);
         return;
     }
 }
@@ -151,14 +142,23 @@ void audioPlayMelody(const uint16_t pattern[][2], size_t length) {
     playNextMelodyNote();
 }
 
-void audioSetVolume(uint8_t level) {
-    // Store volume setting
-    // Apply to future tones
-    audioState.volume = level;
-}
-
-uint8_t audioGetVolume() {
-    return audioState.volume;
+void audioPlaySound(SoundId id) {
+    // Vokabular aus types.h: eine Stelle, die Sounds definiert
+    switch (id) {
+        case SOUND_CLICK:    audioPlayBeep(ALERT_FREQ_LOW, 50);   break;
+        case SOUND_LONG_ACK: audioPlayBeep(ALERT_FREQ_HIGH, 100); break;
+        case SOUND_ALARM:
+            // Interner Pfad: Muster direkt starten - audioPlayMelody wuerde
+            // abbrechen, weil der Aufrufer (audioCheckAlarm) buzzerRinging
+            // bereits auf true gesetzt hat ("Alarm hat Vorrang"-Guard)
+            activeMelody            = ALARM_PATTERN;
+            activeMelodyLength      = ALARM_PATTERN_LEN;
+            audioState.melodyActive = true;
+            audioState.melodyIndex  = 0;
+            playNextMelodyNote();
+            break;
+        default:             break; // SOUND_NONE = still
+    }
 }
 
 // =====================================================================
@@ -172,9 +172,10 @@ static void startTone(uint16_t frequency) {
     }
     // Pro-Pin-Waveform statt tone()/analogWrite: Frequenz UND Duty (=
     // Lautstaerke) pro Pin einstellbar; analogWriteFreq waere global und
-    // wuerde das Backlight-PWM (PIN_BL) mitverstellen.
+    // wuerde das Backlight-PWM (PIN_BL) mitverstellen. Lautstaerke = Duty
+    // aus ctx.volume (0..100 %, Menue-Parameter).
     const uint32_t periodUs = 1000000UL / frequency;
-    const uint32_t highUs   = periodUs * audioState.volume / VOLUME_MAX;
+    const uint32_t highUs   = periodUs * ctx.volume / 100;
     stopTone();
     startWaveform(PIN_BUZZER, highUs, periodUs - highUs);
 }

@@ -30,7 +30,6 @@ constexpr int PIN_GPIO12_FREE = 12; // D6 (GPIO12, HW-MISO des ESP8266)
 
 // SPI-Takt
 constexpr int TFT_SPI_FREQ     = 8000000; // 8 MHz: stabil fuer Dupont
-constexpr int TFT_SPI_MODE     = 0;
 
 // Panel-Geometrie (ST7789: Treiber native 240x320, sichtbar 170x320)
 constexpr int TFT_MEM_WIDTH  = 240;
@@ -42,13 +41,6 @@ constexpr int TFT_OFFSET_Y   = 0;
 constexpr bool TFT_INVERT    = true;
 constexpr bool TFT_RGB_ORDER = false;
 constexpr int TFT_ROTATION   = 1;
-
-// Sonstige Panel-Flags (ST7789-Standard, selten aendern)
-constexpr int  TFT_DUMMY_READ_PIXEL = 8;
-constexpr int  TFT_DUMMY_READ_BITS  = 1;
-constexpr bool TFT_READABLE         = false;
-constexpr bool TFT_DLEN_16BIT       = false;
-constexpr bool TFT_BUS_SHARED       = false;
 
 // =====================================================================
 // EFA-API (Verbund) & Haltestellen (VVS)
@@ -85,12 +77,10 @@ const StationConfig STATIONS[] = {
 
 constexpr size_t NUM_STATIONS = sizeof(STATIONS) / sizeof(STATIONS[0]);
 
-// Anzeige & Abfrage-Parameter
+// Anzeige & Abfrage-Parameter (Fetch-Takt: FETCH_PERIOD_MS in gpio.h)
 constexpr int  MAX_DEPARTURES    = 4;
 constexpr int  FETCH_LIMIT       = 6;
 constexpr int  MAX_MINUTES_AHEAD = 90;
-constexpr unsigned long FETCH_INTERVAL_MS   = 45UL * 1000UL;
-constexpr unsigned long FETCH_RETRY_MS      = 30UL * 1000UL;
 
 // =====================================================================
 // ZEIT (NTP & Zeitzone)
@@ -110,6 +100,4 @@ constexpr const char* TZ_INFO = "CET-1CEST,M3.5.0,M10.5.0/3";
 #ifndef OTA_PACKAGE
 #define OTA_PACKAGE "esp8266-firmware"
 #endif
-constexpr unsigned long OTA_INITIAL_DELAY_MS    = 60UL * 1000UL; // erster Check nach Boot
-constexpr unsigned long OTA_CHECK_INTERVAL_MS   = 24UL * 60UL * 60UL * 1000UL; // danach täglich
-constexpr unsigned long OTA_RETRY_MS            = 5UL * 60UL * 1000UL; // nach Fehlversuch
+// Fehlgeschlagene Checks warten bis zum naechsten taeglichen Takt (24 h)

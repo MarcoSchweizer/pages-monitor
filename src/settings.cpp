@@ -11,19 +11,22 @@ namespace {
 constexpr char     SETTINGS_PATH[]  = "/settings.bin";
 constexpr char     SETTINGS_TMP_PATH[] = "/settings.tmp";
 constexpr uint32_t SETTINGS_MAGIC   = 0xCA7C1701UL;
-constexpr uint16_t SETTINGS_VERSION = 1;
+constexpr uint16_t SETTINGS_VERSION = 3; // v3: + volume; v2: + standbyTimeoutMin
 
 struct PersistedSettings {
   uint32_t magic;
   uint16_t version;
-  float    brightnessFactor; // 0.00 .. 1.00
-  int16_t  alertOffsetMin;  // 0 .. 60 min
+  float    brightnessFactor;  // 0.00 .. 1.00
+  int16_t  alertOffsetMin;    // 0 .. 60 min
   uint8_t  alertEnabled;      // 0 oder 1
+  uint8_t  standbyTimeoutMin; // 1 .. 60 min
+  uint8_t  volume;            // 0 .. 100 %
   uint32_t checksum;
 };
 
 uint32_t calcChecksum(const PersistedSettings& s) {
-  uint32_t hash = s.magic ^ s.version ^ static_cast<uint32_t>(s.alertOffsetMin) ^ s.alertEnabled;
+  uint32_t hash = s.magic ^ s.version ^ static_cast<uint32_t>(s.alertOffsetMin) ^
+                  s.alertEnabled ^ s.standbyTimeoutMin ^ s.volume;
   uint32_t brightBits = 0;
   memcpy(&brightBits, &s.brightnessFactor, sizeof(float));
   return hash ^ brightBits;
@@ -34,6 +37,8 @@ bool isValid(const PersistedSettings& s) {
   if (s.version != SETTINGS_VERSION) return false;
   if (isnan(s.brightnessFactor) || s.brightnessFactor < 0.0f || s.brightnessFactor > 1.0f) return false;
   if (s.alertOffsetMin < 0 || s.alertOffsetMin > 60) return false;
+  if (s.standbyTimeoutMin < 1 || s.standbyTimeoutMin > 60) return false;
+  if (s.volume > 100) return false;
   if (s.checksum != calcChecksum(s)) return false;
   return true;
 }
@@ -42,8 +47,10 @@ bool isValid(const PersistedSettings& s) {
 
 void settingsResetDefaults(AppContext& targetCtx) {
   targetCtx.brightnessFactor    = 1.00f;
+  targetCtx.volume              = 50;
   targetCtx.alertOffsetMin      = 4;
   targetCtx.alertEnabled        = true;
+  targetCtx.standbyTimeoutMin   = 5;
 }
 
 bool settingsInit() {
@@ -82,23 +89,28 @@ bool settingsInit() {
     return true;
   }
 
-  ctx.brightnessFactor = stored.brightnessFactor;
-  ctx.alertOffsetMin  = stored.alertOffsetMin;
-  ctx.alertEnabled      = (stored.alertEnabled != 0);
+  ctx.brightnessFactor   = stored.brightnessFactor;
+  ctx.volume             = stored.volume;
+  ctx.alertOffsetMin     = stored.alertOffsetMin;
+  ctx.alertEnabled       = (stored.alertEnabled != 0);
+  ctx.standbyTimeoutMin  = stored.standbyTimeoutMin;
 
-  Serial.printf("[CFG] Geladen: bright=%.2f, offset=%dmin, alert=%d\n",
-                ctx.brightnessFactor, ctx.alertOffsetMin, ctx.alertEnabled);
+  Serial.printf("[CFG] Geladen: bright=%.2f, vol=%d%%, offset=%dmin, alert=%d, standby=%dmin\n",
+                ctx.brightnessFactor, ctx.volume, ctx.alertOffsetMin, ctx.alertEnabled,
+                ctx.standbyTimeoutMin);
   return true;
 }
 
 void settingsSave(const AppContext& srcCtx) {
   PersistedSettings out{};
-  out.magic        = SETTINGS_MAGIC;
-  out.version      = SETTINGS_VERSION;
-  out.brightnessFactor = constrain(srcCtx.brightnessFactor, 0.0f, 1.0f);
-  out.alertOffsetMin  = constrain(srcCtx.alertOffsetMin, 0, 60);
+  out.magic             = SETTINGS_MAGIC;
+  out.version           = SETTINGS_VERSION;
+  out.brightnessFactor  = constrain(srcCtx.brightnessFactor, 0.0f, 1.0f);
+  out.alertOffsetMin    = constrain(srcCtx.alertOffsetMin, 0, 60);
   out.alertEnabled      = srcCtx.alertEnabled ? 1 : 0;
-  out.checksum     = calcChecksum(out);
+  out.standbyTimeoutMin = constrain(srcCtx.standbyTimeoutMin, 1, 60);
+  out.volume            = constrain(srcCtx.volume, 0, 100);
+  out.checksum          = calcChecksum(out);
 
   // Atomares Schreiben via Temp-Datei schützt vor Datenverlust bei Stromausfall
   File f = LittleFS.open(SETTINGS_TMP_PATH, "w");

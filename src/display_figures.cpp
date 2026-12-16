@@ -54,3 +54,9 @@ void drawFirmwareIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t 
   g.fillCircle(x + 8, y + 10, 1, bgCol);
   g.fillCircle(x + 6, y + 12, 1, bgCol);     // Nase
 }
+
+void drawBackArrowIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t fgCol) {
+  // Pfeil nach links (Zurueck): Kopf + Schaft, ca. 14x10 px
+  g.fillTriangle(x + 6, y, x + 6, y + 10, x, y + 5, fgCol);
+  g.fillRect(x + 6, y + 3, 8, 4, fgCol);
+}

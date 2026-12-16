@@ -17,12 +17,13 @@ constexpr uint16_t COL_BLUE     = 0x001F;
 constexpr uint16_t COL_YELLOW   = 0xFFE0;
 constexpr uint16_t COL_CYAN     = 0x07FF;
 constexpr uint16_t COL_MAGENTA  = 0xF81F;
+constexpr uint16_t COL_GREY     = 0xC618; // helles Grau (sekundaere Werte, Hinweise)
 constexpr uint16_t COL_HIGHLIGHT = 0x1905; // dunkles Grau (aktive Checklisten-Zeile)
 
 bool displayInit();                                    // SPI + ST7789 + Startbildschirm
 void displaySetPower(bool powerOn);                    // Backlight aus/ein (PIN_BL)
 void displayApplyBrightness(int ldrRaw, float factor); // LDR + Faktor -> PWM-Duty
-void displayRenderActivePage(const AppContext& ctx);   // wählt Main-Board oder Settings-Menü
+void displayRenderActivePage(const AppContext& ctx);   // wählt Seite: Board/Menü/Param/Firmware
 void displayShowStatus(const char* title, const char* sub); // Lade-/Statusbild
 void displayShowError(ErrorCode error);                // gesetzte ErrorFlags als Text
 void displayRenderChecklist(const char* title, const CheckItem* items,

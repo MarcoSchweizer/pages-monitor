@@ -62,7 +62,7 @@ void audioPlayBeep(uint16_t frequency, uint32_t duration);
 
 /**
  * Play a melody pattern (array of tone, duration pairs)
- * - Used for startup and success indicators
+ * - Used for startup and success indicators (Level 4 hook)
  * - Non-blocking with internal state tracking
  *
  * @param pattern Array of (frequency, duration) pairs
@@ -71,24 +71,15 @@ void audioPlayBeep(uint16_t frequency, uint32_t duration);
 void audioPlayMelody(const uint16_t pattern[][2], size_t length);
 
 /**
- * Set audio volume level
- * - Maps to PWM duty cycle for buzzer
- * - 0 = silent, 255 = max volume
+ * Play a named sound from the SoundId vocabulary (types.h)
+ * - Maps: SOUND_CLICK (kurz), SOUND_LONG_ACK (lang), SOUND_ALARM
+ *   (Alarm-Muster, loopt solange ctx.buzzerRinging)
  *
- * @param level Volume level (0-255)
+ * @param id Sound to play
  */
-void audioSetVolume(uint8_t level);
-
-/**
- * Get current volume setting
- * 
- * @return Current volume level (0-255)
- */
-uint8_t audioGetVolume();
+void audioPlaySound(SoundId id);
 
 // Audio state constants
 constexpr uint16_t ALERT_FREQ_HIGH = 2000;  // Hz for warning tones
 constexpr uint16_t ALERT_FREQ_LOW  = 1200;  // Hz for info tones
 constexpr uint16_t AUDIO_BOOT_BEEP_MS = 80;  // kurzer Testton bei audioInit
-constexpr uint8_t  VOLUME_DEFAULT   = 128;   // 50% volume
-constexpr uint8_t  VOLUME_MAX       = 255;   // Duty-Referenz (100% Lautstaerke)

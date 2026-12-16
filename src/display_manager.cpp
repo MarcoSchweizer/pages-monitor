@@ -6,6 +6,7 @@
 #include "display_manager.h"
 #include "display_figures.h"
 #include "efa_client.h"
+#include "net_manager.h" // wifiGetLocalIp (Firmware-Seite)
 
 // =====================================================================
 // Display Manager (ST7789 170x320 via LovyanGFX)
@@ -166,38 +167,156 @@ void renderBoardPage(const AppContext& ctx) {
   }
 }
 
+// Untermenü-Pfeil als gefuelltes Dreieck (Default-Font hat kein "►"-Glyph)
+static void drawSubmenuArrow(lgfx::LGFXBase& g, int x, int y, uint16_t col) {
+  g.fillTriangle(x, y, x, y + 10, x + 8, y + 5, col);
+}
+
 void renderMenuPage(const AppContext& ctx) {
+  tft.fillScreen(COL_BLACK);
+  tft.setTextSize(2);
+  tft.setTextDatum(lgfx::textdatum::top_left);
+
+  // Kopf: Zahnrad-Icon zentriert, Titel darunter (Icon + Titel passen
+  // nicht in eine 170-px-Zeile)
+  drawSettingsIcon(tft, tft.width() / 2 - 7, 2, COL_BLACK, COL_WHITE);
+  tft.setTextColor(COL_WHITE);
+  tft.setTextDatum(lgfx::textdatum::middle_center);
+  tft.drawString("Einstellungen", tft.width() / 2, 26);
+  tft.setTextDatum(lgfx::textdatum::top_left);
+
+  // Reihenfolge wie MenuItem-Enum. Auswahl = gelbe Zeile (Label + Wert),
+  // "Zurueck" mit Rueck-Pfeil, "Firmware" oeffnet ein Untermenue (Dreieck)
+  static const char* LABELS[] =
+      { "Zurueck", "Helligkeit", "Alarmvorlauf", "Lautstaerke", "Standby", "Firmware" };
+  for (uint8_t i = 0; i < static_cast<uint8_t>(MenuItem::COUNT); ++i) {
+    const int  y        = 52 + i * 26;
+    const bool selected = (static_cast<uint8_t>(ctx.selectedMenuItem) == i);
+    const uint16_t rowCol = selected ? COL_YELLOW : COL_WHITE;
+    tft.setTextColor(rowCol);
+    tft.drawString(LABELS[i], 8, y);
+
+    switch (static_cast<MenuItem>(i)) {
+      case MenuItem::EXIT:
+        drawBackArrowIcon(tft, tft.width() - 22, y + 3, COL_BLACK, rowCol);
+        break;
+      case MenuItem::BRIGHTNESS_FACTOR:
+        tft.setTextDatum(lgfx::textdatum::top_right);
+        tft.drawString(String(static_cast<int>(ctx.brightnessFactor * 100)) + "%",
+                       tft.width() - 8, y);
+        tft.setTextDatum(lgfx::textdatum::top_left);
+        break;
+      case MenuItem::ALERT_OFFSET:
+        tft.setTextDatum(lgfx::textdatum::top_right);
+        tft.drawString(String(ctx.alertOffsetMin) + " min", tft.width() - 8, y);
+        tft.setTextDatum(lgfx::textdatum::top_left);
+        break;
+      case MenuItem::VOLUME:
+        tft.setTextDatum(lgfx::textdatum::top_right);
+        tft.drawString(String(ctx.volume) + " %", tft.width() - 8, y);
+        tft.setTextDatum(lgfx::textdatum::top_left);
+        break;
+      case MenuItem::STANDBY_TIMEOUT:
+        tft.setTextDatum(lgfx::textdatum::top_right);
+        tft.drawString(String(ctx.standbyTimeoutMin) + " min", tft.width() - 8, y);
+        tft.setTextDatum(lgfx::textdatum::top_left);
+        break;
+      case MenuItem::FIRMWARE_INFO:
+        drawSubmenuArrow(tft, tft.width() - 16, y + 3, rowCol);
+        break;
+      default:
+        break;
+    }
+  }
+}
+
+void renderParamEditorPage(const AppContext& ctx) {
   tft.fillScreen(COL_BLACK);
   tft.setTextSize(2);
   tft.setTextColor(COL_WHITE);
   tft.setTextDatum(lgfx::textdatum::top_left);
-  tft.drawString("Einstellungen", 8, 4);
 
-  // Reihenfolge wie MenuItem-Enum; Cursor & Editier-Ansicht folgen in Level 3
-  static const char* LABELS[] = { "Zurueck", "Helligkeit", "Alarmvorlauf", "Firmware" };
-  for (uint8_t i = 0; i < 4; ++i) {
-    tft.drawString(LABELS[i], 8, 34 + i * 26);
+  // Titel = Parametername; der Cursor ist hier der Menue-Eintrag selbst
+  static const char* NAMES[] =
+      { "", "Helligkeit", "Alarmvorlauf", "Lautstaerke", "Standby", "" };
+  const MenuItem param = ctx.selectedMenuItem;
+  tft.drawString(NAMES[static_cast<uint8_t>(param)], 8, 4);
+
+  // Wert gross + gelb, mittig
+  String value;
+  switch (param) {
+    case MenuItem::BRIGHTNESS_FACTOR: value = String(static_cast<int>(ctx.brightnessFactor * 100)) + "%"; break;
+    case MenuItem::ALERT_OFFSET:      value = String(ctx.alertOffsetMin) + " min";    break;
+    case MenuItem::VOLUME:            value = String(ctx.volume) + " %";             break;
+    case MenuItem::STANDBY_TIMEOUT:   value = String(ctx.standbyTimeoutMin) + " min"; break;
+    default:                          value = "-"; break;
   }
+  tft.setTextDatum(lgfx::textdatum::middle_center);
+  tft.setTextSize(4);
+  tft.setTextColor(COL_YELLOW);
+  tft.drawString(value, tft.width() / 2, tft.height() / 2 - 10);
 
-  tft.setTextDatum(lgfx::textdatum::top_right);
-  tft.drawString(String(static_cast<int>(ctx.brightnessFactor * 100)) + "%",
-                 tft.width() - 8, 34 + 1 * 26);
-  tft.drawString(String(ctx.alertOffsetMin) + " min",
-                 tft.width() - 8, 34 + 2 * 26);
+  // Bedienhinweise klein + grau
+  tft.setTextSize(1);
+  tft.setTextColor(COL_GREY);
+  tft.drawString("Kurz: +1   Halten: schnell", tft.width() / 2, 280);
+  tft.drawString("Doppel: zurueck", tft.width() / 2, 294);
+  tft.setTextDatum(lgfx::textdatum::top_left);
+}
+
+void renderFirmwarePage(const AppContext& ctx) {
+  tft.fillScreen(COL_BLACK);
+  tft.setTextSize(2);
+  tft.setTextDatum(lgfx::textdatum::top_left);
+
+  // Cursor 0: Zurueck (ganz oben, mit Rueck-Pfeil)
+  const bool selBack = (ctx.firmwareCursor == 0);
+  tft.setTextColor(selBack ? COL_YELLOW : COL_WHITE);
+  tft.drawString("Zurueck", 8, 4);
+  drawBackArrowIcon(tft, tft.width() - 22, 7, COL_BLACK, selBack ? COL_YELLOW : COL_WHITE);
+
+  // Version: Label weiss, Wert grau darunter
+  tft.setTextColor(COL_WHITE);
+  tft.drawString("Version", 8, 48);
+  tft.setTextColor(COL_GREY);
+  tft.drawString(FIRMWARE_VERSION, 24, 70);
+
+  // IP: Label weiss, Wert grau darunter (volle Breite fuer lange IPs)
+  tft.setTextColor(COL_WHITE);
+  tft.drawString("IP", 8, 104);
+  const String ip = wifiGetLocalIp().toString(); // binden, nicht temporaer verketten
+  tft.setTextColor(COL_GREY);
+  tft.drawString(ip, 24, 126);
+
+  // Cursor 1: Software (Oster-Ei) + Untermenue-Pfeil
+  const bool sel = (ctx.firmwareCursor == 1);
+  tft.setTextColor(sel ? COL_YELLOW : COL_WHITE);
+  tft.drawString("Software", 8, 170);
+  drawSubmenuArrow(tft, tft.width() - 16, 173, sel ? COL_YELLOW : COL_WHITE);
+}
+
+void renderSoftwareInfoPage() {
+  tft.fillScreen(COL_BLACK);
+
+  // Easter Egg: die Firmware-Figur zentriert, Caption darunter
+  drawFirmwareIcon(tft, tft.width() / 2 - 6, tft.height() / 2 - 28, COL_BLACK, COL_WHITE);
+  tft.setTextSize(2);
+  tft.setTextDatum(lgfx::textdatum::middle_center);
+  tft.setTextColor(COL_GREY);
+  tft.drawString("catch it", tft.width() / 2, tft.height() / 2 + 12);
+  tft.setTextDatum(lgfx::textdatum::top_left);
 }
 
 } // namespace
 
 void displayRenderActivePage(const AppContext& ctx) {
   switch (ctx.currentPage) {
-    case UiPage::MAIN_BOARD:
-      renderBoardPage(ctx);
-      break;
-    case UiPage::SETTINGS_MENU:
-    case UiPage::PARAM_EDIT:
-    default:
-      renderMenuPage(ctx);
-      break;
+    case UiPage::MAIN_BOARD:    renderBoardPage(ctx);       break;
+    case UiPage::SETTINGS_MENU: renderMenuPage(ctx);        break;
+    case UiPage::PARAM_EDIT:    renderParamEditorPage(ctx); break;
+    case UiPage::FIRMWARE_INFO: renderFirmwarePage(ctx);    break;
+    case UiPage::SOFTWARE_INFO: renderSoftwareInfoPage();   break;
+    default:                    renderBoardPage(ctx);       break;
   }
 }
 

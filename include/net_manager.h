@@ -65,6 +65,14 @@ void wifiEnterLowPowerMode();
  */
 void wifiExitLowPowerMode();
 
+/**
+ * Get the current station IP address
+ * - 0.0.0.0 when not connected (caller decides how to display that)
+ *
+ * @return Current local IP
+ */
+IPAddress wifiGetLocalIp();
+
 // Constants
 constexpr uint8_t WIFI_CONNECT_TIMEOUT_S = 30;  // Seconds to wait for WiFi
 constexpr uint8_t NTP_SYNC_TIMEOUT_S = 5;      // Maximum NTP sync wait

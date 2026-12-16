@@ -20,7 +20,8 @@
  * Check if light sleep should be entered based on current conditions
  * - Night window: 21:00 - 06:00 local time (DST-correct via localtime)
  * - Dark room: LDR below LOW_LIGHT_THRESHOLD
- * - Inactivity: no user interaction for LIGHT_SLEEP_IDLE_TIMEOUT_MS
+ * - Inactivity: no user interaction for ctx.standbyTimeoutMin minutes
+ *   (einstellbar im Menü, Default 5)
  * - Idle system: WiFi connected, no alarm ringing
  *
  * @param ctx Application context (lastInteractionMs, buzzerRinging)
@@ -41,8 +42,7 @@ bool shouldEnterLightSleep(const AppContext& ctx);
  */
 void enterLightSleep();
 
-// Sleep policy constants
-constexpr uint32_t LIGHT_SLEEP_IDLE_TIMEOUT_MS = 300000; // 5 min ohne Interaktion
+// Sleep policy constants (Standby-Timeout kommt aus ctx.standbyTimeoutMin)
 constexpr uint16_t LOW_LIGHT_THRESHOLD = 50;            // readLdrScaled-Skala (0-255)
 constexpr uint8_t  NIGHT_START_HOUR = 21;               // 21:00 local
 constexpr uint8_t  NIGHT_END_HOUR   = 6;                // 06:00 local

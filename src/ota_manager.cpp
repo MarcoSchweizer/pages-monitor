@@ -133,7 +133,3 @@ void otaPerformUpdate() {
   }
   // rebootOnUpdate(true): bei Erfolg kommt hierher keine Rueckkehr mehr.
 }
-
-const char* otaLastError() {
-  return lastError.c_str();
-}

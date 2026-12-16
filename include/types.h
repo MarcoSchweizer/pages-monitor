@@ -59,14 +59,18 @@ enum SoundId {
 // =====================================================================
 enum class UiPage {
   MAIN_BOARD,      // Abfahrtsmonitor
-  SETTINGS_MENU,   // Menü-Liste (EXIT, BRIGHTNESS, ALERT, FIRMWARE)
-  PARAM_EDIT       // Inline-Bearbeitung des gewählten Parameters
+  SETTINGS_MENU,   // Menü-Liste (Zurueck, Helligkeit, Alarmvorlauf, Standby, Firmware)
+  PARAM_EDIT,      // Inline-Bearbeitung des gewählten Parameters
+  FIRMWARE_INFO,   // Version/IP + Auswahl "Software"
+  SOFTWARE_INFO    // Easter-Egg-Seite (drawFirmwareIcon)
 };
 
 enum class MenuItem : uint8_t {
   EXIT = 0,
   BRIGHTNESS_FACTOR,
   ALERT_OFFSET,
+  VOLUME,
+  STANDBY_TIMEOUT,
   FIRMWARE_INFO,
   COUNT
 };
@@ -75,21 +79,26 @@ enum class ButtonGesture {
   NONE,
   SHORT_PRESS,
   DOUBLE_PRESS,
-  LONG_PRESS_3S
+  LONG_PRESS_3S,
+  LONG_PRESS_REPEAT  // feuert im Halten alle 200 ms; nur PARAM_EDIT wertet ihn aus
 };
 
 // Laufzeit-Kontext für die Button-Entscheidungstabelle & Einstellungen
 struct AppContext {
   UiPage   currentPage       = UiPage::MAIN_BOARD;
-  MenuItem selectedMenuItem  = MenuItem::EXIT;
+  MenuItem selectedMenuItem  = MenuItem::EXIT;  // Cursor im SETTINGS_MENU
+  uint8_t  firmwareCursor    = 0;      // FIRMWARE_INFO: 0=Zurueck, 1=Software
 
   bool     alertEnabled      = true;   // DOUBLE auf Main schaltet Alert ON/OFF
   bool     buzzerRinging     = false;  // Aktiver Catch-It-Alarm
   bool     buzzerSnoozed     = false;
+  bool     refreshRequested  = false;  // SHORT auf Board -> main: FETCH_DISPLAY
 
-  float    brightnessFactor  = 1.00f;  // 0.00 .. 1.00 (Step +0.10 mit Overflow)
-  uint8_t  alertOffsetMin    = 4;      // 0 .. 60 min (Step +1 oder +5 mit Overflow)
-  uint32_t lastInteractionMs = 0;      // fuer LIGHT_SLEEP_IDLE_TIMEOUT_MS-Check
+  float    brightnessFactor  = 1.00f;  // 0.00 .. 1.00 (Schritt +0.10, Wrap)
+  uint8_t  volume            = 50;     // 0 .. 100 % Buzzer-Lautstaerke (Schritt +10)
+  uint8_t  alertOffsetMin    = 4;      // 0 .. 60 min (Schritt +1, Wrap)
+  uint8_t  standbyTimeoutMin = 5;      // 1 .. 60 min Inaktivitaet bis LIGHT_SLEEP
+  uint32_t lastInteractionMs = 0;      // fuer UI-/Sleep-Timeouts (nur echte Gesten)
 };
 
 // =====================================================================

@@ -27,7 +27,7 @@ bool shouldEnterLightSleep(const AppContext& ctx) {
     const bool isNight     = isNightNow();
     const bool isDark      = (readLdrScaled() < LOW_LIGHT_THRESHOLD);
     const bool isInactive  = ((millis() - ctx.lastInteractionMs) >
-                              LIGHT_SLEEP_IDLE_TIMEOUT_MS);
+                              ctx.standbyTimeoutMin * 60000UL);
     const bool networkIdle = !ctx.buzzerRinging && wifiIsConnected();
 
     return (isNight && isDark && isInactive && networkIdle);
