@@ -24,19 +24,20 @@ bool audioInit();
 
 /**
  * Check if an alarm should sound based on current departures
- * - Compares departure time with alertOffsetMin
- * - Triggers buzzer with appropriate frequency if alert is active
- * - Sets ctx.buzzerRinging flag
+ * - Targets the soonest departure within alertOffsetMin minutes
+ * - Fires once per departure (alarmEpoch marker); the pattern loops
+ *   until audioSnooze() or the departure time is reached
+ * - Updates ctx.buzzerRinging (via the global from main.cpp)
  *
- * @param ctx Application context for alert settings
+ * @param settings Application context for alert settings
  */
-void audioCheckAlarm(const AppContext& ctx);
+void audioCheckAlarm(const AppContext& settings);
 
 /**
- * Trigger snooze function
- * - Stops current alarm
- * - Sets snoozed state
- * - Updates ctx.buzzerSnoozed
+ * Stop the alarm for the current departure (dismiss)
+ * - Stops tone and melody loop
+ * - Marks the departure as alarmed (no re-trigger)
+ * - Sets ctx.buzzerSnoozed
  */
 void audioSnooze();
 
@@ -88,6 +89,6 @@ uint8_t audioGetVolume();
 // Audio state constants
 constexpr uint16_t ALERT_FREQ_HIGH = 2000;  // Hz for warning tones
 constexpr uint16_t ALERT_FREQ_LOW  = 1200;  // Hz for info tones
-constexpr uint32_t ALERT_DURATION   = 1000;  // ms for continuous alarm
 constexpr uint16_t AUDIO_BOOT_BEEP_MS = 80;  // kurzer Testton bei audioInit
 constexpr uint8_t  VOLUME_DEFAULT   = 128;   // 50% volume
+constexpr uint8_t  VOLUME_MAX       = 255;   // Duty-Referenz (100% Lautstaerke)

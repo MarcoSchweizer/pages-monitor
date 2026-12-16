@@ -46,7 +46,6 @@ void loop() {
     case SystemState::FETCH_DISPLAY:
       if (efaFetchDepartures()) {
         displayApplyBrightness(readLdrRaw(), ctx.brightnessFactor);
-        audioCheckAlarm(ctx);
         displayRenderActivePage(ctx);
         state = SystemState::IDLE;
       } else {
@@ -62,6 +61,7 @@ void loop() {
         handleUiInput(gesture, ctx);
         if (gesture != ButtonGesture::NONE) renderActivePage(ctx); // Sofort-Feedback
       }
+      audioCheckAlarm(ctx); // Countdown-Übergänge auch zwischen den Fetches
       audioUpdate();
       displayApplyBrightness(readLdrRaw(), ctx.brightnessFactor);
 

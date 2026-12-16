@@ -1,31 +1,58 @@
 #include "audio.h"
 #include <Arduino.h>
-#include "config.h" // PIN_BUZZER
+#include <core_esp8266_waveform.h> // startWaveform/stopWaveform (pro-Pin-Frequenz)
+#include <time.h>
+#include "config.h"     // PIN_BUZZER
+#include "efa_client.h" // efaDepartures - Alarm gegen die naechste Abfahrt
+#include "types.h"
+
+// Buzzer-Status (buzzerRinging/buzzerSnoozed) - gleiches Muster wie
+// ui_controller/settings: die globalen Objekte aus main.cpp
+extern AppContext ctx;
 
 // =====================================================================
 // Private Data & State
 // =====================================================================
 
+// Alarm-Muster: Doppelton + Tiefton + Pause, loopt bis Snooze/Abfahrt
+static const uint16_t ALARM_PATTERN[][2] = {
+  { ALERT_FREQ_HIGH, 150 },
+  { ALERT_FREQ_HIGH, 150 },
+  { ALERT_FREQ_LOW,  300 },
+  { 0,               400 },  // 0 = Pause
+};
+constexpr size_t ALARM_PATTERN_LEN =
+    sizeof(ALARM_PATTERN) / sizeof(ALARM_PATTERN[0]);
+
 // Current audio state
 static struct {
     uint8_t  volume;
-    bool     snoozed;
-    uint32_t alarmStartTime;
-    uint32_t alarmDuration;
     bool     melodyActive;
     size_t   melodyIndex;
+    uint32_t noteEndMs;    // Ende der laufenden Note (millis-Basis)
+    uint32_t beepUntilMs;  // 0 = kein Beep aktiv
+    time_t   alarmEpoch;   // Abfahrt, fuer die alarmiert wurde/wird (0 = keine)
 } audioState = {
     .volume = VOLUME_DEFAULT,
-    .snoozed = false,
-    .alarmStartTime = 0,
-    .alarmDuration = 0,
     .melodyActive = false,
-    .melodyIndex = 0
+    .melodyIndex = 0,
+    .noteEndMs = 0,
+    .beepUntilMs = 0,
+    .alarmEpoch = 0,
 };
 
-// Current alarm melody pattern
-static const uint16_t* activeMelody = nullptr;
+// Laufende Melodie (Zeiger auf {Frequenz, Dauer}-Paare)
+static const uint16_t (*activeMelody)[2] = nullptr;
 static size_t activeMelodyLength = 0;
+
+// =====================================================================
+// Forward Declarations for Helper Functions
+// =====================================================================
+
+static void startTone(uint16_t frequency);
+static void stopTone();
+static void playNextMelodyNote();
+static void endAlarm(bool dismissed);
 
 // =====================================================================
 // Public Functions (High-Level Structure)
@@ -47,34 +74,81 @@ bool audioInit() {
     return true; // Always succeed on ESP8266
 }
 
-void audioCheckAlarm(const AppContext& ctx) {
-    // If alarm is enabled and conditions met, start alarm
-    // Uses ctx.alertEnabled, ctx.buzzerSnoozed, departures from system
-    // Sets alarmState and updates ctx.buzzerRinging
+void audioCheckAlarm(const AppContext& settings) {
+    if (!settings.alertEnabled || ctx.buzzerRinging) return;
+
+    // Naechste (frueheste) Abfahrt innerhalb des Vorlaufs suchen; die Liste
+    // ist nach Abfahrtszeit sortiert, deshalb genuegt der erste Treffer.
+    const time_t now = time(nullptr);
+    for (const Departure& d : efaDepartures()) {
+        const long sec = static_cast<long>(d.departureEpoch - now);
+        if (sec > static_cast<long>(settings.alertOffsetMin) * 60L) break;
+        if (sec < 0) continue; // bereits abgefahren
+        if (d.departureEpoch == audioState.alarmEpoch) continue; // schon gelaufen
+
+        // Alarm starten: Muster loopt bis Snooze oder Abfahrt erreicht ist
+        audioState.alarmEpoch    = d.departureEpoch;
+        activeMelody             = ALARM_PATTERN;
+        activeMelodyLength       = ALARM_PATTERN_LEN;
+        audioState.melodyActive  = true;
+        audioState.melodyIndex   = 0;
+        ctx.buzzerSnoozed        = false;
+        ctx.buzzerRinging        = true;
+        playNextMelodyNote();
+        return;
+    }
 }
 
 void audioSnooze() {
-    // Stop current tone
-    // Set snoozed flag
-    // Schedule resume if needed
+    // Snooze = Dismiss: der Alarm fuer DIESE Abfahrt ist beendet (alarmEpoch
+    // bleibt als Merker gesetzt, kein erneutes Anspringen)
+    endAlarm(true);
 }
 
 void audioUpdate() {
-    // Check if alarm duration has elapsed
-    // Stop tone if complete
-    // Advance melody if active
-    // Update ctx.buzzerRinging
+    const uint32_t now = millis();
+
+    // 1) Beep abgelaufen -> Ton aus (sofern keine Melodie/Alarm laeuft)
+    if (audioState.beepUntilMs != 0 &&
+        static_cast<int32_t>(now - audioState.beepUntilMs) >= 0) {
+        audioState.beepUntilMs = 0;
+        if (!audioState.melodyActive) stopTone();
+    }
+
+    // 2) Alarm automatisch beenden, wenn die Abfahrt erreicht ist
+    if (ctx.buzzerRinging && time(nullptr) >= audioState.alarmEpoch) {
+        endAlarm(false);
+    }
+
+    // 3) Melodie weiterschalten, sobald die aktuelle Note abgelaufen ist
+    if (audioState.melodyActive &&
+        static_cast<int32_t>(now - audioState.noteEndMs) >= 0) {
+        if (audioState.melodyIndex >= activeMelodyLength) {
+            if (ctx.buzzerRinging) {
+                audioState.melodyIndex = 0; // Alarm: Muster von vorn
+                playNextMelodyNote();
+            } else {
+                endAlarm(false); // einmalige Melodie fertig
+            }
+        } else {
+            playNextMelodyNote();
+        }
+    }
 }
 
 void audioPlayBeep(uint16_t frequency, uint32_t duration) {
-    // Play a simple tone with given parameters
-    // Uses tone() API non-blocking where possible
-    // Respects current volume setting
+    if (ctx.buzzerRinging || audioState.melodyActive) return; // Alarm hat Vorrang
+    audioState.beepUntilMs = millis() + duration;
+    startTone(frequency);
 }
 
 void audioPlayMelody(const uint16_t pattern[][2], size_t length) {
-    // Start playing a speech melody
-    // Setup melody index and timer
+    if (ctx.buzzerRinging) return; // Alarm hat Vorrang
+    activeMelody       = pattern;
+    activeMelodyLength = length;
+    audioState.melodyActive = true;
+    audioState.melodyIndex  = 0;
+    playNextMelodyNote();
 }
 
 void audioSetVolume(uint8_t level) {
@@ -92,14 +166,41 @@ uint8_t audioGetVolume() {
 // =====================================================================
 
 static void startTone(uint16_t frequency) {
-    // Apply volume scaling (since tone() is linear)
-    // Start tone on buzzer pin
+    if (frequency == 0) {
+        stopTone();
+        return;
+    }
+    // Pro-Pin-Waveform statt tone()/analogWrite: Frequenz UND Duty (=
+    // Lautstaerke) pro Pin einstellbar; analogWriteFreq waere global und
+    // wuerde das Backlight-PWM (PIN_BL) mitverstellen.
+    const uint32_t periodUs = 1000000UL / frequency;
+    const uint32_t highUs   = periodUs * audioState.volume / VOLUME_MAX;
+    stopTone();
+    startWaveform(PIN_BUZZER, highUs, periodUs - highUs);
 }
 
 static void stopTone() {
-    // Stop current tone
+    stopWaveform(PIN_BUZZER);
 }
 
 static void playNextMelodyNote() {
-    // Advance melody index, play note if valid
+    if (!audioState.melodyActive ||
+        audioState.melodyIndex >= activeMelodyLength) {
+        return;
+    }
+    const uint16_t* note = activeMelody[audioState.melodyIndex];
+    ++audioState.melodyIndex;
+    if (note[0] == 0) stopTone(); // Pause
+    else              startTone(note[0]);
+    audioState.noteEndMs = millis() + note[1];
+}
+
+static void endAlarm(bool dismissed) {
+    stopTone();
+    audioState.melodyActive = false;
+    audioState.beepUntilMs  = 0;
+    if (ctx.buzzerRinging) {
+        ctx.buzzerRinging = false;
+        ctx.buzzerSnoozed = dismissed;
+    }
 }
