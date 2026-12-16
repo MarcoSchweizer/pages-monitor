@@ -9,6 +9,7 @@ extern AppContext ctx;
 namespace {
 
 constexpr char     SETTINGS_PATH[]  = "/settings.bin";
+constexpr char     SETTINGS_TMP_PATH[] = "/settings.tmp";
 constexpr uint32_t SETTINGS_MAGIC   = 0xCA7C1701UL;
 constexpr uint16_t SETTINGS_VERSION = 1;
 
@@ -100,7 +101,7 @@ void settingsSave(const AppContext& srcCtx) {
   out.checksum     = calcChecksum(out);
 
   // Atomares Schreiben via Temp-Datei schützt vor Datenverlust bei Stromausfall
-  File f = LittleFS.open("/settings.tmp", "w");
+  File f = LittleFS.open(SETTINGS_TMP_PATH, "w");
   if (!f) {
     Serial.println("[CFG] Speichern fehlgeschlagen (open)");
     return;
@@ -110,11 +111,13 @@ void settingsSave(const AppContext& srcCtx) {
   f.close();
 
   if (written != sizeof(out)) {
-    LittleFS.remove("/settings.tmp");
+    LittleFS.remove(SETTINGS_TMP_PATH);
     Serial.println("[CFG] Speichern unvollstaendig");
     return;
   }
 
   LittleFS.remove(SETTINGS_PATH);
-  LittleFS.rename("/settings.tmp", SETTINGS_PATH);
+  if (!LittleFS.rename(SETTINGS_TMP_PATH, SETTINGS_PATH)) {
+    Serial.println("[CFG] Speichern fehlgeschlagen (rename)");
+  }
 }

@@ -29,8 +29,8 @@ void setup() {
 void loop() {
   switch (state) {
     case SystemState::INIT:
-      if (error & (GPIO_ERR | DISPLAY_ERR)) state = SystemState::SYS_ERROR;
-      else                                  state = SystemState::CONNECTING;
+      if (error & (GPIO_ERR | DISPLAY_ERR | SYS_ERR)) state = SystemState::SYS_ERROR;
+      else                                            state = SystemState::CONNECTING;
       break;
 
     case SystemState::CHECK_OTA:
