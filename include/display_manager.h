@@ -20,8 +20,8 @@ constexpr uint16_t COL_MAGENTA  = 0xF81F;
 constexpr uint16_t COL_HIGHLIGHT = 0x1905; // dunkles Grau (aktive Checklisten-Zeile)
 
 bool displayInit();                                    // SPI + ST7789 + Startbildschirm
-void displaySetPower(bool on);                         // Backlight aus/ein (PIN_BL)
-void displayApplyBrightness(int ldrRaw, float factor); // LDR-Wert + Faktor -> Dimmen
+void displaySetPower(bool powerOn);                    // Backlight aus/ein (PIN_BL)
+void displayApplyBrightness(int ldrRaw, float factor); // LDR + Faktor -> PWM-Duty
 void displayRenderActivePage(const AppContext& ctx);   // wählt Main-Board oder Settings-Menü
 void displayShowStatus(const char* title, const char* sub); // Lade-/Statusbild
 void displayShowError(ErrorCode error);                // gesetzte ErrorFlags als Text

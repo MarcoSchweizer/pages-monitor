@@ -51,7 +51,7 @@ void enterLightSleep() {
     sleepState.lastPowerUpdate = millis();
     
     // Disable display backlight
-    setDisplayPower(false);
+    displaySetPower(false);
     
     // Configure wake sources
     configureWakeSources();
@@ -60,7 +60,7 @@ void enterLightSleep() {
     // System will wake on interrupt or RTC timeout
     
     // After wake: restore display power and continue
-    setDisplayPower(true);
+    displaySetPower(true);
 }
 
 void enterDeepSleep(uint32_t wakeDurationMs) {
@@ -89,7 +89,7 @@ void updatePowerState(AppContext& ctx) {
     
     // Check if display should be powered down
     if (shouldPowerOffDisplay(ctx)) {
-        setDisplayPower(false);
+        displaySetPower(false);
         ctx.displayOn = false;
     } else {
         ctx.displayOn = true;

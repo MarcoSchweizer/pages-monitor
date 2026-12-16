@@ -44,8 +44,8 @@ public:
 LGFX tft;
 
 bool displayInit() {
-  pinMode(PIN_BL, OUTPUT);            // Backlight an
-  digitalWrite(PIN_BL, HIGH);
+  analogWriteRange(BL_PWM_MAX);       // Duty-Skala fixieren (core-abhaengiger Default)
+  analogWrite(PIN_BL, BL_PWM_MAX);    // Backlight an (Splash hell)
 
   tft.init();
   pinMode(PIN_GPIO12_FREE, OUTPUT);   // GPIO12 nach SPI-Init freigeben (HW-MISO)
@@ -60,12 +60,36 @@ bool displayInit() {
   return true;
 }
 
-void displaySetPower(bool on) {
-  // TODO(Level 3): Backlight PIN_BL schalten (on ? HIGH : LOW)
+// =====================================================================
+// Backlight & Dimmen (PIN_BL/GPIO5: PWM via analogWrite)
+// =====================================================================
+static bool blPower    = true;       // displaySetPower-Zustand (LIGHT_SLEEP schaltet ab)
+static int  wantedDuty = BL_PWM_MAX; // Ziel-Duty aus displayApplyBrightness
+
+static void blApply() { analogWrite(PIN_BL, blPower ? wantedDuty : 0); }
+
+void displaySetPower(bool powerOn) {
+  if (blPower == powerOn) return;
+  blPower = powerOn;
+  blApply();
 }
 
 void displayApplyBrightness(int ldrRaw, float factor) {
-  // TODO(Level 3): LDR-Rohwert + Faktor -> PWM-Dimming
+  // Sanfte Rampe: unter DARK aus, oberhalb LIGHT voll, dazwischen linear.
+  // Der Nutzer-Faktor skaliert das Ergebnis (0.0 = aus, 1.0 = volle Rampe).
+  int duty = 0;
+  if (ldrRaw >= LDR_LIGHT_THRESHOLD) {
+    duty = BL_PWM_MAX;
+  } else if (ldrRaw > LDR_DARK_THRESHOLD) {
+    duty = (ldrRaw - LDR_DARK_THRESHOLD) * BL_PWM_MAX /
+           (LDR_LIGHT_THRESHOLD - LDR_DARK_THRESHOLD);
+  }
+  duty = static_cast<int>(duty * factor);
+
+  if (duty != wantedDuty) {  // nur bei Aenderung schreiben (jede Loop-Iteration)
+    wantedDuty = duty;
+    blApply();
+  }
 }
 
 // =====================================================================

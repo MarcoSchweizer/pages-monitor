@@ -101,15 +101,6 @@ uint8_t readLdrScaled();
 bool shouldEnterSleep(const AppContext& ctx);
 
 /**
- * Set display power state
- * - Controls GPIO16 for backlight power
- * - Turns on/off display power circuit
- *
- * @param on true to power on, false to power off
- */
-void setDisplayPower(bool on);
-
-/**
  * Check if buzzer is currently active (producing sound)
  * - Used for UI feedback and collision avoidance
  *

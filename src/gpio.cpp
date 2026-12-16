@@ -169,12 +169,6 @@ bool shouldEnterSleep(const AppContext& ctx) {
     return false;
 }
 
-void setDisplayPower(bool on) {
-    // Control GPIO16
-    // Additional power sequencing if needed
-    digitalWrite(PIN_BL, on ? HIGH : LOW);
-}
-
 bool isBuzzerActive() {
     // Return buzzerActive flag
     return buzzerActive;
