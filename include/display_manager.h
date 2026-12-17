@@ -21,6 +21,13 @@ constexpr uint16_t COL_MAGENTA  = 0xF81F;
 constexpr uint16_t COL_GREY     = 0xC618; // helles Grau (sekundaere Werte, Hinweise)
 constexpr uint16_t COL_HIGHLIGHT = 0x1905; // dunkles Grau (aktive Checklisten-Zeile)
 
+// DFI-Palette des Abfahrts-Boards (Referenz: main-Branch)
+constexpr uint16_t COL_DFI_BG      = 0x18EB; // tiefes DFI-Dunkelblau (Board-Hintergrund)
+constexpr uint16_t COL_DFI_DIVIDER = 0x5B33; // Trennlinie zwischen den Zeilen
+constexpr uint16_t COL_BUS_BLUE    = 0x03B9; // VVS Bus-Blau (Linien-Badge)
+constexpr uint16_t COL_S2_RED      = 0xE8E4; // VVS S-Bahn-Rot (Linien-Badge)
+constexpr uint16_t COL_LIVE_GRN    = 0x6F53; // Echtzeit-Gruen (Abfahrt < 5 min)
+
 bool displayInit();                                    // SPI + ST7789 + Startbildschirm
 void displaySetPower(bool powerOn);                    // Backlight aus/ein (PIN_BL)
 void displayApplyBrightness(int ldrRaw, float factor); // LDR + Faktor -> PWM-Duty

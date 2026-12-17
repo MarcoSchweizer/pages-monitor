@@ -83,14 +83,16 @@ const StationConfig STATIONS[] = {
 constexpr size_t NUM_STATIONS = sizeof(STATIONS) / sizeof(STATIONS[0]);
 
 // Anzeige & Abfrage-Parameter (Fetch-Takt: FETCH_PERIOD_MS in gpio.h)
-constexpr int  MAX_DEPARTURES    = 4;
+constexpr int  MAX_DEPARTURES    = 3;  // 3 Zeilen a 48 px unter der 22px-Kopfzeile
 constexpr int  FETCH_LIMIT       = 6;
 constexpr int  MAX_MINUTES_AHEAD = 90;
 
-// Verspaetungs-Hervorhebung auf dem Board (Level 3): die Minutenzahl einer
-// Echtzeit-Abfahrt faerbt sich ab den Schwellen orange bzw. rot
+// Minuten-Hervorhebung auf dem Board (Level 3 + Referenz-Design): die Zahl
+// einer Echtzeit-Abfahrt faerbt sich ab den Schwellen orange bzw. rot,
+// puenktliche Echtzeit-Abfahrten ab LIVE_SOON_MIN gruen
 constexpr int DELAY_ORANGE_MIN = 3; // ab +3 min orange
 constexpr int DELAY_RED_MIN    = 5; // ab +5 min rot
+constexpr int LIVE_SOON_MIN    = 5; // ab 5 min vor Abfahrt gruen
 
 // =====================================================================
 // ZEIT (NTP & Zeitzone)

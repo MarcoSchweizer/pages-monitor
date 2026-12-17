@@ -106,9 +106,13 @@ void displayApplyBrightness(int ldrRaw, float factor) {
 namespace {
 
 constexpr int BOARD_ROW_Y0  = 26;   // erste Abfahrtszeile unter der Kopfzeile
-constexpr int BOARD_ROW_H   = 34;   // bis zu 4 Zeilen: 26 + 4*34 = 162 <= 170
-constexpr int BOARD_ICON_X  = 58;
-constexpr int BOARD_DEST_X  = 80;   // Ziel, 13 Zeichen breit (Default-Font)
+constexpr int BOARD_ROW_H   = 48;   // 3 Zeilen: 26 + 3*48 = 170 (Displayhoehe)
+constexpr int BOARD_BADGE_X = 8;    // Linien-Badge (abgerundet, Referenz-Design)
+constexpr int BOARD_BADGE_Y = 6;    // Badge-Rand innerhalb der Zeile
+constexpr int BOARD_BADGE_W = 58;
+constexpr int BOARD_BADGE_H = 36;
+constexpr int BOARD_DEST_X  = 76;   // Ziel hinter dem Badge (DejaVu18)
+constexpr int BOARD_DEST_W  = 152;  // Zielbreite bis zu den Live-Wellen
 
 constexpr int      HEADER_H  = 22;     // Hoehe der Kopfzeile (BOARD_ROW_Y0 ist 26)
 constexpr uint16_t HEADER_BG = 0x1947; // dezentes Dunkelblau-Grau (oder COL_HIGHLIGHT)
@@ -120,14 +124,23 @@ bool isSbahn(const String& line) {
   return line.length() > 0 && (line[0] == 'S' || line[0] == 's');
 }
 
-void drawDestTruncated(const String& dest, int x, int y) {
-  // Default-Font: 6 px Vorschub pro Zeichen * TextSize 2 -> 13 Zeichen passen
+void drawDestTruncated(const String& dest, int x, int y, int maxW) {
+  // DejaVu18: an der tatsaechlichen Breite kuerzen, ".." markiert den Schnitt
   String shown = dest;
-  if (shown.length() > 13) {
-    shown.remove(11);
+  if (tft.textWidth(shown) > maxW) {
+    while (shown.length() > 1 && tft.textWidth(shown + "..") > maxW) {
+      shown.remove(shown.length() - 1);
+    }
     shown += "..";
   }
   tft.drawString(shown, x, y);
+}
+
+void drawLiveWaves(lgfx::LGFXBase& g, int cx, int cy, uint16_t col) {
+  // Drei Bogen nach oben links (Referenz-Design): Echtzeit-Daten vorhanden
+  g.drawArc(cx, cy, 4,  5,  180, 270, col);
+  g.drawArc(cx, cy, 8,  9,  180, 270, col);
+  g.drawArc(cx, cy, 12, 13, 180, 270, col);
 }
 
 static bool boardDrawnOnce = false;
@@ -140,7 +153,7 @@ void renderBoardPage(const AppContext& ctx) {
 
   // 1) Vollbild + statische Header-Elemente nur beim ersten Betreten
   if (!boardDrawnOnce) {
-    tft.fillScreen(COL_BLACK);
+    tft.fillScreen(COL_DFI_BG);
     tft.fillRect(0, 0, tft.width(), HEADER_H, HEADER_BG);
     drawWifiIcon(tft, 8, 4, HEADER_BG);
     boardDrawnOnce = true;
@@ -170,10 +183,13 @@ void renderBoardPage(const AppContext& ctx) {
   // 4) Abfahrts-Bereich: zeilenweise aktualisieren statt fillScreen
   const std::vector<Departure>& deps = efaDepartures();
   if (deps.empty()) {
-    tft.fillRect(0, BOARD_ROW_Y0, tft.width(), tft.height() - BOARD_ROW_Y0, COL_BLACK);
+    tft.fillRect(0, BOARD_ROW_Y0, tft.width(), tft.height() - BOARD_ROW_Y0, COL_DFI_BG);
     tft.setTextDatum(lgfx::textdatum::middle_center);
-    tft.setTextColor(COL_RED, COL_BLACK);
+    tft.setFont(&fonts::DejaVu18);
+    tft.setTextColor(COL_RED);
     tft.drawString("Keine Abfahrten", tft.width() / 2, tft.height() / 2 + 10);
+    tft.setFont(&fonts::Font0);
+    tft.setTextDatum(lgfx::textdatum::top_left);
     return;
   }
 
@@ -183,37 +199,72 @@ void renderBoardPage(const AppContext& ctx) {
   for (uint8_t i = 0; i < MAX_DEPARTURES; ++i) {
     const int y = BOARD_ROW_Y0 + i * BOARD_ROW_H;
     // Nur diese eine Zeile loeschen -> kaum sichtbares Flackern
-    tft.fillRect(0, y, tft.width(), BOARD_ROW_H, COL_BLACK);
+    tft.fillRect(0, y, tft.width(), BOARD_ROW_H, COL_DFI_BG);
+    if (i < MAX_DEPARTURES - 1) { // Trennlinie, auch wenn die Zeile leer bleibt
+      tft.drawFastHLine(0, y + BOARD_ROW_H - 1, tft.width(), COL_DFI_DIVIDER);
+    }
 
     if (i >= count) continue; // Alte Zeile leer lassen, falls weniger Abfahrten
 
     const Departure& d = deps[i];
 
-    // Linien-Badge + Fahrzeug-Icon
-    const uint16_t badgeCol = isSbahn(d.line) ? COL_RED : COL_BLUE;
-    tft.setTextColor(badgeCol, COL_BLACK);
-    tft.drawString(d.line, 8, y);
-    if (isSbahn(d.line)) drawTrainIcon(tft, BOARD_ICON_X, y + 2, COL_BLACK, badgeCol);
-    else                 drawBusIcon(tft, BOARD_ICON_X, y + 2, COL_BLACK, badgeCol);
+    // 1) Linien-Badge (S-Bahn rot, Bus blau) mit weisser Liniennummer
+    const uint16_t badgeCol = isSbahn(d.line) ? COL_S2_RED : COL_BUS_BLUE;
+    tft.fillRoundRect(BOARD_BADGE_X, y + BOARD_BADGE_Y,
+                      BOARD_BADGE_W, BOARD_BADGE_H, 7, badgeCol);
+    tft.setFont(&fonts::FreeSansBold12pt7b);
+    tft.setTextColor(COL_WHITE);
+    if (isSbahn(d.line)) {
+      tft.setTextDatum(lgfx::textdatum::middle_center);
+      tft.drawString(d.line, BOARD_BADGE_X + BOARD_BADGE_W / 2,
+                     y + BOARD_BADGE_Y + BOARD_BADGE_H / 2);
+    } else {
+      tft.setTextDatum(lgfx::textdatum::middle_left);
+      tft.drawString(d.line, BOARD_BADGE_X + 6,
+                     y + BOARD_BADGE_Y + BOARD_BADGE_H / 2);
+      drawBusIcon(tft, BOARD_BADGE_X + BOARD_BADGE_W - 18,
+                  y + BOARD_BADGE_Y + 11, badgeCol, COL_WHITE);
+    }
 
-    // Ziel
-    tft.setTextColor(COL_WHITE, COL_BLACK);
-    drawDestTruncated(d.destination, BOARD_DEST_X, y);
+    // 2) Zielhaltestelle (DejaVu18, inkl. ae/oe/ue/SS)
+    tft.setTextDatum(lgfx::textdatum::middle_left);
+    tft.setFont(&fonts::DejaVu18);
+    tft.setTextColor(COL_WHITE);
+    drawDestTruncated(d.destination, BOARD_DEST_X, y + BOARD_ROW_H / 2,
+                      BOARD_DEST_W);
 
-    // Minuten rechtsbuendig
+    // 3) Minuten rechts: Zahl + "min" (Referenz-Layout), Live-Wellen bei
+    //    Echtzeit; Verzoegerung orange/rot hat Vorrang vor Live-Gruen
     long minutes = static_cast<long>(d.departureEpoch - now) / 60;
     if (minutes < 0) minutes = 0;
-    tft.setTextDatum(lgfx::textdatum::top_right);
-    uint16_t minuteCol = COL_WHITE;
+    if (minutes > MAX_MINUTES_AHEAD) minutes = MAX_MINUTES_AHEAD; // Anzeige-Cap
+    uint16_t timeCol = COL_WHITE;
     if (d.isRealtime) {
-      if      (d.delayMin >= DELAY_RED_MIN)    minuteCol = COL_RED;
-      else if (d.delayMin >= DELAY_ORANGE_MIN) minuteCol = COL_ORANGE;
-      else                                     minuteCol = COL_YELLOW;
+      if      (d.delayMin >= DELAY_RED_MIN)    timeCol = COL_RED;
+      else if (d.delayMin >= DELAY_ORANGE_MIN) timeCol = COL_ORANGE;
+      else if (minutes <= LIVE_SOON_MIN)       timeCol = COL_LIVE_GRN;
+      else                                     timeCol = COL_YELLOW;
     }
-    tft.setTextColor(minuteCol, COL_BLACK);
-    tft.drawString(String(minutes), tft.width() - 8, y);
+    tft.setTextColor(timeCol);
+    tft.setTextDatum(lgfx::textdatum::bottom_right);
+    tft.setFont(&fonts::FreeSans9pt7b);
+    tft.drawString("min", tft.width() - 8, y + BOARD_ROW_H / 2 + 11);
+
+    char minBuf[4];
+    snprintf(minBuf, sizeof(minBuf), "%ld", minutes);
+    tft.setFont(&fonts::FreeSansBold12pt7b);
+    const int numRightX = tft.width() - 42;
+    tft.drawString(minBuf, numRightX, y + BOARD_ROW_H / 2 + 12);
+
+    if (d.isRealtime) {
+      drawLiveWaves(tft, numRightX - tft.textWidth(minBuf) - 2,
+                    y + BOARD_ROW_H / 2 - 2, timeCol);
+    }
     tft.setTextDatum(lgfx::textdatum::top_left);
   }
+
+  tft.setFont(&fonts::Font0); // Default-Font zurueck (Menue/Statusseiten)
+  tft.setTextDatum(lgfx::textdatum::top_left);
 }
 
 // Untermenü-Pfeil als gefuelltes Dreieck (Default-Font hat kein "►"-Glyph)
