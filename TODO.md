@@ -6,17 +6,17 @@
       ohne LDR und liest „dunkel" (< 200) → Backlight-Duty 0. Fix: `LDR_PRESENT =
       false` in `config.h` (Bypass meldet fest „hell"); nach dem Anschließen des
       LDR auf `true` stellen.
-- [ ] Doubleclick funktioniert nicht → Firmware-Seite geprüft (FSM-Logik,
-      Timings 40/500/3000/200 ms, volatile-ISR-Flags): unauffällig.
-      Isolationstest: Onboard-FLASH-Taster nutzen (liegt parallel auf GPIO0) —
-      geht die Geste damit, liegt es am externen Taster (4-Bein-Taster: Beine
-      derselben Seite sind intern verbunden → **diagonal** anschließen!).
-      Hinweis: SHORT feuert bewusst erst 500 ms nach dem Loslassen
-      (Doppelklick-Fenster) — fühlt sich „träge" an, ist aber by design.
-- [ ] Scrollen im Menü geht nicht → gleicher Ursachenkreis wie Doubleclick;
-      dazu kam: Display war durch den floatenden A0 komplett schwarz — die
-      Menü-Bedienung war optisch gar nicht prüfbar. Erst nach Reflash mit
-      Bypass erneut testen (SHORT scrollt nach den 500 ms).
+- [x] Doubleclick funktioniert nicht → Ursache gefunden (Diagnose-Build
+      `gestureRecognition`): die Wert-Ramp überschrieb frische DOUBLE-Gesten —
+      der DOUBLE-Zweig setzte `btnLongFired`, und die Repeat-Bedingung griff
+      wegen veraltetem `btnLastRepeatMs` noch im selben FSM-Aufruf. Fix:
+      `btnRampActive`-Flag (Ramp nur nach gefeuertem LONG_PRESS). Dazu
+      Long-Schwelle 3000 → 600 ms und Enum `LONG_PRESS_3S` → `LONG_PRESS`.
+      Verifiziert am Board (Tag `gestures-verified`), gemerged nach `dev`.
+- [ ] Scrollen im Menü geht nicht → vermutlich reines Anzeigeproblem: das
+      Display war durch den floatenden A0 komplett schwarz — die Menü-Bedienung
+      war optisch gar nicht prüfbar. Nach dem dev-Flash erneut testen
+      (SHORT scrollt nach den 500 ms Doppelklick-Fenster).
 - [ ] Grafiken hässlich
 - [x] Ton wenn Tastengesture erkannt (short, double, long) → zentral in
       `handleUiInput()` (`ui_controller.cpp`): SHORT = `SOUND_CLICK`,

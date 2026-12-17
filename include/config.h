@@ -103,7 +103,7 @@ constexpr const char* TZ_INFO = "CET-1CEST,M3.5.0,M10.5.0/3";
 // =====================================================================
 // OTA (GitLab Generic Package Registry)
 // =====================================================================
-#define FIRMWARE_VERSION "1.1.0"
+#define FIRMWARE_VERSION "1.2.0"
 
 // Paketname in der GitLab Registry; per build_flag -D OTA_PACKAGE=... aus
 // platformio.ini überschrieben (firmware/firmware_dev).
