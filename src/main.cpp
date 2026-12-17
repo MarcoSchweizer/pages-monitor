@@ -1,129 +1,87 @@
+// =====================================================================
+// gestureRecognition - Diagnose-Build: NUR der Taster wird eingelesen
+// und seriell ausgegeben. Display/Audio/Netz/Settings bleiben unangerufen.
+//
+// Ziel: Rohe Klick-Impulse (Dauer, Pause zwischen den Klicks) gegen die
+// erkannten Gesten zu halten, um das Doppelklick-Problem einzugrenzen:
+//   - Pause UP->DOWN > BUTTON_DOUBLE_PRESS_MS  -> Fenster zu knapp
+//   - Impulsdauer < BUTTON_DEBOUNCE_MS         -> Klick wird verschluckt
+// =====================================================================
 #include <Arduino.h>
-#include "types.h"
+
 #include "gpio.h"
-#include "audio.h"
-#include "display_manager.h"
-#include "net_manager.h"
-#include "ota_manager.h"
-#include "efa_client.h"
-#include "ui_controller.h"
-#include "settings.h"
-#include "sleep_manager.h"
-#include "boot_check.h"
 
-ErrorCode   error = NO_ERR;
-SystemState state;
-AppContext   ctx;
+namespace {
 
-// Zaehler fuer sichtbare WLAN-Retrys im CONNECTING-State (0 = erster Versuch)
-static uint8_t wifiRetryCount = 0;
+bool     lastRaw    = false;
+uint32_t lastDownMs = 0;
+uint32_t lastUpMs   = 0;
 
-// Start-Melodie nur einmal, beim ersten IDLE-Betreten: audioUpdate schaltet
-// dort die Noten weiter - in den blockierenden Boot-States (OTA-Check, Fetch)
-// wuerde die Melodie stocken
-static bool startupJinglePlayed = false;
+void printRawEdge(bool pressed, uint32_t now) {
+    if (pressed) {
+        Serial.printf("[RAW ] DOWN @ %6lu ms", (unsigned long)now);
+        if (lastUpMs != 0) {
+            Serial.printf("  (Pause seit UP: %lu ms)",
+                          (unsigned long)(now - lastUpMs));
+        }
+        lastDownMs = now;
+    } else {
+        Serial.printf("[RAW ] UP   @ %6lu ms  (Dauer: %lu ms)",
+                      (unsigned long)now,
+                      (unsigned long)(now - lastDownMs));
+        lastUpMs = now;
+    }
+    Serial.println();
+}
+
+void printGesture(ButtonGesture gesture) {
+    switch (gesture) {
+        case ButtonGesture::SHORT_PRESS:
+            Serial.println(F("[GEST] SHORT_PRESS"));
+            break;
+        case ButtonGesture::DOUBLE_PRESS:
+            Serial.println(F("[GEST] DOUBLE_PRESS"));
+            break;
+        case ButtonGesture::LONG_PRESS_3S:
+            Serial.println(F("[GEST] LONG_PRESS_3S"));
+            break;
+        case ButtonGesture::LONG_PRESS_REPEAT:
+            Serial.println(F("[GEST] LONG_PRESS_REPEAT"));
+            break;
+        default:
+            break;
+    }
+}
+
+} // namespace
 
 void setup() {
-  Serial.begin(115200);
-
-  timersInit();
-  state = SystemState::INIT;
+    Serial.begin(115200);
+    delay(100);
+    Serial.println();
+    Serial.println(F("=== gestureRecognition: Button-Diagnose ==="));
+    Serial.printf("Schwellen: Debounce=%lu ms, Doppelklick-Fenster=%lu ms, "
+                  "Long=%lu ms\n",
+                  (unsigned long)BUTTON_DEBOUNCE_MS,
+                  (unsigned long)BUTTON_DOUBLE_PRESS_MS,
+                  (unsigned long)BUTTON_LONG_PRESS_MS);
+    Serial.println(F("Taster an GPIO0/D3 gegen GND. Testfolge: Einzelklick,"));
+    Serial.println(F("Doppelklick schnell, Doppelklick langsam, 3 s halten."));
+    if (!gpioInit()) {
+        Serial.println(F("gpioInit fehlgeschlagen"));
+    }
 }
 
 void loop() {
-  switch (state) {
-    case SystemState::INIT:
-      error |= bootCheckRun();
-      if (error & (GPIO_ERR | DISPLAY_ERR | SYS_ERR)) state = SystemState::SYS_ERROR;
-      else if (error & (WIFI_ERR | TIME_ERR))         state = SystemState::CONNECTING;
-      else                                            state = SystemState::CHECK_OTA;
-      break;
+    const uint32_t now = millis();
 
-    case SystemState::CHECK_OTA:
-      if (otaCheckAvailable()) state = SystemState::PERFORM_UPDATE;
-      else                     state = SystemState::FETCH_DISPLAY;
-      break;
-
-    case SystemState::PERFORM_UPDATE:
-      displayShowStatus("OTA", "Update wird heruntergeladen");
-      otaPerformUpdate();
-      error |= OTA_ERR;
-      state = SystemState::IDLE;
-      break;
-
-    case SystemState::FETCH_DISPLAY:
-      if (efaFetchDepartures()) {
-        displayApplyBrightness(readLdrRaw(), ctx.brightnessFactor);
-        displayRenderActivePage(ctx);
-        state = SystemState::IDLE;
-      } else {
-        error |= EFA_ERR;
-        state = SystemState::IDLE;
-      }
-      break;
-
-    case SystemState::IDLE:
-      // 1. UI & Audio haben immer höchste Priorität (nicht-blockierend)
-      if (!startupJinglePlayed) {
-        startupJinglePlayed = true;
-        audioPlaySound(SOUND_START); // Level 4: kleine Start-Melodie
-      }
-      {
-        const ButtonGesture gesture = pollButtonGesture();
-        if (handleUiInput(gesture, ctx)) renderActivePage(ctx); // nur bei Änderung
-      }
-      if (checkUiTimeout(ctx)) renderActivePage(ctx); // Auto-Rueckkehr sichtbar machen
-      audioCheckAlarm(ctx); // Countdown-Übergänge auch zwischen den Fetches
-      audioUpdate();
-      displayApplyBrightness(readLdrRaw(), ctx.brightnessFactor);
-
-      // 2. Hintergrund-Tasks (OTA, EFA, Sleep) nur starten, wenn UI frei ist
-      if (!uiIsBusy(ctx)) {
-        if (ctx.refreshRequested) {  // SHORT auf Board: manueller Daten-Refresh
-          ctx.refreshRequested = false;
-          state = wifiIsConnected() ? SystemState::FETCH_DISPLAY
-                                    : SystemState::CONNECTING;
-        }
-        else if (!wifiIsConnected())             state = SystemState::CONNECTING;
-        else if (takeOtaDueFlag())               state = SystemState::CHECK_OTA;
-        else if (takeFetchDueFlag())             state = SystemState::FETCH_DISPLAY;
-        else if (shouldEnterLightSleep(ctx))     state = SystemState::LIGHT_SLEEP;
-      }
-      break;
-
-    case SystemState::LIGHT_SLEEP:
-      // Sequenz (Display, Funk, Wake-Quellen) besitzt sleep_manager
-      enterLightSleep();  // wacht bei Tasterdruck, 06:00 oder Raumlicht auf
-      ctx.lastInteractionMs = millis(); // Weck-Taster zaehlt als Interaktion
-      state = SystemState::FETCH_DISPLAY;
-      break;
-
-    case SystemState::CONNECTING: {
-      IPAddress ip;
-      displayShowStatus("WLAN", "verbinde...");
-      if (wifiConnect(WIFI_CONNECT_TIMEOUT_S * 1000, &ip) && timeSync()) {
-        error &= ~WIFI_ERR;
-        wifiRetryCount = 0;
-        const String ipStr = ip.toString();
-        displayShowStatus("WLAN", ipStr.c_str());
-        state = SystemState::CHECK_OTA;
-      } else {
-        // Fehlversuch sichtbar halten (mit Versuchsnummer), dann erneut
-        error |= WIFI_ERR;
-        ++wifiRetryCount;
-        const String msg = "fehlgeschlagen (" + String(wifiRetryCount) + ")";
-        displayShowStatus("WLAN", msg.c_str());
-        delay(2000); // bewusst blockierend: Fehlerbild soll lesbar bleiben
-      }
-      break;
+    // Rohe Pin-Flanken mit Zeitstempel (unabhaengig von der FSM-Entprellung)
+    const bool pressed = readButtonState();
+    if (pressed != lastRaw) {
+        lastRaw = pressed;
+        printRawEdge(pressed, now);
     }
 
-    case SystemState::SYS_ERROR:
-    default:
-      // Fehlerbild bleibt stehen (displayShowError zeichnet nur bei
-      // Aenderung neu); Kurzdruck startet das Kit neu
-      displayShowError(error);
-      if (readButtonGesture() == ButtonGesture::SHORT_PRESS) ESP.restart();
-      break;
-  }
+    // Erkannte Gesten aus der FSM
+    printGesture(readButtonGesture());
 }
