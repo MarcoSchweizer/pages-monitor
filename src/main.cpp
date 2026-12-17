@@ -31,6 +31,12 @@ void setup() {
 }
 
 void loop() {
+  // Audio-Service in JEDEM State (nicht-blockierend): der Boot-Beep endet so
+  // nach 80 ms auch waehrend INIT/CHECK_OTA, und Tone stocken nirgends. In
+  // blockierenden Calls (Fetch/OTA) laeuft es bewusst nicht - davor pausiert
+  // audioPauseTone() den Ton.
+  audioUpdate();
+
   switch (state) {
     case SystemState::INIT:
       error |= bootCheckRun();
@@ -76,7 +82,6 @@ void loop() {
       }
       if (checkUiTimeout(ctx)) renderActivePage(ctx); // Auto-Rueckkehr sichtbar machen
       audioCheckAlarm(ctx); // Countdown-Übergänge auch zwischen den Fetches
-      audioUpdate();
       displayApplyBrightness(readLdrRaw(), ctx.brightnessFactor);
 
       // 2. Hintergrund-Tasks (OTA, EFA, Sleep) nur starten, wenn UI frei ist

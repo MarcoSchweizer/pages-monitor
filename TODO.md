@@ -2,6 +2,7 @@
 
 ## Code
 
+- [ ] Werte erst beim Speciehrn in den NVM schreiben
 - [x] BL falsch angesteuert (da kein LDR dran?) → Ursache bestätigt: A0 flottet
       ohne LDR und liest „dunkel" (< 200) → Backlight-Duty 0. Fix: `LDR_PRESENT =
       false` in `config.h` (Bypass meldet fest „hell"); nach dem Anschließen des
@@ -17,16 +18,19 @@
       Display war durch den floatenden A0 komplett schwarz — die Menü-Bedienung
       war optisch gar nicht prüfbar. Nach dem dev-Flash erneut testen
       (SHORT scrollt nach den 500 ms Doppelklick-Fenster).
-- [ ] Grafiken hässlich
-- [ ] Audio klingt schrill und lässt sich nicht stoppen → Ursache: `audioUpdate()`
-      läuft nur im IDLE — während der blockierenden Fetches (2 Stationen × TLS,
-      Sekunden!) dröhnt der laufende Ton durch (50-ms-Click vor manuellem
-      Refresh bzw. die aktuelle 2000-Hz-Alarm-Note). Fix: `audioPauseTone()`
-      (neu) wird im FETCH_DISPLAY vor `efaFetchDepartures()` aufgerufen — Ton
-      aus, Melodie/Beep-Zustand bleibt erhalten und läuft danach weiter.
-      Falls es weiterhin schrill klingt: Alarm-Frequenzen (2000/1200 Hz)
-      entschärfen. Offen (UX-Frage): Alarm klingelt im Menü weiter, SHORT
-      scrollt dort nur — Snooze aus Menü-Seiten heraus klären.
+- [ ] Grafiken hässlich (s bahn, hase, schrift, ..)
+- [ ] Audio (Feldbericht Runde 2): Boot-Beep dröhnte die ganze Init —
+      Ursache: `audioUpdate()` lief nur im IDLE, der Beep endete erst am
+      Fetch-Start. Fix: `audioUpdate()` läuft jetzt loop-weit (jeder State).
+      "Zweiter Ton, stoppt nicht" = Alarm-Muster: (a) Snooze galt nur für DIE
+      eine Abfahrt — stand die nächste schon im 4-min-Fenster, sprang der
+      Alarm sofort um. Fix: `snoozeWindowActive` — nach Snooze Ruhe, bis
+      keine Abfahrt mehr im Vorlauffenster steht. (b) Im Menü gibt's kein
+      Snooze (SHORT scrollt nur; LONG zurück aufs Board, erst DANN stoppt
+      SHORT den Ton). Offen (Vorschläge, warten auf Entscheidung):
+      Alarm-Indikator auf dem Board (DOUBLE-Toggle auf alertEnabled ist
+      unsichtbar!), Snooze aus Menü-Seiten, Alarm-Klang entschärfen
+      (2000/1200 Hz), Boot-Beep evtl. ganz streichen (Start-Jingle reicht).
 - [x] Crash: Exception 29 StoreProhibited in `stopWaveform_weak`
       (epc3=0x401007ba = Spin-Loop, per ELF-Disassemblierung verifiziert),
       ctx:sys, excvaddr=0x0 — mitten im BH-Fetch (HTTP 200, 24.711 Byte,

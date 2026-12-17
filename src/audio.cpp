@@ -49,6 +49,10 @@ static struct {
     .alarmEpoch = 0,
 };
 
+// Nach Snooze ruhig bleiben, bis keine Abfahrt mehr im Vorlauffenster ist
+// (sonst springt der Alarm sofort auf die naechste Verbindung um)
+static bool snoozeWindowActive = false;
+
 // Laufende Melodie (Zeiger auf {Frequenz, Dauer}-Paare)
 static const uint16_t (*activeMelody)[2] = nullptr;
 static size_t activeMelodyLength = 0;
@@ -90,9 +94,23 @@ bool audioInit() {
 void audioCheckAlarm(const AppContext& settings) {
     if (!settings.alertEnabled || ctx.buzzerRinging) return;
 
+    const time_t now = time(nullptr);
+
+    // Snooze-Ruhe: solange noch IRGENDEINE Abfahrt im Vorlauffenster steht,
+    // nicht erneut alarmieren (der Abflug der snoozed-Verbindung allein
+    // reicht nicht - die naechste steht ja oft schon im Fenster).
+    if (snoozeWindowActive) {
+        for (const Departure& d : efaDepartures()) {
+            const long sec = static_cast<long>(d.departureEpoch - now);
+            if (sec > static_cast<long>(settings.alertOffsetMin) * 60L) break;
+            if (sec < 0) continue; // bereits abgefahren
+            return; // Fenster noch belegt -> still bleiben
+        }
+        snoozeWindowActive = false; // Fenster frei -> Alarm wieder scharf
+    }
+
     // Naechste (frueheste) Abfahrt innerhalb des Vorlaufs suchen; die Liste
     // ist nach Abfahrtszeit sortiert, deshalb genuegt der erste Treffer.
-    const time_t now = time(nullptr);
     for (const Departure& d : efaDepartures()) {
         const long sec = static_cast<long>(d.departureEpoch - now);
         if (sec > static_cast<long>(settings.alertOffsetMin) * 60L) break;
@@ -233,5 +251,8 @@ static void endAlarm(bool dismissed) {
     if (ctx.buzzerRinging) {
         ctx.buzzerRinging = false;
         ctx.buzzerSnoozed = dismissed;
+    }
+    if (dismissed) {
+        snoozeWindowActive = true; // Ruhe, bis das Vorlauffenster frei ist
     }
 }
