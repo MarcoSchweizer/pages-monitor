@@ -14,6 +14,7 @@
 ErrorCode   error = NO_ERR;
 SystemState state;
 AppContext   ctx;
+ButtonGesture pendingGesture = ButtonGesture::NONE;
 
 // Zaehler fuer sichtbare WLAN-Retrys im CONNECTING-State (0 = erster Versuch)
 static uint8_t wifiRetryCount = 0;
@@ -58,13 +59,16 @@ void loop() {
       break;
 
     case SystemState::FETCH_DISPLAY:
-      audioPauseTone(); // Ton anhalten: audioUpdate kann waehrend der
-                        // blockierenden Fetches nicht laufen (kein Dauerpiepen)
+      audioPauseTone();
+      if (ctx.currentPage == UiPage::MAIN_BOARD) {
+        displaySetFetching(true);
+      }
       if (efaFetchDepartures()) {
         displayApplyBrightness(readLdrRaw(), ctx.brightnessFactor);
         displayRenderActivePage(ctx);
         state = SystemState::IDLE;
       } else {
+        displaySetFetching(false);
         error |= EFA_ERR;
         state = SystemState::IDLE;
       }

@@ -16,18 +16,18 @@ void drawTrainIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t fgC
 }
 
 void drawSettingsIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t fgCol) {
-  const int cx = x + 7;
-  const int cy = y + 7;
-  // 8 Zähne als 3x3-Quadrate im 45°-Raster um den Körper
+  const int cx = x + 11;
+  const int cy = y + 11;
+  // 8 Zaehne im 45°-Raster
   const int8_t teeth[8][2] = {
-    { 0, -5}, { 4, -4}, { 5,  0}, { 4,  4},
-    { 0,  5}, {-4,  4}, {-5,  0}, {-4, -4}
+    {  0, -8 }, {  6, -6 }, {  8,  0 }, {  6,  6 },
+    {  0,  8 }, { -6,  6 }, { -8,  0 }, { -6, -6 }
   };
   for (auto& t : teeth) {
-    g.fillRect(cx + t[0] - 1, cy + t[1] - 1, 3, 3, fgCol);
+    g.fillRect(cx + t[0] - 2, cy + t[1] - 2, 5, 5, fgCol);
   }
-  g.fillCircle(cx, cy, 4, fgCol);  // Zahnrad-Körper
-  g.fillCircle(cx, cy, 2, bgCol);  // Bohrung
+  g.fillCircle(cx, cy, 7, fgCol);  // Zahnrad-Koerper
+  g.fillCircle(cx, cy, 3, bgCol);  // Bohrung
 }
 
 void drawWifiIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t fgCol) {
@@ -47,12 +47,16 @@ void drawBuzzerIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t fg
 }
 
 void drawFirmwareIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t fgCol) {
-  g.fillEllipse(x + 4, y + 4, 1, 4, fgCol);  // Ohren
-  g.fillEllipse(x + 8, y + 4, 1, 4, fgCol);
-  g.fillCircle(x + 6, y + 11, 4, fgCol);     // Kopf
-  g.fillCircle(x + 4, y + 10, 1, bgCol);     // Augen
-  g.fillCircle(x + 8, y + 10, 1, bgCol);
-  g.fillCircle(x + 6, y + 12, 1, bgCol);     // Nase
+  g.fillEllipse(x + 28, y + 12, 4, 12, fgCol);
+  g.fillEllipse(x + 34, y + 13, 3, 11, fgCol);
+  g.fillCircle(x + 36, y + 26, 9, fgCol);
+  g.fillCircle(x + 39, y + 24, 1, bgCol);
+  g.fillCircle(x + 45, y + 27, 1, bgCol);
+  g.fillEllipse(x + 22, y + 40, 14, 11, fgCol);
+  g.fillEllipse(x + 15, y + 46, 8, 5, fgCol);
+  g.fillRoundRect(x + 18, y + 48, 12, 5, 2, fgCol);
+  g.fillRoundRect(x + 30, y + 43, 6, 10, 2, fgCol);
+  g.fillCircle(x + 7, y + 41, 5, fgCol);
 }
 
 void drawBackArrowIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t fgCol) {

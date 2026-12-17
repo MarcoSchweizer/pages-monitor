@@ -45,13 +45,18 @@ ErrorCode bootCheckRun() {
 
   ErrorCode failed = NO_ERR;
   for (uint8_t i = 0; i < BOOT_STEP_COUNT; ++i) {
-    checkItems[i].state = CheckState::RUNNING;
-    displayRenderChecklist("Initialization Checks ...", checkItems, BOOT_STEP_COUNT, i);
+    // Vor displayInit() (i == 0) ist das Display noch gar nicht initialisiert!
+    if (i > 0) {
+      checkItems[i].state = CheckState::RUNNING;
+      displayRenderChecklist("Initialization Checks ...", checkItems, BOOT_STEP_COUNT, i);
+    }
 
     const bool ok = BOOT_STEPS[i].run();
     checkItems[i].state = ok ? CheckState::PASS : CheckState::FAIL;
     if (!ok) failed |= BOOT_STEPS[i].errFlag;
 
+    // Direkt nach displayInit() (i == 0) wird hier das ERSTE Mal gezeichnet:
+    // Header-Balken + alle 7 Eintraege (Schritt 0 = PASS, Rest = PENDING)
     displayRenderChecklist("Initialization Checks ...", checkItems, BOOT_STEP_COUNT, i);
   }
   return failed;

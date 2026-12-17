@@ -44,6 +44,11 @@ public:
 };
 LGFX tft;
 
+static bool       checklistDrawnOnce  = false;
+static uint8_t    lastChecklistActive = 255;
+static uint8_t    lastChecklistCount  = 0;
+static CheckState lastChecklistStates[8]; // reicht fuer bis zu 8 Boot-Checks
+
 bool displayInit() {
   analogWriteRange(BL_PWM_MAX);       // Duty-Skala fixieren (core-abhaengiger Default)
   analogWrite(PIN_BL, BL_PWM_MAX);    // Backlight an (Splash hell)
@@ -58,6 +63,8 @@ bool displayInit() {
   tft.setTextDatum(lgfx::textdatum::middle_center);
   tft.setTextSize(2);
   tft.drawString("catch-it", tft.width() / 2, tft.height() / 2);
+
+  checklistDrawnOnce = false;
   return true;
 }
 
@@ -443,6 +450,7 @@ void renderSoftwareInfoPage() {
 } // namespace
 
 void displayRenderActivePage(const AppContext& ctx) {
+  checklistDrawnOnce = false;
   if (ctx.currentPage != UiPage::MAIN_BOARD)    boardDrawnOnce = false;
   if (ctx.currentPage != UiPage::SETTINGS_MENU) menuDrawnOnce  = false;
   if (ctx.currentPage != UiPage::FIRMWARE_INFO) fwDrawnOnce    = false;
@@ -457,6 +465,10 @@ void displayRenderActivePage(const AppContext& ctx) {
 }
 
 void displayShowStatus(const char* title, const char* sub) {
+  checklistDrawnOnce = false;
+  boardDrawnOnce     = false;
+  menuDrawnOnce      = false;
+  fwDrawnOnce        = false;
   // Lade-/Statusbild: Titel oben, optionale Info-Zeile darunter
   tft.fillScreen(COL_BLACK);
   tft.setTextColor(COL_WHITE);
@@ -499,11 +511,6 @@ static void drawCheckGlyph(lgfx::LGFXBase& g, int cx, int cy, CheckState state) 
   }
 }
 
-static bool       checklistDrawnOnce  = false;
-static uint8_t    lastChecklistActive = 255;
-static uint8_t    lastChecklistCount  = 0;
-static CheckState lastChecklistStates[8]; // reicht fuer bis zu 8 Boot-Checks
-
 static void drawChecklistRow(const CheckItem& item, uint8_t i, bool active) {
   const int y  = 26 + i * 20;
   const uint16_t bg = active ? COL_HIGHLIGHT : COL_BLACK;
@@ -519,25 +526,29 @@ static void drawChecklistRow(const CheckItem& item, uint8_t i, bool active) {
 
 void displayRenderChecklist(const char* title, const CheckItem* items,
                             uint8_t count, uint8_t activeIndex) {
-  // Vollbild + Titel nur beim ersten Aufruf (oder wenn sich die Anzahl aendert)
   if (!checklistDrawnOnce || count != lastChecklistCount) {
     tft.fillScreen(COL_BLACK);
-    tft.setTextColor(COL_WHITE);
-    tft.setTextSize(2);
-    tft.setTextDatum(lgfx::textdatum::top_left);
-    tft.drawString(title, 8, 4);
 
+    // Header-Zeile: erst Hintergrund, dann Text
+    tft.fillRect(0, 0, tft.width(), HEADER_H, HEADER_BG);
+    tft.setTextSize(2);
+    tft.setTextDatum(lgfx::textdatum::middle_left);
+    tft.setTextColor(COL_WHITE, HEADER_BG);
+    tft.drawString(title, 8, HEADER_H / 2);
+
+    // Alle Zeilen sofort zeichnen (inkl. PENDING)
     for (uint8_t i = 0; i < count; ++i) {
       drawChecklistRow(items[i], i, i == activeIndex);
       if (i < 8) lastChecklistStates[i] = items[i].state;
     }
+
     checklistDrawnOnce  = true;
     lastChecklistCount  = count;
     lastChecklistActive = activeIndex;
     return;
   }
 
-  // Danach nur die Zeilen neu zeichnen, die sich wirklich geaendert haben
+  // Danach nur noch geaenderte Zeilen (Icon / Hintergrundmarkierung) updaten
   for (uint8_t i = 0; i < count; ++i) {
     const bool stateChanged  = (i < 8 && items[i].state != lastChecklistStates[i]);
     const bool activeChanged = ((i == activeIndex) != (i == lastChecklistActive));
@@ -592,6 +603,8 @@ void displayShowError(ErrorCode error) {
 }
 
 void displaySetFetching(bool active) {
+  if (!boardDrawnOnce) return;
+  
   if (active) {
     tft.fillCircle(FETCH_DOT_X, FETCH_DOT_Y, FETCH_DOT_R, COL_GREEN);
   } else {
