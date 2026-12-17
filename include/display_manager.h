@@ -29,5 +29,6 @@ void displayShowStatus(const char* title, const char* sub); // Lade-/Statusbild
 void displayShowError(ErrorCode error);                // gesetzte ErrorFlags als Text
 void displayRenderChecklist(const char* title, const CheckItem* items,
                             uint8_t count, uint8_t activeIndex); // Boot-Checkliste
+void displaySetFetching(bool active);                            
 
 lgfx::LGFXBase& displayPanel();                        // Zeichenfläche für display_figures & Sprites
