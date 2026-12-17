@@ -18,6 +18,28 @@
       war optisch gar nicht prüfbar. Nach dem dev-Flash erneut testen
       (SHORT scrollt nach den 500 ms Doppelklick-Fenster).
 - [ ] Grafiken hässlich
+- [ ] Audio klingt schrill und lässt sich nicht stoppen → Ursache: `audioUpdate()`
+      läuft nur im IDLE — während der blockierenden Fetches (2 Stationen × TLS,
+      Sekunden!) dröhnt der laufende Ton durch (50-ms-Click vor manuellem
+      Refresh bzw. die aktuelle 2000-Hz-Alarm-Note). Fix: `audioPauseTone()`
+      (neu) wird im FETCH_DISPLAY vor `efaFetchDepartures()` aufgerufen — Ton
+      aus, Melodie/Beep-Zustand bleibt erhalten und läuft danach weiter.
+      Falls es weiterhin schrill klingt: Alarm-Frequenzen (2000/1200 Hz)
+      entschärfen. Offen (UX-Frage): Alarm klingelt im Menü weiter, SHORT
+      scrollt dort nur — Snooze aus Menü-Seiten heraus klären.
+- [x] Crash: Exception 29 StoreProhibited in `stopWaveform_weak`
+      (epc3=0x401007ba = Spin-Loop, per ELF-Disassemblierung verifiziert),
+      ctx:sys, excvaddr=0x0 — mitten im BH-Fetch (HTTP 200, 24.711 Byte,
+      Heap=26320). Diagnose: `stopWaveform` lief im SYS-/NMI-Kontext, nicht im
+      Loop (App-Ticker/ISR setzen nur Flags — verifiziert). Haupt-verdächtig
+      war der Boot-Testton via `tone(..., duration)` in `audioInit()`: einzige
+      Waveform mit Ablaufzeit, deren Autostop ISR-seitig läuft; epc1=0x4000df64
+      (ROM) deutet zusätzlich auf einen Store durch NULL unter Heap-Druck.
+      Fix: `tone()` entfernt (Boot-Beep über audioPlayBeep/audioUpdate),
+      `toneActive`-Guard in startTone/stopTone (keine stopWaveform-Aufrufe auf
+      inaktiven Pins). Beobachten: falls der Absturz mit gleicher Signatur
+      wiederkommt, ist der nächste Lead epc1 im ROM (memcpy/NULL bei
+      Heap-Erschöpfung) → Heap-Instrumentierung.
 - [x] Ton wenn Tastengesture erkannt (short, double, long) → zentral in
       `handleUiInput()` (`ui_controller.cpp`): SHORT = `SOUND_CLICK`,
       DOUBLE/LONG_3S = `SOUND_LONG_ACK`. Die verstreuten Einzel-Töne in den

@@ -52,6 +52,8 @@ void loop() {
       break;
 
     case SystemState::FETCH_DISPLAY:
+      audioPauseTone(); // Ton anhalten: audioUpdate kann waehrend der
+                        // blockierenden Fetches nicht laufen (kein Dauerpiepen)
       if (efaFetchDepartures()) {
         displayApplyBrightness(readLdrRaw(), ctx.brightnessFactor);
         displayRenderActivePage(ctx);

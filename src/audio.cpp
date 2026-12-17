@@ -53,6 +53,11 @@ static struct {
 static const uint16_t (*activeMelody)[2] = nullptr;
 static size_t activeMelodyLength = 0;
 
+// Läuft aktuell ein startWaveform-Ton auf dem Buzzer? Guard gegen redundante
+// stopWaveform-Aufrufe (die im Core Force-Timer-IRQ + Spin-Warteschleife nach
+// sich ziehen) und gegen Stops auf inaktiven Pins.
+static bool toneActive = false;
+
 // =====================================================================
 // Forward Declarations for Helper Functions
 // =====================================================================
@@ -72,9 +77,12 @@ bool audioInit() {
     pinMode(PIN_BUZZER, OUTPUT);
     digitalWrite(PIN_BUZZER, LOW);
 
-    // Kurzer Testton als Lebenszeichen - nicht-blockierend, tone() stoppt
-    // nach AUDIO_BOOT_BEEP_MS von selbst (Timer-Interrupt)
-    tone(PIN_BUZZER, ALERT_FREQ_LOW, AUDIO_BOOT_BEEP_MS);
+    // Kurzer Testton als Lebenszeichen - ueber den eigenen Beep-Pfad statt
+    // tone(..., duration): die Core-Variante erzeugt eine Waveform mit
+    // Ablaufzeit, deren Stop im Timer-IRQ (NMI) laeuft - genau der Pfad, der
+    // im Feld in einem StoreProhibited in stopWaveform_weak endete.
+    // audioUpdate() beendet den Ton stattdessen im Loop-Kontext.
+    audioPlayBeep(ALERT_FREQ_LOW, AUDIO_BOOT_BEEP_MS);
 
     return true; // Always succeed on ESP8266
 }
@@ -137,6 +145,14 @@ void audioUpdate() {
     }
 }
 
+void audioPauseTone() {
+    // Ton sofort aus, Melodie-/Beep-Zustand bleibt erhalten: nach der
+    // blockierenden Phase schaltet audioUpdate die Noten weiter bzw.
+    // beendet den abgelaufenen Beep. Fuer blockierende States (Fetch/OTA)
+    // gedacht, in denen audioUpdate() nicht laufen kann.
+    stopTone();
+}
+
 void audioPlayBeep(uint16_t frequency, uint32_t duration) {
     if (ctx.buzzerRinging || audioState.melodyActive) return; // Alarm hat Vorrang
     audioState.beepUntilMs = millis() + duration;
@@ -187,12 +203,15 @@ static void startTone(uint16_t frequency) {
     // aus ctx.volume (0..100 %, Menue-Parameter).
     const uint32_t periodUs = 1000000UL / frequency;
     const uint32_t highUs   = periodUs * ctx.volume / 100;
-    stopTone();
+    stopTone(); // Guard: nur wenn wirklich ein Ton laeuft
     startWaveform(PIN_BUZZER, highUs, periodUs - highUs);
+    toneActive = true;
 }
 
 static void stopTone() {
+    if (!toneActive) return; // kein Ton -> kein stopWaveform (Force-IRQ + Spin)
     stopWaveform(PIN_BUZZER);
+    toneActive = false;
 }
 
 static void playNextMelodyNote() {

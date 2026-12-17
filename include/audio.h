@@ -51,6 +51,13 @@ void audioSnooze();
 void audioUpdate();
 
 /**
+ * Stop the current tone immediately without touching melody/beep state
+ * - For blocking phases (fetch/OTA) where audioUpdate() cannot run;
+ *   the melody resumes and pending beeps expire at the next audioUpdate()
+ */
+void audioPauseTone();
+
+/**
  * Generate a beep for user feedback
  * - Short tone with given frequency
  * - Non-blocking (uses tone() API)
