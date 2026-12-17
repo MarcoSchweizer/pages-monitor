@@ -86,7 +86,7 @@ bool audioInit() {
     // Ablaufzeit, deren Stop im Timer-IRQ (NMI) laeuft - genau der Pfad, der
     // im Feld in einem StoreProhibited in stopWaveform_weak endete.
     // audioUpdate() beendet den Ton stattdessen im Loop-Kontext.
-    audioPlayBeep(ALERT_FREQ_LOW, AUDIO_BOOT_BEEP_MS);
+    //audioPlayBeep(ALERT_FREQ_LOW, AUDIO_BOOT_BEEP_MS);
 
     return true; // Always succeed on ESP8266
 }
@@ -219,17 +219,30 @@ static void startTone(uint16_t frequency) {
     // Lautstaerke) pro Pin einstellbar; analogWriteFreq waere global und
     // wuerde das Backlight-PWM (PIN_BL) mitverstellen. Lautstaerke = Duty
     // aus ctx.volume (0..100 %, Menue-Parameter).
+    const int vol = constrain(static_cast<int>(ctx.volume), 0, 50);
+    if (vol == 0) {
+        stopTone();
+        return;
+    }
+
     const uint32_t periodUs = 1000000UL / frequency;
-    const uint32_t highUs   = periodUs * ctx.volume / 100;
-    stopTone(); // Guard: nur wenn wirklich ein Ton laeuft
+    const uint32_t highUs   = (periodUs * static_cast<uint32_t>(vol)) / 100UL;
+    if (highUs == 0 || highUs >= periodUs) {
+        stopTone();
+        return;
+    }
+
+    stopTone();
     startWaveform(PIN_BUZZER, highUs, periodUs - highUs);
     toneActive = true;
 }
 
 static void stopTone() {
-    if (!toneActive) return; // kein Ton -> kein stopWaveform (Force-IRQ + Spin)
-    stopWaveform(PIN_BUZZER);
-    toneActive = false;
+    if (toneActive) {
+        stopWaveform(PIN_BUZZER);
+        toneActive = false;
+    }
+    digitalWrite(PIN_BUZZER, LOW);
 }
 
 static void playNextMelodyNote() {

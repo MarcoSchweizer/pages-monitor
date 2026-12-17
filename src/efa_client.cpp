@@ -1,6 +1,7 @@
 #include "efa_client.h"
 #include "config.h"
 #include "net_manager.h" // isTimeSynced, TIME_VALID_THRESHOLD
+#include "ui_controller.h"
 
 #include <ArduinoJson.h>
 #include <ESP8266HTTPClient.h>
@@ -17,6 +18,8 @@
 
 static std::vector<Departure> departures; // letzter Stand (leer bei Fehler)
 static String lastError;
+
+extern ButtonGesture pendingGesture;
 
 namespace {
 
@@ -159,13 +162,19 @@ bool fetchStation(const StationConfig& station, time_t now,
   }
 
   WiFiClient* stream = http.getStreamPtr();
-  stream->setTimeout(1500); // Timeout pro readBytes-Block in ms
+  stream->setTimeout(50); // Kurz statt 1500 ms: blockiert den Taster kaum
 
   uint8_t buf[512];
   const uint32_t deadline = millis() + 15000UL;
   uint32_t lastDataAt = millis();
 
   while (millis() < deadline) {
+    // Taster während des Downloads aktiv abfragen & entprellen
+    const ButtonGesture g = pollButtonGesture();
+    if (g != ButtonGesture::NONE) {
+      pendingGesture = g; // für SystemState::IDLE zwischenspeichern
+    }
+
     if (want > 0 && (int)body.length() >= want) break;
 
     size_t toRead = sizeof(buf);

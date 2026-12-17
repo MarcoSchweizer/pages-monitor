@@ -114,11 +114,12 @@ ButtonGesture readButtonGesture() {
                 btnLongFired = false;
             }
             btnFsm        = BtnFsm::PRESSED;
-            btnRampActive = false;  // Fix: alte Wert-Ramp darf frische Gesten
-                                    // nicht ueberschreiben (DOUBLE ging als REPEAT raus)
+            btnRampActive = false;
             if (flagButtonEdge) {
                 flagButtonEdge = false;
                 btnPressStart  = pressStartMs;  // echte Haltedauer ab rawem Edge
+            } else {
+                btnPressStart  = now;           // Fallback: kein alter Zeitstempel!
             }
         } else {          // Release-Edge
             if (btnFsm == BtnFsm::PRESSED && !btnLongFired) {
@@ -135,13 +136,11 @@ ButtonGesture readButtonGesture() {
         (now - btnPressStart) >= BUTTON_LONG_PRESS_MS) {
         gesture         = ButtonGesture::LONG_PRESS;
         btnLongFired    = true;
-        btnRampActive   = true;  // Repeat-Ramp erst ab jetzt erlaubt
-        btnLastRepeatMs = now;   // erste Wiederholung eine Periode spaeter
+        btnRampActive   = true;
+        btnLastRepeatMs = now;
     }
 
-    // Weiter gehalten nach Long-Press: Wert-Ramp (LONG_PRESS_REPEAT alle
-    // BUTTON_LONG_REPEAT_MS). Nur PARAM_EDIT wertet die Geste aus; alle
-    // anderen Seiten ignorieren sie (LONG bedeutet dort einmalig "zurueck").
+    // Weiter gehalten nach Long-Press: Wert-Ramp (nur in PARAM_EDIT genutzt)
     if (btnFsm == BtnFsm::PRESSED && btnStable && btnRampActive &&
         (now - btnLastRepeatMs) >= BUTTON_LONG_REPEAT_MS) {
         gesture         = ButtonGesture::LONG_PRESS_REPEAT;
