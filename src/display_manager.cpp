@@ -108,11 +108,11 @@ namespace {
 constexpr int BOARD_ROW_Y0  = 26;   // erste Abfahrtszeile unter der Kopfzeile
 constexpr int BOARD_ROW_H   = 48;   // 3 Zeilen: 26 + 3*48 = 170 (Displayhoehe)
 constexpr int BOARD_BADGE_X = 8;    // Linien-Badge (abgerundet, Referenz-Design)
-constexpr int BOARD_BADGE_Y = 6;    // Badge-Rand innerhalb der Zeile
-constexpr int BOARD_BADGE_W = 58;
-constexpr int BOARD_BADGE_H = 36;
-constexpr int BOARD_DEST_X  = 76;   // Ziel hinter dem Badge (DejaVu18)
-constexpr int BOARD_DEST_W  = 152;  // Zielbreite bis zu den Live-Wellen
+constexpr int BOARD_BADGE_Y = 12;   // Badge-Rand innerhalb der Zeile (12/12)
+constexpr int BOARD_BADGE_W = 40;
+constexpr int BOARD_BADGE_H = 24;
+constexpr int BOARD_DEST_X  = 56;   // Ziel hinter dem Badge (DejaVu9)
+constexpr int BOARD_DEST_W  = 200;  // Zielbreite bis zu den Live-Wellen
 
 constexpr int      HEADER_H  = 22;     // Hoehe der Kopfzeile (BOARD_ROW_Y0 ist 26)
 constexpr uint16_t HEADER_BG = 0x1947; // dezentes Dunkelblau-Grau (oder COL_HIGHLIGHT)
@@ -138,9 +138,9 @@ void drawDestTruncated(const String& dest, int x, int y, int maxW) {
 
 void drawLiveWaves(lgfx::LGFXBase& g, int cx, int cy, uint16_t col) {
   // Drei Bogen nach oben links (Referenz-Design): Echtzeit-Daten vorhanden
-  g.drawArc(cx, cy, 4,  5,  180, 270, col);
-  g.drawArc(cx, cy, 8,  9,  180, 270, col);
-  g.drawArc(cx, cy, 12, 13, 180, 270, col);
+  g.drawArc(cx, cy, 2, 3, 180, 270, col);
+  g.drawArc(cx, cy, 4, 5, 180, 270, col);
+  g.drawArc(cx, cy, 6, 7, 180, 270, col);
 }
 
 static bool boardDrawnOnce = false;
@@ -211,8 +211,8 @@ void renderBoardPage(const AppContext& ctx) {
     // 1) Linien-Badge (S-Bahn rot, Bus blau) mit weisser Liniennummer
     const uint16_t badgeCol = isSbahn(d.line) ? COL_S2_RED : COL_BUS_BLUE;
     tft.fillRoundRect(BOARD_BADGE_X, y + BOARD_BADGE_Y,
-                      BOARD_BADGE_W, BOARD_BADGE_H, 7, badgeCol);
-    tft.setFont(&fonts::FreeSansBold12pt7b);
+                      BOARD_BADGE_W, BOARD_BADGE_H, 6, badgeCol);
+    tft.setFont(&fonts::FreeSansBold9pt7b);
     tft.setTextColor(COL_WHITE);
     if (isSbahn(d.line)) {
       tft.setTextDatum(lgfx::textdatum::middle_center);
@@ -220,15 +220,15 @@ void renderBoardPage(const AppContext& ctx) {
                      y + BOARD_BADGE_Y + BOARD_BADGE_H / 2);
     } else {
       tft.setTextDatum(lgfx::textdatum::middle_left);
-      tft.drawString(d.line, BOARD_BADGE_X + 6,
+      tft.drawString(d.line, BOARD_BADGE_X + 5,
                      y + BOARD_BADGE_Y + BOARD_BADGE_H / 2);
-      drawBusIcon(tft, BOARD_BADGE_X + BOARD_BADGE_W - 18,
-                  y + BOARD_BADGE_Y + 11, badgeCol, COL_WHITE);
+      drawBusIcon(tft, BOARD_BADGE_X + BOARD_BADGE_W - 16,
+                  y + BOARD_BADGE_Y + 5, badgeCol, COL_WHITE);
     }
 
-    // 2) Zielhaltestelle (DejaVu18, inkl. ae/oe/ue/SS)
+    // 2) Zielhaltestelle (DejaVu9, inkl. ae/oe/ue/SS)
     tft.setTextDatum(lgfx::textdatum::middle_left);
-    tft.setFont(&fonts::DejaVu18);
+    tft.setFont(&fonts::DejaVu9);
     tft.setTextColor(COL_WHITE);
     drawDestTruncated(d.destination, BOARD_DEST_X, y + BOARD_ROW_H / 2,
                       BOARD_DEST_W);
@@ -248,13 +248,13 @@ void renderBoardPage(const AppContext& ctx) {
     tft.setTextColor(timeCol);
     tft.setTextDatum(lgfx::textdatum::bottom_right);
     tft.setFont(&fonts::FreeSans9pt7b);
-    tft.drawString("min", tft.width() - 8, y + BOARD_ROW_H / 2 + 11);
+    tft.drawString("min", tft.width() - 6, y + BOARD_ROW_H / 2 + 6);
 
     char minBuf[4];
     snprintf(minBuf, sizeof(minBuf), "%ld", minutes);
-    tft.setFont(&fonts::FreeSansBold12pt7b);
-    const int numRightX = tft.width() - 42;
-    tft.drawString(minBuf, numRightX, y + BOARD_ROW_H / 2 + 12);
+    tft.setFont(&fonts::FreeSansBold9pt7b);
+    const int numRightX = tft.width() - 34;
+    tft.drawString(minBuf, numRightX, y + BOARD_ROW_H / 2 + 7);
 
     if (d.isRealtime) {
       drawLiveWaves(tft, numRightX - tft.textWidth(minBuf) - 2,
