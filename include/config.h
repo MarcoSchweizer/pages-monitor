@@ -15,6 +15,11 @@ constexpr int LDR_ADC_MAX         = 1023;
 constexpr int LDR_DARK_THRESHOLD  = 200; // unterhalb -> Nachtmodus an
 constexpr int LDR_LIGHT_THRESHOLD = 350; // oberhalb -> Nachtmodus aus
 
+// Noch kein LDR bestueckt? false = Sensor-Reads liefern fest "hell"
+// (Backlight immer an, kein Nachtmodus/Standby ueber Dunkelheit).
+// Nach dem Anschliessen des LDR auf true stellen.
+constexpr bool LDR_PRESENT = false;
+
 // =====================================================================
 // DISPLAY-PINOUT & PANEL (ESP8266 NodeMCU v1.0 -> 1,9" ST7789 170x320)
 // =====================================================================
@@ -98,7 +103,7 @@ constexpr const char* TZ_INFO = "CET-1CEST,M3.5.0,M10.5.0/3";
 // =====================================================================
 // OTA (GitLab Generic Package Registry)
 // =====================================================================
-#define FIRMWARE_VERSION "1.0.0"
+#define FIRMWARE_VERSION "1.1.0"
 
 // Paketname in der GitLab Registry; per build_flag -D OTA_PACKAGE=... aus
 // platformio.ini überschrieben (firmware/firmware_dev).

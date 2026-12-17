@@ -11,7 +11,7 @@ namespace {
 constexpr char     SETTINGS_PATH[]  = "/settings.bin";
 constexpr char     SETTINGS_TMP_PATH[] = "/settings.tmp";
 constexpr uint32_t SETTINGS_MAGIC   = 0xCA7C1701UL;
-constexpr uint16_t SETTINGS_VERSION = 3; // v3: + volume; v2: + standbyTimeoutMin
+constexpr uint16_t SETTINGS_VERSION = 4; // v4: Alert default AUS; v3: + volume; v2: + standby
 
 struct PersistedSettings {
   uint32_t magic;
@@ -49,7 +49,7 @@ void settingsResetDefaults(AppContext& targetCtx) {
   targetCtx.brightnessFactor    = 1.00f;
   targetCtx.volume              = 50;
   targetCtx.alertOffsetMin      = 4;
-  targetCtx.alertEnabled        = true;
+  targetCtx.alertEnabled        = false;
   targetCtx.standbyTimeoutMin   = 5;
 }
 

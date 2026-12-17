@@ -91,7 +91,7 @@ struct AppContext {
   MenuItem selectedMenuItem  = MenuItem::EXIT;  // Cursor im SETTINGS_MENU
   uint8_t  firmwareCursor    = 0;      // FIRMWARE_INFO: 0=Zurueck, 1=Software
 
-  bool     alertEnabled      = true;   // DOUBLE auf Main schaltet Alert ON/OFF
+  bool     alertEnabled      = false;  // Default AUS; DOUBLE auf Main schaltet ON/OFF
   bool     buzzerRinging     = false;  // Aktiver Catch-It-Alarm
   bool     buzzerSnoozed     = false;
   bool     refreshRequested  = false;  // SHORT auf Board -> main: FETCH_DISPLAY

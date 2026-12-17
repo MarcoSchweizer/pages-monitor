@@ -1,5 +1,36 @@
 # TODO
 
+## Code
+
+- [x] BL falsch angesteuert (da kein LDR dran?) → Ursache bestätigt: A0 flottet
+      ohne LDR und liest „dunkel" (< 200) → Backlight-Duty 0. Fix: `LDR_PRESENT =
+      false` in `config.h` (Bypass meldet fest „hell"); nach dem Anschließen des
+      LDR auf `true` stellen.
+- [ ] Doubleclick funktioniert nicht → Firmware-Seite geprüft (FSM-Logik,
+      Timings 40/500/3000/200 ms, volatile-ISR-Flags): unauffällig.
+      Isolationstest: Onboard-FLASH-Taster nutzen (liegt parallel auf GPIO0) —
+      geht die Geste damit, liegt es am externen Taster (4-Bein-Taster: Beine
+      derselben Seite sind intern verbunden → **diagonal** anschließen!).
+      Hinweis: SHORT feuert bewusst erst 500 ms nach dem Loslassen
+      (Doppelklick-Fenster) — fühlt sich „träge" an, ist aber by design.
+- [ ] Scrollen im Menü geht nicht → gleicher Ursachenkreis wie Doubleclick;
+      dazu kam: Display war durch den floatenden A0 komplett schwarz — die
+      Menü-Bedienung war optisch gar nicht prüfbar. Erst nach Reflash mit
+      Bypass erneut testen (SHORT scrollt nach den 500 ms).
+- [ ] Grafiken hässlich
+- [x] Ton wenn Tastengesture erkannt (short, double, long) → zentral in
+      `handleUiInput()` (`ui_controller.cpp`): SHORT = `SOUND_CLICK`,
+      DOUBLE/LONG_3S = `SOUND_LONG_ACK`. Die verstreuten Einzel-Töne in den
+      Seiten-Handlern sind entfernt — alle Seiten klingen gleich.
+      `LONG_REPEAT` bleibt bewusst still (das ist die Wert-Rampe).
+- [x] Alarm default aus + zuverlässiges Deaktivieren → `alertEnabled`-Default
+      auf `false` (`types.h` + Settings-Defaults), `SETTINGS_VERSION` 3→4.
+      Achtung: Beim nächsten Flash werden die gespeicherten Settings einmalig
+      auf Default zurückgesetzt (Version-Mismatch) — Helligkeit/Lautstärke/
+      Offset/Standby waren eh auf Default, nur `alert=1` flips damit auf 0.
+      Deaktivieren beendet jetzt auch den laufenden Klingelton sofort: DOUBLE
+      ruft bei `buzzerRinging` zuerst `audioSnooze()` auf, dann Toggle + Save. 
+
 ## Tutorial (Inhalts-Refinement, schrittweise)
 
 ### Erledigt

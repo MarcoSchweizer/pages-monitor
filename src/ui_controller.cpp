@@ -37,6 +37,17 @@ bool handleUiInput(ButtonGesture gesture, AppContext& ctx) {
         case UiPage::SOFTWARE_INFO: changed = handleSoftwareInfoInput(gesture, ctx); break;
     }
 
+    // Feedback-Ton fuer jede erkannte Geste - zentral an einer Stelle, damit
+    // alle Seiten gleich klingen. Nach der Aktion: der Snooze im Board-Handler
+    // beendet den Alarm zuerst, sonst wuerde der Beep-Guard den Ton
+    // unterdruecken. LONG_REPEAT bleibt still (das ist die Wert-Ramp).
+    switch (gesture) {
+        case ButtonGesture::SHORT_PRESS:   audioPlaySound(SOUND_CLICK);    break;
+        case ButtonGesture::DOUBLE_PRESS:  audioPlaySound(SOUND_LONG_ACK); break;
+        case ButtonGesture::LONG_PRESS_3S: audioPlaySound(SOUND_LONG_ACK); break;
+        default: break;
+    }
+
     ctx.lastInteractionMs = millis();
     return changed;
 }
@@ -74,17 +85,17 @@ static bool handleMainBoardInput(ButtonGesture gesture, AppContext& ctx) {
         case ButtonGesture::SHORT_PRESS:
             if (ctx.buzzerRinging) {
                 audioSnooze();                       // Alarm dieser Abfahrt beenden
-                audioPlaySound(SOUND_CLICK);          // Bestaetigung
             } else {
                 ctx.refreshRequested = true;         // main geht in FETCH_DISPLAY
-                audioPlaySound(SOUND_CLICK);
             }
             return true;
 
         case ButtonGesture::DOUBLE_PRESS:
+            // Alarm AUS beendet auch den laufenden Klingelton sofort - sonst
+            // klingelt es weiter und das Deaktivieren wirkt unzuverlaessig
+            if (ctx.buzzerRinging) audioSnooze();
             ctx.alertEnabled = !ctx.alertEnabled;
             settingsSave(ctx);                   // Einstellung persistieren
-            audioPlaySound(SOUND_LONG_ACK);
             return true;
 
         case ButtonGesture::LONG_PRESS_3S:
@@ -104,7 +115,6 @@ static bool handleSettingsInput(ButtonGesture gesture, AppContext& ctx) {
             ctx.selectedMenuItem = static_cast<MenuItem>(
                 (static_cast<uint8_t>(ctx.selectedMenuItem) + 1) %
                 static_cast<uint8_t>(MenuItem::COUNT));
-            audioPlaySound(SOUND_CLICK);
             return true;
 
         case ButtonGesture::DOUBLE_PRESS:
@@ -120,7 +130,6 @@ static bool handleSettingsInput(ButtonGesture gesture, AppContext& ctx) {
                     ctx.currentPage = UiPage::PARAM_EDIT;
                     break;
             }
-            audioPlaySound(SOUND_LONG_ACK);
             return true;
 
         case ButtonGesture::LONG_PRESS_3S:
@@ -136,7 +145,6 @@ static bool handleParamEditInput(ButtonGesture gesture, AppContext& ctx) {
     switch (gesture) {
         case ButtonGesture::SHORT_PRESS:
             adjustCurrentParameter(ctx.selectedMenuItem, ctx);
-            audioPlaySound(SOUND_CLICK);
             return true;
 
         case ButtonGesture::LONG_PRESS_3S:     // Rampenstart ...
@@ -158,13 +166,11 @@ static bool handleFirmwareInput(ButtonGesture gesture, AppContext& ctx) {
     switch (gesture) {
         case ButtonGesture::SHORT_PRESS:
             ctx.firmwareCursor = 1 - ctx.firmwareCursor; // 2 Eintraege: Zurueck <-> Software
-            audioPlaySound(SOUND_CLICK);
             return true;
 
         case ButtonGesture::DOUBLE_PRESS:
             ctx.currentPage = (ctx.firmwareCursor == 0) ? UiPage::SETTINGS_MENU
                                                         : UiPage::SOFTWARE_INFO;
-            audioPlaySound(SOUND_LONG_ACK);
             return true;
 
         case ButtonGesture::LONG_PRESS_3S:

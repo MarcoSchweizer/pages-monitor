@@ -194,6 +194,11 @@ static void IRAM_ATTR onTimer24h() {
 // =====================================================================
 
 static int ldrFiltered() {
+    if (!LDR_PRESENT) {
+        // Bypass ohne Sensor (config.h): fest "hell" melden - Backlight-Duty
+        // bleibt voll, der Standby greift nie per Dunkelheit
+        return LDR_ADC_MAX;
+    }
     const int raw = analogRead(PIN_LDR);
     if (!ldrEmaValid) {
         ldrEma      = raw;  // erster Wert: keine Einschwing-Rampe von 0
