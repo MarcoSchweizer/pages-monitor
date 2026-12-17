@@ -44,7 +44,7 @@ bool handleUiInput(ButtonGesture gesture, AppContext& ctx) {
     switch (gesture) {
         case ButtonGesture::SHORT_PRESS:   audioPlaySound(SOUND_CLICK);    break;
         case ButtonGesture::DOUBLE_PRESS:  audioPlaySound(SOUND_LONG_ACK); break;
-        case ButtonGesture::LONG_PRESS_3S: audioPlaySound(SOUND_LONG_ACK); break;
+        case ButtonGesture::LONG_PRESS: audioPlaySound(SOUND_LONG_ACK); break;
         default: break;
     }
 
@@ -98,7 +98,7 @@ static bool handleMainBoardInput(ButtonGesture gesture, AppContext& ctx) {
             settingsSave(ctx);                   // Einstellung persistieren
             return true;
 
-        case ButtonGesture::LONG_PRESS_3S:
+        case ButtonGesture::LONG_PRESS:
             ctx.currentPage      = UiPage::SETTINGS_MENU;
             ctx.selectedMenuItem = MenuItem::EXIT;
             return true;
@@ -132,7 +132,7 @@ static bool handleSettingsInput(ButtonGesture gesture, AppContext& ctx) {
             }
             return true;
 
-        case ButtonGesture::LONG_PRESS_3S:
+        case ButtonGesture::LONG_PRESS:
             ctx.currentPage = UiPage::MAIN_BOARD;
             return true;
 
@@ -147,7 +147,7 @@ static bool handleParamEditInput(ButtonGesture gesture, AppContext& ctx) {
             adjustCurrentParameter(ctx.selectedMenuItem, ctx);
             return true;
 
-        case ButtonGesture::LONG_PRESS_3S:     // Rampenstart ...
+        case ButtonGesture::LONG_PRESS:     // Rampenstart ...
         case ButtonGesture::LONG_PRESS_REPEAT: // ... und Wiederholungen
             adjustCurrentParameter(ctx.selectedMenuItem, ctx);
             return true;
@@ -173,7 +173,7 @@ static bool handleFirmwareInput(ButtonGesture gesture, AppContext& ctx) {
                                                         : UiPage::SOFTWARE_INFO;
             return true;
 
-        case ButtonGesture::LONG_PRESS_3S:
+        case ButtonGesture::LONG_PRESS:
             ctx.currentPage = UiPage::SETTINGS_MENU;
             return true;
 
@@ -188,7 +188,7 @@ static bool handleSoftwareInfoInput(ButtonGesture gesture, AppContext& ctx) {
             ctx.currentPage = UiPage::FIRMWARE_INFO;
             return true;
 
-        case ButtonGesture::LONG_PRESS_3S:
+        case ButtonGesture::LONG_PRESS:
             ctx.currentPage = UiPage::SETTINGS_MENU;
             return true;
 

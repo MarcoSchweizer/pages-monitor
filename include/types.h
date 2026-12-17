@@ -81,7 +81,7 @@ enum class ButtonGesture {
   NONE,
   SHORT_PRESS,
   DOUBLE_PRESS,
-  LONG_PRESS_3S,
+  LONG_PRESS,
   LONG_PRESS_REPEAT  // feuert im Halten alle 200 ms; nur PARAM_EDIT wertet ihn aus
 };
 

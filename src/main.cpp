@@ -42,8 +42,8 @@ void printGesture(ButtonGesture gesture) {
         case ButtonGesture::DOUBLE_PRESS:
             Serial.println(F("[GEST] DOUBLE_PRESS"));
             break;
-        case ButtonGesture::LONG_PRESS_3S:
-            Serial.println(F("[GEST] LONG_PRESS_3S"));
+        case ButtonGesture::LONG_PRESS:
+            Serial.println(F("[GEST] LONG_PRESS"));
             break;
         case ButtonGesture::LONG_PRESS_REPEAT:
             Serial.println(F("[GEST] LONG_PRESS_REPEAT"));
@@ -66,7 +66,7 @@ void setup() {
                   (unsigned long)BUTTON_DOUBLE_PRESS_MS,
                   (unsigned long)BUTTON_LONG_PRESS_MS);
     Serial.println(F("Taster an GPIO0/D3 gegen GND. Testfolge: Einzelklick,"));
-    Serial.println(F("Doppelklick schnell, Doppelklick langsam, 3 s halten."));
+    Serial.println(F("Doppelklick schnell, Doppelklick langsam, 0,6 s+ halten."));
     if (!gpioInit()) {
         Serial.println(F("gpioInit fehlgeschlagen"));
     }
