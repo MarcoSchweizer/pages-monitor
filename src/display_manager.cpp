@@ -122,7 +122,13 @@ void renderBoardPage(const AppContext& ctx) {
 
   // Kopfzeile: WLAN-/Alarm-Status links, Uhrzeit rechts
   drawWifiIcon(tft, 8, 4, COL_BLACK);
-  if (ctx.alertEnabled) drawBuzzerIcon(tft, 28, 3, COL_BLACK);
+  // Alarm-Status immer sichtbar: AN = weisse Wellen, AUS = grau + Strike
+  // (sonst ist der DOUBLE-Toggle auf alertEnabled unsichtbar)
+  drawBuzzerIcon(tft, 28, 3, COL_BLACK, ctx.alertEnabled ? COL_WHITE : COL_GREY);
+  if (!ctx.alertEnabled) {
+    tft.fillTriangle(28, 16, 31, 16, 41, 4, COL_GREY);
+    tft.fillTriangle(28, 16, 38, 4, 41, 4, COL_GREY);
+  }
   const time_t now = time(nullptr);
   char clock[6] = "";
   strftime(clock, sizeof(clock), "%H:%M", localtime(&now));

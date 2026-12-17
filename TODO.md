@@ -27,10 +27,12 @@
       Alarm sofort um. Fix: `snoozeWindowActive` — nach Snooze Ruhe, bis
       keine Abfahrt mehr im Vorlauffenster steht. (b) Im Menü gibt's kein
       Snooze (SHORT scrollt nur; LONG zurück aufs Board, erst DANN stoppt
-      SHORT den Ton). Offen (Vorschläge, warten auf Entscheidung):
-      Alarm-Indikator auf dem Board (DOUBLE-Toggle auf alertEnabled ist
-      unsichtbar!), Snooze aus Menü-Seiten, Alarm-Klang entschärfen
-      (2000/1200 Hz), Boot-Beep evtl. ganz streichen (Start-Jingle reicht).
+      SHORT den Ton). Erledigt: Alarm-Indikator auf dem Board — Buzzer-Icon
+      im Header jetzt immer sichtbar (AN = weiss, AUS = grau + diagonal
+      Strike; bisher wurde es bei AUS gar nicht gezeichnet). Offen (Vorschläge,
+      warten auf Entscheidung): Snooze aus Menü-Seiten, Alarm-Klang
+      entschärfen (2000/1200 Hz), Boot-Beep evtl. ganz streichen
+      (Start-Jingle reicht).
 - [x] Crash: Exception 29 StoreProhibited in `stopWaveform_weak`
       (epc3=0x401007ba = Spin-Loop, per ELF-Disassemblierung verifiziert),
       ctx:sys, excvaddr=0x0 — mitten im BH-Fetch (HTTP 200, 24.711 Byte,
