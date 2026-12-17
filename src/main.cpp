@@ -1,6 +1,7 @@
 // =====================================================================
 // gestureRecognition - Diagnose-Build: NUR der Taster wird eingelesen
-// und seriell ausgegeben. Display/Audio/Netz/Settings bleiben unangerufen.
+// und seriell ausgegeben. Display/Netz/Settings bleiben unangerufen;
+// Audio liefert nur den Bestaetigungston fuer erkannte Gesten.
 //
 // Ziel: Rohe Klick-Impulse (Dauer, Pause zwischen den Klicks) gegen die
 // erkannten Gesten zu halten, um das Doppelklick-Problem einzugrenzen:
@@ -9,7 +10,13 @@
 // =====================================================================
 #include <Arduino.h>
 
+#include "audio.h"
 #include "gpio.h"
+
+// Das Audio-Modul liest Lautstaerke/Ring-Status aus dem globalen ctx
+// (extern in audio.cpp). Im Diagnose-Build genuegen die Defaults aus
+// types.h: volume = 50 %, kein Alarm, nichts ringt.
+AppContext ctx;
 
 namespace {
 
@@ -70,6 +77,7 @@ void setup() {
     if (!gpioInit()) {
         Serial.println(F("gpioInit fehlgeschlagen"));
     }
+    audioInit(); // Buzzer an GPIO4: kurzer Testton (80 ms) als Lebenszeichen
 }
 
 void loop() {
@@ -82,6 +90,20 @@ void loop() {
         printRawEdge(pressed, now);
     }
 
-    // Erkannte Gesten aus der FSM
-    printGesture(readButtonGesture());
+    // Erkannte Gesten: ausgeben + kurzer Bestaetigungston. Nur echte Gesten
+    // loesen den Ton aus (nicht RAW); LONG_PRESS_REPEAT bleibt still, das
+    // ist die Wert-Ramp.
+    const ButtonGesture gesture = readButtonGesture();
+    printGesture(gesture);
+    switch (gesture) {
+        case ButtonGesture::SHORT_PRESS:
+        case ButtonGesture::DOUBLE_PRESS:
+        case ButtonGesture::LONG_PRESS:
+            audioPlaySound(SOUND_CLICK); // 50 ms, 1200 Hz, Duty = ctx.volume
+            break;
+        default:
+            break;
+    }
+
+    audioUpdate(); // Ton-Ende/Melodie weiterschalten (jede Loop-Iteration)
 }
