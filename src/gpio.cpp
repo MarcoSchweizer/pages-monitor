@@ -17,6 +17,7 @@ static bool     btnLongFired   = false;      // Long-Press dieses Drucks schon g
 static uint32_t btnPressStart  = 0;
 static uint32_t btnWindowStart = 0;          // Start des Doppelklick-Fensters
 static uint32_t btnLastRepeatMs = 0;         // letzter LONG_PRESS_REPEAT (Wert-Ramp)
+static bool     btnRampActive  = false;     // Wert-Ramp laeuft erst nach gefeuertem LONG_PRESS
 
 // Entprellung: roher Pin vs. stabiler Zustand (BUTTON_DEBOUNCE_MS)
 static bool     btnRawLast     = false;
@@ -112,7 +113,9 @@ ButtonGesture readButtonGesture() {
             } else {
                 btnLongFired = false;
             }
-            btnFsm = BtnFsm::PRESSED;
+            btnFsm        = BtnFsm::PRESSED;
+            btnRampActive = false;  // Fix: alte Wert-Ramp darf frische Gesten
+                                    // nicht ueberschreiben (DOUBLE ging als REPEAT raus)
             if (flagButtonEdge) {
                 flagButtonEdge = false;
                 btnPressStart  = pressStartMs;  // echte Haltedauer ab rawem Edge
@@ -130,15 +133,16 @@ ButtonGesture readButtonGesture() {
     // Halten: Long-Press feuert einmalig bei Erreichen der Schwelle
     if (btnFsm == BtnFsm::PRESSED && btnStable && !btnLongFired &&
         (now - btnPressStart) >= BUTTON_LONG_PRESS_MS) {
-        gesture         = ButtonGesture::LONG_PRESS_3S;
+        gesture         = ButtonGesture::LONG_PRESS;
         btnLongFired    = true;
-        btnLastRepeatMs = now;  // erste Wiederholung eine Periode spaeter
+        btnRampActive   = true;  // Repeat-Ramp erst ab jetzt erlaubt
+        btnLastRepeatMs = now;   // erste Wiederholung eine Periode spaeter
     }
 
     // Weiter gehalten nach Long-Press: Wert-Ramp (LONG_PRESS_REPEAT alle
     // BUTTON_LONG_REPEAT_MS). Nur PARAM_EDIT wertet die Geste aus; alle
     // anderen Seiten ignorieren sie (LONG bedeutet dort einmalig "zurueck").
-    if (btnFsm == BtnFsm::PRESSED && btnStable && btnLongFired &&
+    if (btnFsm == BtnFsm::PRESSED && btnStable && btnRampActive &&
         (now - btnLastRepeatMs) >= BUTTON_LONG_REPEAT_MS) {
         gesture         = ButtonGesture::LONG_PRESS_REPEAT;
         btnLastRepeatMs = now;
