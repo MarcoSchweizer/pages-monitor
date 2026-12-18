@@ -81,3 +81,14 @@ void drawBuzzerIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t fg
  */
 void drawFirmwareIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t fgCol = COL_WHITE);
 void drawBackArrowIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t fgCol = COL_WHITE);
+
+/**
+ * Draw submenu arrow (8x10 px, gefuelltes Dreieck nach rechts)
+ * - Default-Font hat kein "►"-Glyph
+ *
+ * @param g     Ziel-Zeichenfläche (Panel oder Sprite)
+ * @param x     X-Position oben links
+ * @param y     Y-Position oben links
+ * @param fgCol Vordergrundfarbe
+ */
+void drawSubmenuArrowIcon(lgfx::LGFXBase& g, int x, int y, uint16_t fgCol);

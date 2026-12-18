@@ -1,16 +1,16 @@
 #include <Arduino.h>
 #define LGFX_USE_V1
 #include <LovyanGFX.hpp>
-#include <time.h>
 #include "config.h"
 #include "display_manager.h"
 #include "display_figures.h"
-#include "menu_item.h"
-#include "efa_client.h"
-#include "net_manager.h" // wifiGetLocalIp (Firmware-Seite)
+#include "display_pages.h" // Seiten-Renderer + Redraw-Marker
 
 // =====================================================================
-// Display Manager (ST7789 170x320 via LovyanGFX)
+// Display Manager (ST7789 170x320 via LovyanGFX) - Fassade des Moduls:
+// Panel-Init, Backlight/Dimmen, Boot-Checkliste, Fehlerbild und die
+// Weiche auf die aktive Seite. Die Seiten-Renderer liegen in
+// display_page_*.cpp (interner Header: display_pages.h).
 // =====================================================================
 
 // Panel-Konfiguration (ST7789 170x320) - Werte aus config.h
@@ -45,6 +45,15 @@ public:
 };
 LGFX tft;
 
+// Redraw-Marker der Seiten (extern deklariert in display_pages.h)
+bool    boardDrawnOnce = false;
+bool    menuDrawnOnce  = false;
+uint8_t lastScrollOff  = 0;
+uint8_t lastSelected   = 255;
+bool    fwDrawnOnce    = false;
+uint8_t lastFwCursor   = 255;
+
+// Checklisten-Zustand (Teil-Redraw der Boot-Pruefzeilen)
 static bool       checklistDrawnOnce  = false;
 static uint8_t    lastChecklistActive = 255;
 static uint8_t    lastChecklistCount  = 0;
@@ -102,381 +111,8 @@ void displayApplyBrightness(int ldrRaw, float factor) {
 }
 
 // =====================================================================
-// Seiten (Pages) - Abfahrts-Board & Einstellungs-Menue
+// Seiten-Weiche & Statusbilder
 // =====================================================================
-namespace {
-
-constexpr int BOARD_ROW_Y0  = 26;   // erste Abfahrtszeile unter der Kopfzeile
-constexpr int BOARD_ROW_H   = 48;   // 3 Zeilen: 26 + 3*48 = 170 (Displayhoehe)
-constexpr int BOARD_BADGE_X = 8;    // Linien-Badge (abgerundet, Referenz-Design)
-constexpr int BOARD_BADGE_Y = 12;   // Badge-Rand innerhalb der Zeile (12/12)
-constexpr int BOARD_BADGE_W = 40;
-constexpr int BOARD_BADGE_H = 24;
-constexpr int BOARD_DEST_X  = 56;   // Ziel hinter dem Badge (DejaVu9)
-constexpr int BOARD_DEST_W  = 200;  // Zielbreite bis zu den Live-Wellen
-
-constexpr int      HEADER_H  = 22;     // Hoehe der Kopfzeile (BOARD_ROW_Y0 ist 26)
-constexpr uint16_t HEADER_BG = 0x1947; // dezentes Dunkelblau-Grau (oder COL_HIGHLIGHT)
-constexpr int      FETCH_DOT_X = 52;   // rechts neben dem Buzzer-Icon
-constexpr int      FETCH_DOT_Y = 11;   // vertikal mittig in 22px Header
-constexpr int      FETCH_DOT_R = 4;    // Radius des Punktes
-
-bool isSbahn(const String& line) {
-  return line.length() > 0 && (line[0] == 'S' || line[0] == 's');
-}
-
-void drawDestTruncated(const String& dest, int x, int y, int maxW) {
-  // DejaVu18: an der tatsaechlichen Breite kuerzen, ".." markiert den Schnitt
-  String shown = dest;
-  if (tft.textWidth(shown) > maxW) {
-    while (shown.length() > 1 && tft.textWidth(shown + "..") > maxW) {
-      shown.remove(shown.length() - 1);
-    }
-    shown += "..";
-  }
-  tft.drawString(shown, x, y);
-}
-
-void drawLiveWaves(lgfx::LGFXBase& g, int cx, int cy, uint16_t col) {
-  // Drei Bogen nach oben links (Referenz-Design): Echtzeit-Daten vorhanden
-  g.drawArc(cx, cy, 2, 3, 180, 270, col);
-  g.drawArc(cx, cy, 4, 5, 180, 270, col);
-  g.drawArc(cx, cy, 6, 7, 180, 270, col);
-}
-
-static bool boardDrawnOnce = false;
-static bool lastAlertEnabled = true;
-
-void renderBoardPage(const AppContext& ctx) {
-  const time_t now = time(nullptr);
-  char clock[6] = "";
-  strftime(clock, sizeof(clock), "%H:%M", localtime(&now));
-
-  // 1) Vollbild + statische Header-Elemente nur beim ersten Betreten
-  if (!boardDrawnOnce) {
-    tft.fillScreen(COL_DFI_BG);
-    tft.fillRect(0, 0, tft.width(), HEADER_H, HEADER_BG);
-    drawWifiIcon(tft, 8, 4, HEADER_BG);
-    boardDrawnOnce = true;
-    lastAlertEnabled = !ctx.alertEnabled; // Erzwingt einmaliges Zeichnen des Buzzer-Icons
-  }
-
-  // 2) Buzzer-Icon nur neu zeichnen, wenn sich alertEnabled geaendert hat
-  if (ctx.alertEnabled != lastAlertEnabled) {
-    tft.fillRect(26, 2, 18, 18, HEADER_BG);
-    drawBuzzerIcon(tft, 28, 3, HEADER_BG, ctx.alertEnabled ? COL_WHITE : COL_GREY);
-    if (!ctx.alertEnabled) {
-      tft.fillTriangle(28, 16, 31, 16, 41, 4, COL_GREY);
-      tft.fillTriangle(28, 16, 38, 4, 41, 4, COL_GREY);
-    }
-    lastAlertEnabled = ctx.alertEnabled;
-  }
-
-  // Gruenen Fetch-Punkt im Header wieder entfernen
-  tft.fillCircle(FETCH_DOT_X, FETCH_DOT_Y, FETCH_DOT_R, HEADER_BG);
-
-  // 3) Uhrzeit aktualisieren (mit Hintergrundfarbe HEADER_BG -> kein fillRect noetig!)
-  tft.setTextSize(2);
-  tft.setTextColor(COL_WHITE, HEADER_BG);
-  tft.setTextDatum(lgfx::textdatum::middle_right);
-  tft.drawString(clock, tft.width() - 8, HEADER_H / 2);
-  
-  tft.setTextSize(1);
-
-  // 4) Abfahrts-Bereich: zeilenweise aktualisieren statt fillScreen
-  const std::vector<Departure>& deps = efaDepartures();
-  if (deps.empty()) {
-    tft.fillRect(0, BOARD_ROW_Y0, tft.width(), tft.height() - BOARD_ROW_Y0, COL_DFI_BG);
-    tft.setTextDatum(lgfx::textdatum::middle_center);
-    tft.setFont(&fonts::DejaVu18);
-    tft.setTextColor(COL_RED);
-    tft.drawString("Keine Abfahrten", tft.width() / 2, tft.height() / 2 + 10);
-    tft.setFont(&fonts::Font0);
-    tft.setTextDatum(lgfx::textdatum::top_left);
-    return;
-  }
-
-  const uint8_t count = deps.size() > MAX_DEPARTURES ? MAX_DEPARTURES : deps.size();
-  tft.setTextDatum(lgfx::textdatum::top_left);
-
-  for (uint8_t i = 0; i < MAX_DEPARTURES; ++i) {
-    const int y = BOARD_ROW_Y0 + i * BOARD_ROW_H;
-    tft.fillRect(0, y, tft.width(), BOARD_ROW_H, COL_DFI_BG);
-    if (i < MAX_DEPARTURES - 1) {
-      tft.drawFastHLine(0, y + BOARD_ROW_H - 1, tft.width(), COL_DFI_DIVIDER);
-    }
-
-    if (i >= count) continue;
-
-    const Departure& d = deps[i];
-
-    // 1) Linien-Badge (S-Bahn rot, Bus blau) mit weisser Liniennummer
-    const uint16_t badgeCol = isSbahn(d.line) ? COL_S2_RED : COL_BUS_BLUE;
-    tft.fillRoundRect(BOARD_BADGE_X, y + BOARD_BADGE_Y,
-                      BOARD_BADGE_W, BOARD_BADGE_H, 6, badgeCol);
-    tft.setFont(&fonts::FreeSansBold12pt7b); // falls Badge zu klein: 9pt7b
-    tft.setTextColor(COL_WHITE);
-    if (isSbahn(d.line)) {
-      tft.setTextDatum(lgfx::textdatum::middle_center);
-      tft.drawString(d.line, BOARD_BADGE_X + BOARD_BADGE_W / 2,
-                     y + BOARD_BADGE_Y + BOARD_BADGE_H / 2 + 1);
-    } else {
-      tft.setTextDatum(lgfx::textdatum::middle_left);
-      tft.drawString(d.line, BOARD_BADGE_X + 6,
-                     y + BOARD_BADGE_Y + BOARD_BADGE_H / 2);
-      drawBusIcon(tft, BOARD_BADGE_X + BOARD_BADGE_W - 18,
-                  y + BOARD_BADGE_Y + 10, badgeCol, COL_WHITE);
-    }
-
-    // 2) Zielhaltestelle (DejaVu18 -> kraeftiger & inkl. ä/ö/ü/ß)
-    tft.setTextDatum(lgfx::textdatum::middle_left);
-    tft.setFont(&fonts::DejaVu18);
-    tft.setTextColor(COL_WHITE);
-    drawDestTruncated(d.destination, BOARD_DEST_X, y + BOARD_ROW_H / 2,
-                      BOARD_DEST_W);
-
-    // 3) Minuten rechts: Zahl (12pt Bold) + "min" (9pt Regular)
-    long minutes = static_cast<long>(d.departureEpoch - now) / 60;
-    if (minutes < 0) minutes = 0;
-    if (minutes > MAX_MINUTES_AHEAD) minutes = MAX_MINUTES_AHEAD;
-    uint16_t timeCol = COL_WHITE;
-    if (d.isRealtime) {
-      if      (d.delayMin >= DELAY_RED_MIN)    timeCol = COL_RED;
-      else if (d.delayMin >= DELAY_ORANGE_MIN) timeCol = COL_ORANGE;
-      else if (minutes <= LIVE_SOON_MIN)       timeCol = COL_LIVE_GRN;
-      else                                     timeCol = COL_YELLOW;
-    }
-    tft.setTextColor(timeCol);
-    tft.setTextDatum(lgfx::textdatum::bottom_right);
-    tft.setFont(&fonts::FreeSans9pt7b);
-    tft.drawString("min", tft.width() - 8, y + BOARD_ROW_H / 2 + 11);
-
-    char minBuf[4];
-    snprintf(minBuf, sizeof(minBuf), "%ld", minutes);
-    tft.setFont(&fonts::FreeSansBold12pt7b);
-    const int numRightX = tft.width() - 42;
-    tft.drawString(minBuf, numRightX, y + BOARD_ROW_H / 2 + 12);
-
-    if (d.isRealtime) {
-      drawLiveWaves(tft, numRightX - tft.textWidth(minBuf) - 2,
-                    y + BOARD_ROW_H / 2 - 2, timeCol);
-    }
-    tft.setTextDatum(lgfx::textdatum::top_left);
-  }
-
-  tft.setFont(&fonts::Font0);
-  tft.setTextDatum(lgfx::textdatum::top_left);
-}
-
-// Untermenü-Pfeil als gefuelltes Dreieck (Default-Font hat kein "►"-Glyph)
-static void drawSubmenuArrow(lgfx::LGFXBase& g, int x, int y, uint16_t col) {
-  g.fillTriangle(x, y, x, y + 10, x + 8, y + 5, col);
-}
-
-// =====================================================================
-// Menue-Zustand fuer Teil-Redraw & Scroll-Fenster (in namespace { ... })
-// =====================================================================
-static bool    menuDrawnOnce = false;
-static uint8_t lastScrollOff = 0;
-static uint8_t lastSelected  = 255;
-
-void drawMenuRow(const AppContext& ctx, uint8_t itemIdx, int rowY, bool selected) {
-  // Nur diese eine Zeile loeschen (statt fillScreen)
-  tft.fillRect(0, rowY, tft.width() - 8, 28, COL_BLACK);
-
-  const MenuItem     item    = static_cast<MenuItem>(itemIdx);
-  const MenuItemInfo& info   = menuItemInfo(item);
-  const uint16_t     rowCol  = selected ? COL_YELLOW : COL_WHITE;
-  tft.setTextSize(2);
-  tft.setTextColor(rowCol);
-  tft.setTextDatum(lgfx::textdatum::middle_left);
-  tft.drawString(info.label, 10, rowY + 14);
-
-  switch (item) {
-    case MenuItem::EXIT:
-      drawBackArrowIcon(tft, tft.width() - 28, rowY + 9, COL_BLACK, rowCol);
-      break;
-    case MenuItem::FIRMWARE_INFO:
-      drawSubmenuArrow(tft, tft.width() - 22, rowY + 9, rowCol);
-      break;
-    default:
-      if (info.valueText) { // Wert rechts, Einheit aus der Metadaten-Tabelle
-        tft.setTextDatum(lgfx::textdatum::middle_right);
-        tft.drawString(info.valueText(ctx), tft.width() - 14, rowY + 14);
-      }
-      break;
-  }
-  tft.setTextDatum(lgfx::textdatum::top_left);
-}
-
-void renderMenuPage(const AppContext& ctx) {
-  constexpr uint8_t TOTAL_ITEMS  = static_cast<uint8_t>(MenuItem::COUNT);
-  constexpr uint8_t VISIBLE_ROWS = 4;   // 4 * 29px = 116px -> passt locker in 170px
-  constexpr int     LIST_Y0      = 46;
-  constexpr int     ROW_H        = 29;
-
-  const uint8_t sel = static_cast<uint8_t>(ctx.selectedMenuItem);
-
-  // Scroll-Offset automatisch nachfuehren
-  uint8_t scrollOff = lastScrollOff;
-  if (sel < scrollOff) {
-    scrollOff = sel;
-  } else if (sel >= scrollOff + VISIBLE_ROWS) {
-    scrollOff = sel - VISIBLE_ROWS + 1;
-  }
-
-  // 1) Vollbild nur beim ersten Betreten der Seite zeichnen
-  if (!menuDrawnOnce) {
-    tft.fillScreen(COL_BLACK);
-
-    // Kopfzeile: grosses Zahnrad LINKS neben "Einstellungen" (Size 3)
-    const char* title = "Einstellungen";
-    tft.setTextSize(3);
-    const int titleW = tft.textWidth(title);
-    const int iconW  = 22;
-    const int gap    = 10;
-    const int startX = (tft.width() - (iconW + gap + titleW)) / 2;
-
-    drawSettingsIcon(tft, startX, 9, COL_BLACK, COL_WHITE);
-    tft.setTextColor(COL_WHITE);
-    tft.setTextDatum(lgfx::textdatum::middle_left);
-    tft.drawString(title, startX + iconW + gap, 20);
-
-    // Trennlinie unter der Kopfzeile
-    tft.drawFastHLine(8, 39, tft.width() - 16, COL_GREY);
-
-    menuDrawnOnce = true;
-    lastSelected  = 255;
-    lastScrollOff = 255;
-  }
-
-  // 2) Wenn gescrollt wurde oder erster Draw -> sichtbare 4 Zeilen zeichnen
-  if (scrollOff != lastScrollOff) {
-    for (uint8_t r = 0; r < VISIBLE_ROWS; ++r) {
-      const uint8_t itemIdx = scrollOff + r;
-      if (itemIdx < TOTAL_ITEMS) {
-        drawMenuRow(ctx, itemIdx, LIST_Y0 + r * ROW_H, itemIdx == sel);
-      }
-    }
-    // Dezente Scrollbar rechts
-    const int barTrackX = tft.width() - 5;
-    const int barTrackH = VISIBLE_ROWS * ROW_H;
-    const int thumbH    = max(12, barTrackH * VISIBLE_ROWS / TOTAL_ITEMS);
-    const int maxOff    = TOTAL_ITEMS - VISIBLE_ROWS;
-    const int thumbY    = LIST_Y0 + (maxOff > 0 ? (barTrackH - thumbH) * scrollOff / maxOff : 0);
-    tft.fillRect(barTrackX, LIST_Y0, 3, barTrackH, COL_BLACK);
-    tft.fillRoundRect(barTrackX, thumbY, 3, thumbH, 1, COL_GREY);
-
-    lastScrollOff = scrollOff;
-    lastSelected  = sel;
-  }
-  // 3) Nur Cursor bewegt innerhalb des Fensters -> nur 2 Zeilen neu zeichnen!
-  else if (sel != lastSelected) {
-    if (lastSelected >= scrollOff && lastSelected < scrollOff + VISIBLE_ROWS) {
-      drawMenuRow(ctx, lastSelected, LIST_Y0 + (lastSelected - scrollOff) * ROW_H, false);
-    }
-    drawMenuRow(ctx, sel, LIST_Y0 + (sel - scrollOff) * ROW_H, true);
-    lastSelected = sel;
-  }
-}
-
-void renderParamEditorPage(const AppContext& ctx) {
-  tft.fillScreen(COL_BLACK);
-  tft.setTextSize(2);
-  tft.setTextColor(COL_WHITE);
-  tft.setTextDatum(lgfx::textdatum::top_left);
-
-  // Titel = Parametername; der Cursor ist hier der Menue-Eintrag selbst
-  const MenuItem      param = ctx.selectedMenuItem;
-  const MenuItemInfo& info  = menuItemInfo(param);
-  tft.drawString(info.label, 8, 4);
-
-  // Wert gross + gelb, mittig
-  String value;
-  if (info.valueText) value = info.valueText(ctx);
-  else                value = "-";
-  tft.setTextDatum(lgfx::textdatum::middle_center);
-  tft.setTextSize(4);
-  tft.setTextColor(COL_YELLOW);
-  tft.drawString(value, tft.width() / 2, tft.height() / 2 - 10);
-
-  // Bedienhinweise klein + grau, unten im sichtbaren Bereich (Rotation 1:
-  // 320 x 170 px - die alte Position y=280/294 lag unterhalb des Panels)
-  tft.setTextSize(1);
-  tft.setTextColor(COL_GREY);
-  tft.drawString("Kurz: +1   Halten: schnell", tft.width() / 2, 146);
-  tft.drawString("Doppel: zurueck", tft.width() / 2, 158);
-  tft.setTextDatum(lgfx::textdatum::top_left);
-}
-
-static bool    fwDrawnOnce = false;
-static uint8_t lastFwCursor = 255;
-
-static void drawFirmwareCursorRows(uint8_t cursor) {
-  // Zeile 0: Zurueck (y = 8)
-  const bool selBack = (cursor == 0);
-  tft.fillRect(0, 4, tft.width(), 24, COL_BLACK);
-  tft.setTextSize(2);
-  tft.setTextDatum(lgfx::textdatum::middle_left);
-  tft.setTextColor(selBack ? COL_YELLOW : COL_WHITE);
-  tft.drawString("Zurueck", 8, 16);
-  drawBackArrowIcon(tft, tft.width() - 24, 11, COL_BLACK, selBack ? COL_YELLOW : COL_WHITE);
-
-  // Zeile 1: Software (y = 136 -> endet bei 160 <= 170 px!)
-  const bool selSw = (cursor == 1);
-  tft.fillRect(0, 134, tft.width(), 26, COL_BLACK);
-  tft.setTextColor(selSw ? COL_YELLOW : COL_WHITE);
-  tft.drawString("Software", 8, 147);
-  drawSubmenuArrow(tft, tft.width() - 18, 142, selSw ? COL_YELLOW : COL_WHITE);
-
-  tft.setTextDatum(lgfx::textdatum::top_left);
-}
-
-void renderFirmwarePage(const AppContext& ctx) {
-  if (!fwDrawnOnce) {
-    tft.fillScreen(COL_BLACK);
-    tft.setTextSize(2);
-    tft.setTextDatum(lgfx::textdatum::top_left);
-
-    // Statische Infos nur einmal zeichnen: Version (y = 38..62)
-    tft.setTextColor(COL_WHITE);
-    tft.drawString("Version", 8, 38);
-    tft.setTextColor(COL_GREY);
-    tft.drawString(FIRMWARE_VERSION, 24, 58);
-
-    // IP (y = 84..108)
-    tft.setTextColor(COL_WHITE);
-    tft.drawString("IP", 8, 84);
-    const String ip = wifiGetLocalIp().toString();
-    tft.setTextColor(COL_GREY);
-    tft.drawString(ip, 24, 104);
-
-    // Trennlinie vor "Software"
-    tft.drawFastHLine(8, 128, tft.width() - 16, COL_GREY);
-
-    fwDrawnOnce  = true;
-    lastFwCursor = 255;
-  }
-
-  if (ctx.firmwareCursor != lastFwCursor) {
-    drawFirmwareCursorRows(ctx.firmwareCursor);
-    lastFwCursor = ctx.firmwareCursor;
-  }
-}
-
-void renderSoftwareInfoPage() {
-  tft.fillScreen(COL_BLACK);
-
-  // Grosser Hase von der Seite mittig, Caption darunter
-  drawFirmwareIcon(tft, tft.width() / 2 - 28, tft.height() / 2 - 44, COL_BLACK, COL_WHITE);
-  tft.setTextSize(2);
-  tft.setTextDatum(lgfx::textdatum::middle_center);
-  tft.setTextColor(COL_GREY);
-  tft.drawString("catch it", tft.width() / 2, tft.height() / 2 + 34);
-  tft.setTextDatum(lgfx::textdatum::top_left);
-}
-
-} // namespace
 
 void displayRenderActivePage(const AppContext& ctx) {
   checklistDrawnOnce = false;
@@ -629,16 +265,6 @@ void displayShowError(ErrorCode error) {
 
   tft.setTextSize(1);
   tft.drawString("Press button to restart", 8, tft.height() - 12);
-}
-
-void displaySetFetching(bool active) {
-  if (!boardDrawnOnce) return;
-  
-  if (active) {
-    tft.fillCircle(FETCH_DOT_X, FETCH_DOT_Y, FETCH_DOT_R, COL_GREEN);
-  } else {
-    tft.fillCircle(FETCH_DOT_X, FETCH_DOT_Y, FETCH_DOT_R, HEADER_BG);
-  }
 }
 
 lgfx::LGFXBase& displayPanel() { return tft; }

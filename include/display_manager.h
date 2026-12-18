@@ -28,6 +28,10 @@ constexpr uint16_t COL_BUS_BLUE    = 0x03B9; // VVS Bus-Blau (Linien-Badge)
 constexpr uint16_t COL_S2_RED      = 0xE8E4; // VVS S-Bahn-Rot (Linien-Badge)
 constexpr uint16_t COL_LIVE_GRN    = 0x6F53; // Echtzeit-Gruen (Abfahrt < 5 min)
 
+// Gemeinsame Kopfzeile der Vollbild-Seiten (Board & Boot-Checkliste)
+constexpr int      HEADER_H  = 22;     // Hoehe der Kopfzeile
+constexpr uint16_t HEADER_BG = 0x1947; // dezentes Dunkelblau-Grau (oder COL_HIGHLIGHT)
+
 bool displayInit();                                    // SPI + ST7789 + Startbildschirm
 void displaySetPower(bool powerOn);                    // Backlight aus/ein (PIN_BL)
 void displayApplyBrightness(int ldrRaw, float factor); // LDR + Faktor -> PWM-Duty

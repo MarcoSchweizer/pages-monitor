@@ -64,3 +64,8 @@ void drawBackArrowIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t
   g.fillTriangle(x + 6, y, x + 6, y + 10, x, y + 5, fgCol);
   g.fillRect(x + 6, y + 3, 8, 4, fgCol);
 }
+
+void drawSubmenuArrowIcon(lgfx::LGFXBase& g, int x, int y, uint16_t fgCol) {
+  // Untermenü-Pfeil als gefuelltes Dreieck (Default-Font hat kein "►"-Glyph)
+  g.fillTriangle(x, y, x, y + 10, x + 8, y + 5, fgCol);
+}
