@@ -16,9 +16,9 @@ constexpr int BOARD_ROW_Y0  = 26;   // erste Abfahrtszeile unter der Kopfzeile
 constexpr int BOARD_ROW_H   = 48;   // 3 Zeilen: 26 + 3*48 = 170 (Displayhoehe)
 constexpr int BOARD_BADGE_X = 8;    // Linien-Badge (abgerundet, Referenz-Design)
 constexpr int BOARD_BADGE_Y = 12;   // Badge-Rand innerhalb der Zeile (12/12)
-constexpr int BOARD_BADGE_W = 40;
+constexpr int BOARD_BADGE_W = 50;
 constexpr int BOARD_BADGE_H = 24;
-constexpr int BOARD_DEST_X  = 56;   // Ziel hinter dem Badge (DejaVu9)
+constexpr int BOARD_DEST_X  = 64;   // Ziel hinter dem Badge (DejaVu9)
 constexpr int BOARD_DEST_W  = 200;  // Zielbreite bis zu den Live-Wellen
 
 constexpr int FETCH_DOT_X = 52;     // rechts neben dem Buzzer-Icon
@@ -59,13 +59,13 @@ void drawBoardRow(lgfx::LGFXBase& tft, const Departure& d, time_t now, int y) {
   if (isSbahn(d.line)) {
     tft.setTextDatum(lgfx::textdatum::middle_center);
     tft.drawString(d.line, BOARD_BADGE_X + BOARD_BADGE_W / 2,
-                   y + BOARD_BADGE_Y + BOARD_BADGE_H / 2 + 1);
+                   y + BOARD_BADGE_Y + BOARD_BADGE_H / 2 + 2);
   } else {
     tft.setTextDatum(lgfx::textdatum::middle_left);
-    tft.drawString(d.line, BOARD_BADGE_X + 6,
-                   y + BOARD_BADGE_Y + BOARD_BADGE_H / 2);
+    tft.drawString(d.line, BOARD_BADGE_X + 3,
+                   y + BOARD_BADGE_Y + BOARD_BADGE_H / 2 + 1);
     drawBusIcon(tft, BOARD_BADGE_X + BOARD_BADGE_W - 18,
-                y + BOARD_BADGE_Y + 10, badgeCol, COL_WHITE);
+                y + BOARD_BADGE_Y + BOARD_BADGE_H / 2 - 7, badgeCol, COL_WHITE);
   }
 
   // 2) Zielhaltestelle (DejaVu18 -> kraeftiger & inkl. ä/ö/ü/ß)
@@ -80,13 +80,13 @@ void drawBoardRow(lgfx::LGFXBase& tft, const Departure& d, time_t now, int y) {
   if (minutes < 0) minutes = 0;
   if (minutes > MAX_MINUTES_AHEAD) minutes = MAX_MINUTES_AHEAD;
   uint16_t timeCol = COL_WHITE;
-  if (d.isRealtime) {
+    if (d.isRealtime) {
     if      (d.delayMin >= DELAY_RED_MIN)    timeCol = COL_RED;
     else if (d.delayMin >= DELAY_ORANGE_MIN) timeCol = COL_ORANGE;
     else if (minutes <= LIVE_SOON_MIN)       timeCol = COL_LIVE_GRN;
     else                                     timeCol = COL_YELLOW;
   }
-  tft.setTextColor(timeCol);
+    tft.setTextColor(timeCol);
   tft.setTextDatum(lgfx::textdatum::bottom_right);
   tft.setFont(&fonts::FreeSans9pt7b);
   tft.drawString("min", tft.width() - 8, y + BOARD_ROW_H / 2 + 11);
@@ -96,11 +96,12 @@ void drawBoardRow(lgfx::LGFXBase& tft, const Departure& d, time_t now, int y) {
   tft.setFont(&fonts::FreeSansBold12pt7b);
   const int numRightX = tft.width() - 42;
   tft.drawString(minBuf, numRightX, y + BOARD_ROW_H / 2 + 12);
-
+  /*
   if (d.isRealtime) {
     drawLiveWaves(tft, numRightX - tft.textWidth(minBuf) - 2,
                   y + BOARD_ROW_H / 2 - 2, timeCol);
   }
+  */                
   tft.setTextDatum(lgfx::textdatum::top_left);
 }
 
