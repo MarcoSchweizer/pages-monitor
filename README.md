@@ -138,19 +138,18 @@ parallel genutzt werden, ohne sich gegenseitig zu stören.
 | USB-C-Buchse `GND` | NodeMCU `GND` | - |
 | Micro-USB | NodeMCU `USB` | nur Flashen/Seriell, frei zugänglich |
 
-> **USB-C-Breakout-Tipp:** Für zuverlässige Stromversorgung per **USB-C auf
-> USB-C** braucht das Breakout **5,1-kΩ-Widerstände auf CC1/CC2** (Downstream-
-> Erkennung). Ohne diese liefern viele USB-C-Ladegeräte keinen Strom. Ein
-> Breakout **mit** diesen Widerständen liefert dann auch Daten (leider nicht
-> für Seriell, da der PC die eigene CDC-Schnittstelle des ESP8266 nicht kennt —
-> dafür bleibt der Micro-USB). Alternativ eignet sich eine **USB-C-auf-Micro-USB
-> Verlängerung** im Gehäuse: sie liefert Strom **und** Seriell/Flashen über
-> dieselbe Buchse.
+> **USB-C-Breakout-Tipp:** Das Breakout bringt die für USB-C nötigen
+> **5,1-kΩ-CC-Widerstände bereits onboard** mit — nach außen führen nur
+> `VIN`, `D±` und `GND` heraus. Die Datenleitungen bleiben ungenutzt (der
+> ESP8266 hat keine USB-Schnittstelle); Seriell/Flashen läuft wie gehabt
+> über den Micro-USB. Alternativ eignet sich eine **USB-C-auf-Micro-USB-
+> Verlängerung** im Gehäuse: sie liefert Strom **und** Seriell/Flashen
+> über dieselbe Buchse.
 
 ### Verdrahtung
 
 ```
- USB-C-Breakout (5,1 kΩ auf CC1/CC2)
+ USB-C-Breakout (CC onboard, D± ungenutzt)
  ┌──────────┐
  │ VBUS 5V  ├─────► NodeMCU VIN
  │ GND      ├─────► NodeMCU GND

@@ -87,6 +87,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const dropdownWrapper = document.getElementById("catchit-dropdown-wrapper");
   const dropdownBtn = document.getElementById("catchit-menu-btn");
   const dropdownMenu = document.getElementById("catchit-dropdown");
+  let dropdownCloseTimer = null;
   const catchitNavLink = document.querySelector('.nav-link[data-page="catch-it"]');
 
   // Dropdown per Klick auf Pfeil oder Hover öffnen
@@ -94,8 +95,15 @@ document.addEventListener("DOMContentLoaded", () => {
     e.stopPropagation();
     dropdownMenu.classList.toggle("open");
   });
-  dropdownWrapper.addEventListener("mouseenter", () => dropdownMenu.classList.add("open"));
-  dropdownWrapper.addEventListener("mouseleave", () => dropdownMenu.classList.remove("open"));
+  dropdownWrapper.addEventListener("mouseenter", () => {
+    clearTimeout(dropdownCloseTimer);
+    dropdownMenu.classList.add("open");
+  });
+  dropdownWrapper.addEventListener("mouseleave", () => {
+    // Kurze Verzoegerung: Cursor darf den Bereich kurz verlassen
+    // (z. B. ueber die Luecke), ohne dass das Menue sofort zuklappt.
+    dropdownCloseTimer = setTimeout(() => dropdownMenu.classList.remove("open"), 300);
+  });
   document.addEventListener("click", () => dropdownMenu.classList.remove("open"));
 
   function enhanceCodeBlocks(scope) {

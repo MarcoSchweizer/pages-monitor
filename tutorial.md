@@ -22,7 +22,8 @@
 - ESP8266 NodeMCU v1.0 (ESP-12E)
 - 1,9″ ST7789-SPI-Display (170×320, Querformat)
 - taktiler Taster (`GPIO0`), passiver Piezo-Buzzer (`GPIO4`), LDR (`A0`)
-- USB-C-Breakout mit 5,1-kΩ-Widerständen auf CC1/CC2
+- USB-C-Breakout (5,1-kΩ-CC-Widerstände bereits onboard; heraus führen
+  nur `VIN`, `D±`, `GND` — nichts zu löten)
 - Schrauben-Set für das 3D-Druck-Gehäuse
 
 **Werkzeug**
@@ -52,8 +53,7 @@
    läuft das Kit später über die externe USB-C-Buchse an `VIN`/`GND`).
    - **Check vor dem Einschalten:** `3V3`/`GND` nirgends vertauscht, Taster
      (`GPIO0`) beim Einschalten nicht gedrückt halten, Display nur mit 3,3 V
-     versorgen, LDR-Teiler auf ≤ 1 V (Peak), USB-C-Breakout mit 5,1 kΩ auf
-     CC1/CC2.
+     versorgen, LDR-Teiler auf ≤ 1 V (Peak).
    - **Bestanden, wenn:** Display ein Testbild zeigt, der Buzzer einen Ton
      ausgibt, der Taster eine sichtbare Reaktion auslöst (LED/Seriell) und
      der LDR-Wert sich mit dem Licht ändert (Seriell-Monitor). _(Bild folgt)_
@@ -304,14 +304,45 @@ Ton-Generator). Beide Module bleiben **exakt so** auch in der fertigen
 Firmware - wir schreiben hier nichts "Vereinfachtes", das später weggeworfen
 wird.
 
+**Bauplan:** Weil das viel Stoff auf einmal wäre, bauen wir in kleinen
+**Baukästen**. Jeder Baukasten ist ein eigener Teilschritt mit Rahmen,
+Hinweisen und Lösung zum Aufklappen - und wird sofort im Seriell-Monitor
+getestet, bevor der nächste kommt:
+
+1. **Schritte 3.1-3.4:** Fundament - LDR-Konstanten in `config.h`, dann die
+   gemeinsamen Typen in `types.h` (in drei kleinen Teilen)
+2. **Schritte 3.5-3.10:** Modul `gpio` in fünf Baukästen - Taster roh →
+   entprellt → Gesten-FSM → Timer → LDR. Nach jedem Baukasten ein Test.
+3. **Schritte 3.11-3.12:** Modul `audio` in zwei Baukästen - Ton an/aus →
+   Melodie-Engine
+4. **Schritt 3.13:** Alles zusammen im finalen Test-main + Commit & Tag
+
 **Voraussetzungen**
 - Schritt 2 abgeschlossen (`config.h` mit Pins ausgefüllt)
 - Button an `GPIO0` (INPUT_PULLUP), Buzzer an `GPIO4`, LDR an `A0`
 
-**3.1 `config.h` ergänzen: LDR-Kalibrierung**
+**3.1 `config.h` ergänzen: LDR-Konstanten**
 
-Das GPIO-Modul liest den LDR über einen EMA-Filter; die Schwellen dafür (und
-fürs spätere Dimmen) gehören in `config.h`:
+Das GPIO-Modul liest den LDR später über einen EMA-Filter (gleitender
+Mittelwert). Die Schwellen dafür - und fürs spätere Display-Dimmen - gehören
+nach `include/config.h`, denn dort leben alle hardwarebezogenen Zahlen.
+
+**Aufgabe:** Ergänze in `include/config.h` einen neuen Abschnitt mit vier
+Konstanten: ADC-Obergrenze, Dunkel-/Hell-Schwelle und das Flag, ob ein LDR
+bestückt ist.
+
+<details>
+<summary>💡 Hinweis</summary>
+
+Warum das Flag `LDR_PRESENT`? Damit du alles auch <em>ohne</em> bestückten
+Sensor entwickeln kannst: Auf `false` meldet das Modul später fest "hell".
+Die Schwellen kalibrierst du in 3.10 mit dem Seriell-Monitor (Wert
+beobachten, dann eintragen).
+
+</details>
+
+<details>
+<summary>🔍 Lösung (erst nach eigenem Versuch öffnen)</summary>
 
 ```cpp
 // ===== LDR / Helligkeit =====
@@ -322,14 +353,34 @@ constexpr int LDR_LIGHT_THRESHOLD = 350;   // oberhalb -> hell
 constexpr bool LDR_PRESENT = false;        // nach Anschliessen auf true
 ```
 
-> Die Schwellen kalibrierst du in 3.5 mit dem Seriell-Monitor (Wert
-> beobachten, dann eintragen). `LDR_PRESENT = false` erlaubt es, alles ohne
-> Sensor zu entwickeln - die Firmware meldet dann fest "hell".
+</details>
 
-**3.2 Gemeinsame Typen: `include/types.h` (Teil 1)**
+> **Check:** `pio run` muss weiterhin durchlaufen - in `config.h` steht jetzt
+> ein neuer Abschnitt, der noch von niemandem benutzt wird. Das ist okay: Der
+> Compiler stört sich nicht an ungenutzten Konstanten.
+
+**3.2 Gemeinsame Typen: `types.h` Teil 1a - `SoundId`**
 
 Mehrere Module teilen sich dieselben Typen (Gesten, Sounds, Laufzeit-Kontext).
-Diese Datei wächst mit jedem Schritt mit - hier der erste Teil:
+Damit sie nicht in jedem Modul doppelt definiert werden, legen wir sie einmal
+in `include/types.h` an. Diese Datei wächst mit den Schritten - heute
+starten wir mit den Audio-Typen.
+
+**Aufgabe:** Lege `include/types.h` an mit einem `enum SoundId` (fünf Werte)
+und der Konstante `AUDIO_VOLUME_MAX`.
+
+<details>
+<summary>💡 Hinweis</summary>
+
+Das Vokabular ist bewusst klein: `NONE` (still), ein kurzer und ein langer
+Bestätigungston, ein Alarm (der später loopt) und eine Start-Melodie. Die
+<em>Definition</em>, welcher Ton wie klingt, kommt später ins Audio-Modul -
+hier steht nur, <em>welche</em> Sounds es gibt.
+
+</details>
+
+<details>
+<summary>🔍 Lösung (erst nach eigenem Versuch öffnen)</summary>
 
 ```cpp
 #pragma once
@@ -349,65 +400,145 @@ enum SoundId {
 // Buzzer-Lautstaerke in % Duty: ueber ~50 % klingt der Piezo nicht lauter
 constexpr uint8_t AUDIO_VOLUME_MAX = 50;
 
-// =====================================================================
-// UI-SEITEN & BUTTON-GESTEN (Anwendungs-Ebene)
-// =====================================================================
-enum class UiPage {
-  MAIN_BOARD,      // Abfahrtsmonitor
-  SETTINGS_MENU,   // Menü-Liste
-  PARAM_EDIT,      // Inline-Bearbeitung des gewählten Parameters
-  FIRMWARE_INFO,   // Version/IP
-  SOFTWARE_INFO    // Easter-Egg-Seite
-};
+// (ButtonGesture folgt in Teil 1b, AppContext in Teil 1c.)
+```
 
-enum class MenuItem : uint8_t {
-  EXIT = 0,
-  BRIGHTNESS_FACTOR,
-  ALERT_OFFSET,
-  VOLUME,
-  STANDBY_TIMEOUT,
-  FIRMWARE_INFO,
-  COUNT
-};
+</details>
 
+> **Check:** `pio run` läuft. `AUDIO_VOLUME_MAX = 50` bedeutet: 50 % Duty-
+> Cycle - lauter klingt der Piezo dadurch nicht, er klingt nur verzerrt.
+
+**3.3 `types.h` Teil 1b - `ButtonGesture`**
+
+Der eine Taster soll fünf verschiedene Bedienungen unterscheiden können - das
+ist die halbe Benutzeroberfläche des Kits. Der Typ dafür gehört nach
+`types.h`, denn sowohl das GPIO-Modul (er erkennt die Gesten) als auch die
+spätere Firmware (sie reagiert darauf) brauchen ihn.
+
+**Aufgabe:** Ergänze in `types.h` ein `enum class ButtonGesture` mit den fünf
+Gesten.
+
+<details>
+<summary>💡 Hinweis</summary>
+
+<code>enum class</code> statt <code>enum</code>: Die Werte sind dann stark
+getippt (<code>ButtonGesture::SHORT_PRESS</code>) und verwechselt der
+Compiler nicht versehentlich mit Zahlen oder anderen Enums. Welche fünf
+Gesten? Denk daran, was du auf dem Gerät machen willst: kurz tippen, doppelt
+tippen, lang drücken - und im Menü Werte hochzählen, ohne loszulassen.
+
+</details>
+
+<details>
+<summary>🔍 Lösung (erst nach eigenem Versuch öffnen)</summary>
+
+```cpp
+// =====================================================================
+// BUTTON-GESTEN (Anwendungs-Ebene)
+// =====================================================================
 enum class ButtonGesture {
   NONE,
   SHORT_PRESS,
   DOUBLE_PRESS,
   LONG_PRESS,
-  LONG_PRESS_REPEAT  // feuert im Halten alle 200 ms (Wert-Ramp im Menü)
+  LONG_PRESS_REPEAT  // feuert im Halten alle 200 ms (Wert-Ramp im Menue)
 };
-
-// Laufzeit-Kontext: der eine shared State zwischen den Modulen
-struct AppContext {
-  UiPage   currentPage       = UiPage::MAIN_BOARD;
-  MenuItem selectedMenuItem  = MenuItem::EXIT;
-  uint8_t  firmwareCursor    = 0;
-
-  bool     alertEnabled      = false;
-  bool     buzzerRinging     = false;
-  bool     buzzerSnoozed     = false;
-  bool     refreshRequested  = false;  // SHORT auf Board -> manueller Fetch
-
-  float    brightnessFactor  = 1.00f;  // 0.00 .. 1.00 (Schritt +0.10)
-  uint8_t  volume            = 50;     // 0 .. AUDIO_VOLUME_MAX (Schritt +5)
-  uint8_t  alertOffsetMin    = 4;      // 0 .. 60 min Vorlauf
-  uint8_t  standbyTimeoutMin = 5;      // 1 .. 60 min Inaktivitaet
-  uint32_t lastInteractionMs = 0;      // fuer UI-/Sleep-Timeouts
-};
-
-// (Weitere Typen kommen dazu: Departure in Schritt 5,
-//  SystemState & Checklisten-Typen in Schritt 4/7.)
 ```
 
-> Ein paar Felder (`buzzerRinging`, `standbyTimeoutMin`, …) nutzt erst die
-> Referenz-Firmware in späteren Schritten. Wir legen sie jetzt an, damit die
-> Datei nicht ständig umgebaut wird - der Compiler stört sich nicht an
-> ungenutzten Feldern.
+</details>
 
-**3.3 GPIO-Modul: `include/gpio.h` + `src/gpio.cpp`**
+> **Check:** `pio run` läuft. Noch benutzt niemand diese Gesten - das ändert
+> sich in 3.7.
 
-`gpio.h` - die Schnittstelle (so kennt sie auch die Referenz-Firmware):
+**3.4 `types.h` Teil 1c - `AppContext` (erst mal minimal)**
+
+Der `AppContext` ist der eine geteilte Zustand zwischen den Modulen
+(Lautstärke, aktuelle Seite, Einstellungen …). Wir legen ihn heute
+**minimal** an - nur das Feld, das das Audio-Modul wirklich braucht - und
+erweitern ihn in den späteren Schritten, sobald ein Modul ein Feld braucht.
+So bleibt überschaubar, wofür jedes Feld gut ist.
+
+**Aufgabe:** Ergänze in `types.h` das `struct AppContext` mit einem Feld:
+`volume`.
+
+<details>
+<summary>💡 Hinweis</summary>
+
+Das Audio-Modul wird die Lautstärke lesen, ohne dass du ihm etwas übergibst -
+deshalb bekommt <code>volume</code> hier schon den Startwert 50. Weitere
+Felder kommen später dazu: z. B. <code>brightnessFactor</code> mit dem
+Display-Dimmen (Schritt 4) und <code>currentPage</code> mit dem UI
+(Schritt 5). Der Compiler stört sich nicht an Feldern, die noch niemand nutzt
+- aber wir fügen sie erst an, wenn sie drankommen, damit du jeden Wert
+zuordnen kannst.
+
+</details>
+
+<details>
+<summary>🔍 Lösung (erst nach eigenem Versuch öffnen)</summary>
+
+```cpp
+// =====================================================================
+// LAUFZEIT-KONTEXT (der eine shared State zwischen den Modulen)
+// =====================================================================
+struct AppContext {
+  uint8_t volume = 50;  // 0 .. AUDIO_VOLUME_MAX (Schritt +5)
+};
+
+// Dieses Struct waechst mit den Schritten:
+// - brightnessFactor kommt mit dem Display-Dimmen (Schritt 4)
+// - currentPage & alertEnabled kommen mit dem UI (Schritt 5)
+// - MenuItem & Co. kommen mit dem Menue (Schritt 7)
+```
+
+</details>
+
+> **Check:** `pio run` läuft. Damit steht das Fundament - jetzt geht's ans
+> erste echte Modul.
+
+**3.5 Verständnis-Pause: Taster roh auslesen (Wegwerf-Test)**
+
+Bevor das GPIO-Modul entsteht, verstehst du die Hardware hinter dem Taster:
+Er hängt zwischen `GPIO0` und GND. Der eingebaute Pull-up-Widerstand zieht
+den Pin auf HIGH; drückst du, verbindet der Taster nach GND - der Pin fällt
+auf LOW. *Gedrückt heißt also LOW, nicht HIGH!*
+
+**Aufgabe:** Ersetze `src/main.cpp` durch ein Wegwerf-Testprogramm, das den
+Pin alle 200 ms liest und druckt.
+
+<details>
+<summary>🔍 Lösung (erst nach eigenem Versuch öffnen)</summary>
+
+```cpp
+#include <Arduino.h>
+#include "config.h"   // PIN_BUTTON
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(PIN_BUTTON, INPUT_PULLUP);  // Pull-up: gedrueckt = LOW
+}
+
+void loop() {
+  Serial.printf("Taster: %d\n", digitalRead(PIN_BUTTON));
+  delay(200);
+}
+```
+
+</details>
+
+> **Check:** Im Seriell-Monitor steht dauerhaft `Taster: 1`; beim Drücken
+> `Taster: 0`. Beim Loslassen kannst du evtl. kurz 0/1-Flackern sehen
+> (*Prellen*) - genau das entprellt 3.6. **Nicht vergessen:** `GPIO0` ist
+> boot-kritisch - beim Einschalten/Flashen den Taster nicht gedrückt halten.
+
+**3.6 GPIO-Baukasten 1: Grundgerüst, ISR & Entprellung**
+
+Jetzt entsteht das Modul `include/gpio.h` + `src/gpio.cpp`. Der Header ist
+die Schnittstelle - sie steht hier vollständig (genau so kennt sie auch die
+Referenz-Firmware). Die Implementierung bauen wir in fünf Baukästen; nach
+jedem ist die Datei lauffähig.
+
+`gpio.h` - die Schnittstelle:
 
 ```cpp
 #pragma once
@@ -476,7 +607,549 @@ constexpr uint32_t OTA_CHECK_PERIOD_MS   = 86400000; // 24 hours
 constexpr uint8_t  LDR_EMA_SHIFT         = 3;       // EMA-Glaettung alpha = 1/8
 ```
 
-`gpio.cpp` - die Implementierung in vier Bausteinen:
+**Aufgabe (Baukasten 1):** Lege `src/gpio.cpp` an mit: `gpioInit()` (pinMode +
+Interrupt anmelden), der Interrupt-Funktion (setzt nur Flag + Zeitstempel),
+der Entprellung und `readButtonState()`. Alle übrigen Funktionen bekommst du
+als Stubs mit `TODO`-Markierung - sie werden in den Baukästen 2-5 gefüllt.
+
+<details>
+<summary>💡 Hinweis - warum ein Interrupt, wenn wir doch pollen?</summary>
+
+Der Interrupt fängt den <em>exakten Zeitpunkt</em> des Drucks
+(<code>pressStartMs</code>) - auch wenn <code>loop()</code> gerade mit etwas
+anderem beschäftigt ist (z. B. später einem Netzwerk-Fetch). Die Entprellung
+selbst passiert im Polling: Ein Wechsel zählt erst, wenn der rohe Pin für
+<code>BUTTON_DEBOUNCE_MS</code> (40 ms) stabil bleibt.
+
+</details>
+
+<details>
+<summary>💡 Hinweis - Aufbau der Datei</summary>
+
+Halte dich an die vier Bausteine, so ist auch die Referenz gegliedert:
+<em>Private Data &amp; State</em> (static Variablen) → <em>Public
+Functions</em> → <em>Interrupt Service Routines</em> → <em>Private Helper
+Functions</em>. <code>IRAM_ATTR</code> ist an ISRs Pflicht (der veraltete
+Name <code>ICACHE_RAM_ATTR</code> funktioniert nicht mehr).
+
+</details>
+
+<details>
+<summary>🔍 Lösung (gpio.cpp nach Baukasten 1)</summary>
+
+```cpp
+#include "gpio.h"
+#include <Arduino.h>
+#include <Ticker.h>
+
+// =====================================================================
+// Private Data & State
+// =====================================================================
+
+// ISR-Flags fuer den Taster (AGENTS.md: ISR setzt nur Flags)
+static volatile bool     flagButtonEdge = false;
+static volatile uint32_t pressStartMs   = 0;  // Zeitstempel des rawen Druck-Edges
+
+// Entprellung: roher Pin vs. stabiler Zustand (BUTTON_DEBOUNCE_MS)
+static bool     btnRawLast     = false;
+static bool     btnStable      = false;
+static uint32_t btnRawChangeMs = 0;
+
+static void IRAM_ATTR onButtonPressed();
+
+// =====================================================================
+// Public Functions (High-Level Structure)
+// =====================================================================
+
+bool gpioInit() {
+    // Taster: GPIO0 gegen GND, Pull-up -> gedrueckt = LOW;
+    // Interrupt (FALLING = Druck): ISR setzt nur Flags
+    pinMode(PIN_BUTTON, INPUT_PULLUP);
+    attachInterrupt(digitalPinToInterrupt(PIN_BUTTON), onButtonPressed, FALLING);
+
+    // Buzzer (PIN_BUZZER/GPIO4) gehoert dem Audio-Modul (audioInit).
+    // LDR an A0: kommt in Baukasten 5. Backlight (PIN_BL) bewusst NICHT
+    // anfassen: das Display-Modul besitzt es.
+
+    return true;
+}
+
+void timersInit() {
+    // TODO Baukasten 4: Ticker fuer 40 s-Fetch und 24 h-OTA
+}
+
+bool takeFetchDueFlag() {
+    return false;  // TODO Baukasten 4
+}
+
+bool takeOtaDueFlag() {
+    return false;  // TODO Baukasten 4
+}
+
+ButtonGesture readButtonGesture() {
+    // TODO Baukasten 2: Gesten-FSM
+    return ButtonGesture::NONE;
+}
+
+bool readButtonState() {
+    // Entprellter Zustand (Baukasten 5 wechselt auf den rohen Pegel)
+    return btnStable;
+}
+
+int readLdrRaw() {
+    return 0;  // TODO Baukasten 5: LDR-EMA
+}
+
+uint8_t readLdrScaled() {
+    return 0;  // TODO Baukasten 5
+}
+
+// =====================================================================
+// Interrupt Service Routines (Private)
+// =====================================================================
+
+static void IRAM_ATTR onButtonPressed() {
+    // AGENTS.md: ISR moeglichst kurz - nur Flag + Zeitstempel
+    pressStartMs   = millis();
+    flagButtonEdge = true;
+}
+```
+
+</details>
+
+**Sofort-Test.** Ersetze den Inhalt deiner `loop()` (die `setup()` braucht
+nur `Serial.begin` + `gpioInit()`; das `pinMode` aus 3.5 gehört jetzt dem
+Modul):
+
+```cpp
+void loop() {
+  static uint32_t lastPrint = 0;
+  if (millis() - lastPrint >= 20) {   // alle 20 ms raw vs. stabil vergleichen
+    lastPrint = millis();
+    Serial.printf("raw=%d stabil=%d\n",
+                  digitalRead(PIN_BUTTON) == LOW, readButtonState());
+  }
+}
+```
+
+> **Check:** Drücke mehrfach und beobachte: `raw` kann beim Loslassen kurz
+> flackern (*Prellen*), `stabil` wechselt genau einmal pro Druck - 40 ms
+> Glättung. Genau dieses saubere Signal baut der nächste Baukasten zu Gesten
+> aus.
+
+**3.7 GPIO-Baukasten 2: Gesten-FSM - Kurzdruck & Doppelklick**
+
+Eine Geste ist mehr als ein Zustand: Beim Loslassen weiß der Code noch nicht,
+ob du zu Ende warst - ein zweiter Druck innerhalb 500 ms macht daraus einen
+Doppelklick. Deshalb läuft eine kleine Zustandsmaschine (FSM), die jede
+Loop-Iteration abgefragt wird:
+
+```
+            Druck-Edge                 Release-Edge            Fenster (500 ms) abgelaufen
+   IDLE ─────────────────► PRESSED ───────────────────► WAIT_SECOND ────────────────► IDLE
+                              │   ▲                        │
+                              │   └── 2. Druck-Edge ───────┘
+                              │       → DOUBLE_PRESS
+                              │
+                              └── 600 ms gehalten → LONG_PRESS (Baukasten 3)
+```
+
+**Aufgabe:** Ergänze den FSM-Zustand im Private-Block und ersetze den Stub
+von `readButtonGesture()`. Kurzdruck wird erst gemeldet, wenn das
+Doppelklick-Fenster ohne zweiten Druck ablauft - danach gilt er als
+bestätigt.
+
+<details>
+<summary>💡 Hinweis - welche Variablen brauchst du?</summary>
+
+Drei Zustände (<code>IDLE, PRESSED, WAIT_SECOND</code> als <code>enum class
+BtnFsm</code>), ein Merker <code>btnLongFired</code> (kommt in Baukasten 3
+voll zum Tragen, verhindert aber schon jetzt, dass ein zweiter Druck nach
+Long-Press falsch zählt), der Zeitstempel des Drucks und der Start des
+Doppelklick-Fensters.
+
+</details>
+
+<details>
+<summary>💡 Hinweis - woher kommt die Druckdauer?</summary>
+
+Nicht von <code>now</code> beim Druck-Edge, sondern vom ISR-Zeitstempel
+<code>pressStartMs</code>: Der Interrupt hat den <em>wahren</em> Druckbeginn
+gemessen, auch wenn die Entprellung erst 40 ms später zuschlägt. Ist kein
+ISR-Flag da (Sonderfall), nimm <code>now</code> als Fallback.
+
+</details>
+
+<details>
+<summary>🔍 Lösung (erst nach eigenem Versuch öffnen)</summary>
+
+Private Data & State ergänzen:
+
+```cpp
+// Gesten-FSM: nicht-blockierend, wird jede Loop-Iteration abgefragt
+enum class BtnFsm : uint8_t { IDLE, PRESSED, WAIT_SECOND };
+static BtnFsm   btnFsm         = BtnFsm::IDLE;
+static bool     btnLongFired   = false;      // Long-Press dieses Drucks schon gefeuert
+static uint32_t btnPressStart  = 0;
+static uint32_t btnWindowStart = 0;          // Start des Doppelklick-Fensters
+```
+
+`readButtonGesture()` ersetzen:
+
+```cpp
+ButtonGesture readButtonGesture() {
+    const uint32_t now = millis();
+    ButtonGesture gesture = ButtonGesture::NONE;
+
+    // --- Entprellung: Wechsel gilt erst nach BUTTON_DEBOUNCE_MS stabil ---
+    const bool rawPressed = (digitalRead(PIN_BUTTON) == LOW);
+    if (rawPressed != btnRawLast) {
+        btnRawLast     = rawPressed;
+        btnRawChangeMs = now;
+    }
+    bool stableEdge = false;
+    if (rawPressed != btnStable && (now - btnRawChangeMs) >= BUTTON_DEBOUNCE_MS) {
+        btnStable  = rawPressed;
+        stableEdge = true;
+    }
+
+    // Verwaistes ISR-Flag verwerfen (Druck war kuerzer als die Entprellung)
+    if (btnFsm == BtnFsm::IDLE && !btnStable && !rawPressed && flagButtonEdge) {
+        flagButtonEdge = false;
+    }
+
+    // --- Gesten-FSM auf Basis der stabilen Edges ---
+    if (stableEdge) {
+        if (btnStable) {  // Druck-Edge
+            if (btnFsm == BtnFsm::WAIT_SECOND) {
+                gesture      = ButtonGesture::DOUBLE_PRESS;
+                btnLongFired = true;  // zweiter Druck gilt als konsumiert
+            } else {
+                btnLongFired = false;
+            }
+            btnFsm = BtnFsm::PRESSED;
+            if (flagButtonEdge) {
+                flagButtonEdge = false;
+                btnPressStart  = pressStartMs;  // echte Haltedauer ab rawem Edge
+            } else {
+                btnPressStart  = now;           // Fallback: kein alter Zeitstempel
+            }
+        } else {          // Release-Edge
+            if (btnFsm == BtnFsm::PRESSED && !btnLongFired) {
+                btnFsm         = BtnFsm::WAIT_SECOND;
+                btnWindowStart = now;
+            } else {
+                btnFsm = BtnFsm::IDLE;  // Release nach Long-Press unterdrueckt
+            }
+        }
+    }
+
+    // (Baukasten 3: Long-Press + Repeat-Ramp)
+
+    // Doppelklick-Fenster abgelaufen -> einfacher Kurzdruck
+    if (btnFsm == BtnFsm::WAIT_SECOND &&
+        (now - btnWindowStart) >= BUTTON_DOUBLE_PRESS_MS) {
+        gesture = ButtonGesture::SHORT_PRESS;
+        btnFsm  = BtnFsm::IDLE;
+    }
+
+    return gesture;
+}
+```
+
+</details>
+
+**Sofort-Test.** Wieder in die `loop()`:
+
+```cpp
+void loop() {
+  const ButtonGesture g = readButtonGesture();
+  if (g == ButtonGesture::SHORT_PRESS)  Serial.println("[BTN] kurz");
+  if (g == ButtonGesture::DOUBLE_PRESS) Serial.println("[BTN] doppelt");
+  delay(2);  // Testgeruest - spaeter entfaellt auch dieses delay()
+}
+```
+
+> **Check:** Ein kurzer Druck meldet `[BTN] kurz` <em>erst nach dem Loslassen
+> + 0,5 s</em> (Warten auf möglichen zweiten Druck). Zwei Drücke innerhalb
+> 0,5 s melden stattdessen `[BTN] doppelt`. Dass der Kurzdruck "spät" kommt,
+> ist der Preis für die Doppelklick-Unterscheidung - im echten Betrieb fällt
+> das nicht auf.
+
+**3.8 GPIO-Baukasten 3: Long-Press & Repeat-Ramp**
+
+Hältst du den Taster 600 ms, feuert `LONG_PRESS` einmalig - und danach alle
+200 ms `LONG_PRESS_REPEAT`, solange du hältst (die "Wert-Ramp", mit der du
+später im Menü z. B. die Lautstärke hochdrehst). Loslassen meldet dann nichts
+mehr - die Geste wurde schon als Lang-Druck erkannt.
+
+**Aufgabe:** Ergänze zwei Variablen (Repeat-Zeitstempel, Ramp-Merker), setze
+den Ramp-Merker beim Druck-Edge zurück und füge die zwei Halte-Prüfungen in
+`readButtonGesture()` ein.
+
+<details>
+<summary>💡 Hinweis</summary>
+
+Beide Prüfungen brauchen dieselbe Wache: <code>btnFsm == BtnFsm::PRESSED
+&amp;&amp; btnStable</code> (es wird noch gehalten). Der Unterschied:
+<code>LONG_PRESS</code> feuert nur, wenn <code>!btnLongFired</code>, und
+setzt danach <code>btnRampActive = true</code>; der Repeat feuert nur, wenn
+diese Rampe läuft.
+
+</details>
+
+<details>
+<summary>🔍 Lösung (erst nach eigenem Versuch öffnen)</summary>
+
+Private Data & State ergänzen:
+
+```cpp
+static uint32_t btnLastRepeatMs = 0;         // letzter LONG_PRESS_REPEAT
+static bool     btnRampActive  = false;      // Wert-Ramp laeuft erst nach LONG_PRESS
+```
+
+Im Druck-Edge (nach `btnFsm = BtnFsm::PRESSED;`) ergänzen:
+
+```cpp
+            btnFsm        = BtnFsm::PRESSED;
+            btnRampActive = false;   // NEU: jede neue Geste startet ohne Rampe
+```
+
+In `readButtonGesture()` anstelle der Baukasten-3-Markierung einfügen (vor
+dem Doppelklick-Fenster-Check):
+
+```cpp
+    // Halten: Long-Press feuert einmalig bei Erreichen der Schwelle
+    if (btnFsm == BtnFsm::PRESSED && btnStable && !btnLongFired &&
+        (now - btnPressStart) >= BUTTON_LONG_PRESS_MS) {
+        gesture         = ButtonGesture::LONG_PRESS;
+        btnLongFired    = true;
+        btnRampActive   = true;
+        btnLastRepeatMs = now;
+    }
+
+    // Weiter gehalten nach Long-Press: Wert-Ramp
+    if (btnFsm == BtnFsm::PRESSED && btnStable && btnRampActive &&
+        (now - btnLastRepeatMs) >= BUTTON_LONG_REPEAT_MS) {
+        gesture         = ButtonGesture::LONG_PRESS_REPEAT;
+        btnLastRepeatMs = now;
+    }
+```
+
+</details>
+
+**Sofort-Test.** Die beiden neuen Fälle in die `loop()` ergänzen:
+
+```cpp
+  if (g == ButtonGesture::LONG_PRESS)        Serial.println("[BTN] lang");
+  if (g == ButtonGesture::LONG_PRESS_REPEAT) Serial.println("[BTN] repeat");
+```
+
+> **Check:** 0,6 s halten → genau einmal `[BTN] lang`, danach im Halten
+> `[BTN] repeat` alle 200 ms. Loslassen stoppt die Rampe; ein kurzer Druck
+> danach zählt wieder normal.
+
+**3.9 GPIO-Baukasten 4: Timer-Flags (40 s & 24 h)**
+
+Zwei regelmäßige Aufgaben will die Firmware später erledigen: alle 40 s
+Abfahrten abrufen, einmal am Tag nach Updates sehen. Beide Takte liefert die
+ESP8266-Core-Bibliothek `Ticker`. Wichtig: Die Ticker-Callbacks laufen
+außerhalb der `loop()` - sie dürfen deshalb nur ein `volatile` Flag setzen.
+Die Haupt-Loop nimmt das Flag ab (*read & clear*) und entscheidet, was zu tun
+ist.
+
+**Aufgabe:** Ersetze die drei TODO-Stubs aus Baukasten 1 (`timersInit`,
+`takeFetchDueFlag`, `takeOtaDueFlag`) und ergänze Flags, ISRs und
+Ticker-Instanzen.
+
+<details>
+<summary>💡 Hinweis</summary>
+
+<code>attach_ms(interval, callback)</code> meldet einen Millisekunden-Takt an
+- die Intervalle stehen schon als <code>FETCH_PERIOD_MS</code>/
+<code>OTA_CHECK_PERIOD_MS</code> im Header. Die <em>take</em>-Funktionen
+machen genau drei Dinge: Wert lesen, Flag löschen, Wert zurückgeben.
+
+</details>
+
+<details>
+<summary>🔍 Lösung (erst nach eigenem Versuch öffnen)</summary>
+
+Private Data & State ergänzen:
+
+```cpp
+// ISR-Flags fuer die Timer-Trigger (nimmt die Haupt-Loop ab)
+static volatile bool flagFetchDue = false;
+static volatile bool flagOtaDue   = false;
+
+static void IRAM_ATTR onTimer40s();
+static void IRAM_ATTR onTimer24h();
+
+// Ticker-Instanzen (ESP8266-Core-Lib): Callbacks laufen im SYS-Timer-Kontext
+// und setzen deshalb nur volatile Flags
+static Ticker tickerFetch;
+static Ticker tickerOta;
+```
+
+Stubs ersetzen:
+
+```cpp
+void timersInit() {
+    // 40 s: regelmaessiger EFA-Abruf (Flag -> State FETCH_DISPLAY)
+    tickerFetch.attach_ms(FETCH_PERIOD_MS, onTimer40s);
+    // 24 h: taeglicher OTA-Check (Flag -> State CHECK_OTA)
+    tickerOta.attach_ms(OTA_CHECK_PERIOD_MS, onTimer24h);
+}
+
+bool takeFetchDueFlag() {
+    const bool due = flagFetchDue;
+    flagFetchDue = false;
+    return due;
+}
+
+bool takeOtaDueFlag() {
+    const bool due = flagOtaDue;
+    flagOtaDue = false;
+    return due;
+}
+```
+
+Im ISR-Abschnitt ergänzen:
+
+```cpp
+static void IRAM_ATTR onTimer40s() {
+    // 40s-Takt: Flag fuer die Haupt-Loop (EFA-Abruf)
+    flagFetchDue = true;
+}
+
+static void IRAM_ATTR onTimer24h() {
+    // 24h-Takt: Flag fuer die Haupt-Loop (OTA-Check)
+    flagOtaDue = true;
+}
+```
+
+</details>
+
+**Sofort-Test.** In `setup()` nach `gpioInit()` ein `timersInit();`
+ergänzen, in der `loop()`:
+
+```cpp
+  if (takeFetchDueFlag()) Serial.println("[TIMER] 40s-Fetch faellig");
+  if (takeOtaDueFlag())   Serial.println("[TIMER] 24h-OTA faellig"); // erst nach 24 h
+```
+
+> **Check:** Alle 40 s erscheint `[TIMER] 40s-Fetch faellig`. Die
+> 24-h-Meldung siehst du heute nicht - außer du lässt das Board einen Tag
+> laufen. (Auch die Gesten-Tests aus 3.7/3.8 laufen daneben weiter - die
+> stören sich nicht.)
+
+**3.10 GPIO-Baukasten 5: LDR mit EMA-Filter + Schwellen kalibrieren**
+
+Der LDR an `A0` liefert Rohwerte 0-1023, die aber rauschen. Ein EMA-Filter
+(*Exponential Moving Average*) glättet: Jeder neue Wert verschiebt den
+Mittelwert nur um 1/8 der Differenz (`LDR_EMA_SHIFT = 3`). Ist kein Sensor
+bestückt (`LDR_PRESENT = false`), meldet das Modul fest "hell" - du kannst
+also alles ohne LDR entwickeln.
+
+**Aufgabe:** Ergänze den Filter-Zustand und die Helper-Funktion
+`ldrFiltered()`, ersetze die beiden LDR-Stubs - und ändere
+`readButtonState()` auf den rohen Pegel (den braucht später der Schlaf-Wake;
+entprellt liest du über `readButtonGesture()`).
+
+<details>
+<summary>💡 Hinweis</summary>
+
+Der allererste Messwert initialisiert den Filter direkt
+(<code>ldrEma = raw</code>) - sonst würde der Wert beim Einschalten sichtbar
+von 0 aufsteigen. Das ADC-<code>analogRead()</code> braucht kein
+<code>pinMode</code>: <code>A0</code> ist auf dem ESP8266 fest verdrahtet
+(10 Bit, 0-1,0 V).
+
+</details>
+
+<details>
+<summary>🔍 Lösung (erst nach eigenem Versuch öffnen)</summary>
+
+Private Data & State ergänzen:
+
+```cpp
+// Aktueller Hardware-Zustand (LDR)
+static int  ldrEma      = 0;     // EMA-geglätteter LDR-Rohwert (0-1023)
+static bool ldrEmaValid = false; // erster Messwert initialisiert ohne Rampe
+
+static int  ldrFiltered();
+```
+
+Die beiden LDR-Stubs ersetzen:
+
+```cpp
+int readLdrRaw() {
+    // LDR in ADC-Skala (0-1023), EMA-geglättet gegen ADC-Rauschen
+    return ldrFiltered();
+}
+
+uint8_t readLdrScaled() {
+    // Derselbe gefilterte Wert wie readLdrRaw, auf 8 Bit skaliert (0-255)
+    return ldrFiltered() >> 2;
+}
+```
+
+`readButtonState()` ersetzen:
+
+```cpp
+bool readButtonState() {
+    // Aktueller GPIO0-Pegel direkt (fuer nicht-ISR-Kontexte, z. B. Schlaf-Wake);
+    // entprellt liest du ueber readButtonGesture()
+    return digitalRead(PIN_BUTTON) == LOW;
+}
+```
+
+Neuer Helper-Abschnitt am Dateiende:
+
+```cpp
+// =====================================================================
+// Private Helper Functions
+// =====================================================================
+
+static int ldrFiltered() {
+    if (!LDR_PRESENT) {
+        // Bypass ohne Sensor (config.h): fest "hell" melden
+        return LDR_ADC_MAX;
+    }
+    const int raw = analogRead(PIN_LDR);
+    if (!ldrEmaValid) {
+        ldrEma      = raw;  // erster Wert: keine Einschwing-Rampe von 0
+        ldrEmaValid = true;
+    } else {
+        ldrEma += (raw - ldrEma) / (1 << LDR_EMA_SHIFT); // EMA, alpha = 1/2^N
+    }
+    return ldrEma;
+}
+```
+
+</details>
+
+**Sofort-Test & Kalibrierung.** In der `loop()` alle 250 ms den Wert
+drucken und beobachten:
+
+```cpp
+  static uint32_t lastLdr = 0;
+  if (millis() - lastLdr >= 250) {
+    lastLdr = millis();
+    Serial.printf("LDR: %d\n", readLdrRaw());
+  }
+```
+
+> **Check:** Mit `LDR_PRESENT = false` steht konstant `LDR: 1023`. Zum
+> Kalibrieren: `LDR_PRESENT = true` setzen, die Werte bei Raumlicht und bei
+> abgedecktem Sensor notieren, und `LDR_DARK_THRESHOLD`/
+> `LDR_LIGHT_THRESHOLD` in `config.h` passend eintragen (dunkler Wert plus
+> Sicherheitsabstand / heller Wert minus Sicherheitsabstand).
+
+<details>
+<summary>🔍 Vergleichsstand: dein komplettes <code>gpio.cpp</code></summary>
+
+So soll die Datei jetzt aussehen - identisch zur Referenz-Firmware:
 
 ```cpp
 #include "gpio.h"
@@ -692,22 +1365,15 @@ static int ldrFiltered() {
 }
 ```
 
-Was hier passiert - die vier Bausteine:
+</details>
 
-- **ISR (`IRAM_ATTR onButtonPressed`):** setzt nur ein Flag + Zeitstempel -
-  niemals `Serial` oder `delay` in der ISR! `IRAM_ATTR` ist Pflicht (der
-  veraltete Name `ICACHE_RAM_ATTR` funktioniert nicht mehr).
-- **Entprellung:** ein Wechsel zählt erst, wenn der rohe Pin für
-  `BUTTON_DEBOUNCE_MS` (40 ms) stabil ist.
-- **Gesten-FSM:** `IDLE → PRESSED → WAIT_SECOND → IDLE`. Kurzdruck wird erst
-  bestätigt, wenn das Doppelklick-Fenster (500 ms) ohne zweiten Druck
-  abläuft; gedrückt halten löst nach 600 ms `LONG_PRESS` aus (danach alle
-  200 ms `LONG_PRESS_REPEAT` als Wert-Ramp).
-- **Timer-Flags:** zwei `Ticker` setzen alle 40 s bzw. 24 h ein `volatile`
-  Flag; die Haupt-Loop nimmt es per `takeFetchDueFlag()`/`takeOtaDueFlag()`
-  ab (read & clear).
+**3.11 Audio-Baukasten 1: Ton an & aus (Beep)**
 
-**3.4 Audio-Modul: `include/audio.h` + `src/audio.cpp`**
+Das Audio-Modul erzeugt Töne auf dem passiven Piezo an `GPIO4` - per
+`startWaveform()` ("Pro-Pin-Waveform" des ESP8266-Cores) statt `tone()`:
+Damit sind Frequenz *und* Duty-Cycle (= Lautstärke) pro Pin einstellbar, ohne
+das spätere Backlight-PWM zu stören. Auch hier steht der Header als
+Schnittstelle vollständig.
 
 `audio.h`:
 
@@ -762,7 +1428,197 @@ constexpr uint16_t ALERT_FREQ_LOW     = 1200;  // Hz for info tones
 constexpr uint16_t AUDIO_BOOT_BEEP_MS = 80;    // kurzer Testton bei audioInit
 ```
 
-`audio.cpp`:
+**Aufgabe (Baukasten 1):** Lege `src/audio.cpp` an mit: `audioInit()`,
+`audioPlayBeep()`, `audioUpdate()` (schaltet den Beep nach Ablauf aus) und
+den Ton-Helfern `startTone()`/`stopTone()`. Melodien und das Sound-Vokabular
+kommen in Baukasten 2 (Stubs mit `TODO`).
+
+<details>
+<summary>💡 Hinweis - wie entsteht der Ton?</summary>
+
+<code>startWaveform(pin, highUs, lowUs)</code> schaltet den Pin mit deiner
+Periodenzeit: <code>periodUs = 1.000.000 / Frequenz</code>, der HIGH-Anteil
+ergibt sich aus der Lautstärke (<code>ctx.volume</code> % von
+<code>periodUs</code>, gedeckelt bei <code>AUDIO_VOLUME_MAX</code>). Bei
+Lautstärke 0 oder unmöglichen Dutys: Ton aus. Das <code>extern AppContext
+ctx;</code> holt den geteilten Zustand - definiert wird <code>ctx</code> in
+<code>main.cpp</code>.
+
+</details>
+
+<details>
+<summary>💡 Hinweis - warum nicht einfach delay()?</summary>
+
+<code>audioPlayBeep()</code> merkt sich nur den Endzeitpunkt
+(<code>beepUntilMs</code>) und startet den Ton. Das Abschalten macht
+<code>audioUpdate()</code> bei jedem Loop-Durchlauf - die Firmware bleibt die
+ganze Zeit bedienbar. Blokkierendes <code>tone(freq, dur)</code> würde
+<code>loop()</code> für die Tondauer einfrieren.
+
+</details>
+
+<details>
+<summary>🔍 Lösung (audio.cpp nach Baukasten 1)</summary>
+
+```cpp
+#include "audio.h"
+#include <Arduino.h>
+#include <core_esp8266_waveform.h> // startWaveform/stopWaveform (pro-Pin-Frequenz)
+#include "config.h"     // PIN_BUZZER
+#include "types.h"
+
+// Lautstaerke lebt im AppContext (ctx.volume) - das Audio-Modul ist
+// reiner Ton-Generator, die Alarm-Policy liegt spaeter im alarm-Modul
+extern AppContext ctx;
+
+// =====================================================================
+// Private Data & State
+// =====================================================================
+
+static uint32_t beepUntilMs = 0;  // 0 = kein Beep aktiv
+static bool     toneActive  = false;
+
+// =====================================================================
+// Forward Declarations for Helper Functions
+// =====================================================================
+
+static void startTone(uint16_t frequency);
+static void stopTone();
+
+// =====================================================================
+// Public Functions (High-Level Structure)
+// =====================================================================
+
+bool audioInit() {
+    // GPIO4 fuer PWM-Ton-Ausgabe (pinMode ist idempotent)
+    pinMode(PIN_BUZZER, OUTPUT);
+    digitalWrite(PIN_BUZZER, LOW);
+    return true;
+}
+
+void audioUpdate() {
+    // Beep abgelaufen -> Ton aus (Melodien kommen in Baukasten 2)
+    const uint32_t now = millis();
+    if (beepUntilMs != 0 && static_cast<int32_t>(now - beepUntilMs) >= 0) {
+        beepUntilMs = 0;
+        stopTone();
+    }
+}
+
+void audioPauseTone() {
+    // Ton sofort aus (Baukasten 2: Melodie-/Beep-Zustand schonen)
+    stopTone();
+}
+
+void audioStop() {
+    // Ton UND Beep beenden (Baukasten 2: + Melodie)
+    beepUntilMs = 0;
+    stopTone();
+}
+
+void audioPlayBeep(uint16_t frequency, uint32_t duration) {
+    beepUntilMs = millis() + duration;
+    startTone(frequency);
+}
+
+void audioPlayMelody(const uint16_t pattern[][2], size_t length) {
+    (void)pattern;
+    (void)length;  // TODO Baukasten 2: Melodie-Engine
+}
+
+void audioPlaySound(SoundId id) {
+    (void)id;      // TODO Baukasten 2: Vokabular aus types.h
+}
+
+// =====================================================================
+// Private Helper Functions
+// =====================================================================
+
+static void startTone(uint16_t frequency) {
+    if (frequency == 0) {
+        stopTone();
+        return;
+    }
+    // Pro-Pin-Waveform statt tone()/analogWrite: Frequenz UND Duty (=
+    // Lautstaerke) pro Pin einstellbar; analogWriteFreq waere global und
+    // wuerde das Backlight-PWM (PIN_BL) mitverstellen.
+    const int vol = constrain(static_cast<int>(ctx.volume), 0, AUDIO_VOLUME_MAX);
+    if (vol == 0) {
+        stopTone();
+        return;
+    }
+
+    const uint32_t periodUs = 1000000UL / frequency;
+    const uint32_t highUs   = (periodUs * static_cast<uint32_t>(vol)) / 100UL;
+    if (highUs == 0 || highUs >= periodUs) {
+        stopTone();
+        return;
+    }
+
+    stopTone();
+    startWaveform(PIN_BUZZER, highUs, periodUs - highUs);
+    toneActive = true;
+}
+
+static void stopTone() {
+    if (toneActive) {
+        stopWaveform(PIN_BUZZER);
+        toneActive = false;
+    }
+    digitalWrite(PIN_BUZZER, LOW);
+}
+```
+
+</details>
+
+**Sofort-Test.** In `setup()` nach `gpioInit()`: `audioInit();`. In der
+`loop()` zuerst immer `audioUpdate();`, dann der Test:
+
+```cpp
+void loop() {
+  audioUpdate();  // IMMER zuerst: schaltet Beeps (spaeter Melodien) weiter
+
+  const ButtonGesture g = readButtonGesture();
+  if (g == ButtonGesture::SHORT_PRESS) {
+    Serial.println("[BTN] kurz - beep");
+    audioPlayBeep(ALERT_FREQ_LOW, 50);
+  }
+}
+```
+
+> **Check:** Kurzer Druck → kurzer Piepton. Probiere auch `ctx.volume` in
+> `main.cpp` auf 10 oder 25 zu setzen (neu flashen) - der Ton wird leiser.
+> Und: Der Ton endet von selbst, obwohl nirgends ein `delay()` steht.
+
+**3.12 Audio-Baukasten 2: Melodie-Engine & Sound-Vokabular**
+
+Eine Melodie ist ein Array aus `{Frequenz, Dauer}`-Paaren; `0` als Frequenz
+ist eine Pause. Der Ablauf: `audioPlayMelody()` startet nur - das
+Weiterschalten der Noten macht `audioUpdate()` in jeder Loop-Iteration.
+`SOUND_ALARM` ist ein Loop-Muster: Es wiederholt sich, bis `audioStop()` es
+beendet (steuert später das Alarm-Modul). Das Sound-Vokabular aus `types.h`
+mappt dann eine `SoundId` auf Beep oder Muster - eine Stelle, die Sounds
+definiert.
+
+**Aufgabe:** Ersetze die drei TODO-Stubs und die Minimal-Zustände aus
+Baukasten 1 durch die komplette Ton-Engine. Danach ist dein `audio.cpp`
+fertig und identisch zur Referenz.
+
+<details>
+<summary>💡 Hinweis - der Melodie-Zustand</summary>
+
+Du brauchst: einen Zeiger auf das laufende Muster
+(<code>activeMelody</code>) und seine Länge, den Noten-Index, das Ende der
+aktuellen Note (<code>noteEndMs</code>) sowie das
+<code>melodyLoop</code>-Flag (Alarm). Ausgaben schützt
+<code>audioPlayBeep()</code> mit <code>if (audioState.melodyActive)
+return;</code> - eine laufende Melodie (z. B. Alarm) hat Vorrang vor
+Klick-Beeps.
+
+</details>
+
+<details>
+<summary>🔍 Lösung (audio.cpp komplett - Referenzstand)</summary>
 
 ```cpp
 #include "audio.h"
@@ -962,17 +1818,23 @@ static void startMelody(const uint16_t pattern[][2], size_t length, bool loop) {
 }
 ```
 
-Die zwei wichtigen Ideen:
+</details>
 
-- **Nicht-blockierend statt `delay()`:** `audioPlaySound()` startet nur; das
-  Weiterschalten der Noten macht `audioUpdate()` in jeder Loop-Iteration.
-  Blokkierende `tone(freq, dur)`-Aufrufe würden den Zustandsautomat in
-  Schritt 7 lahmlegen.
-- **`startWaveform` statt `tone()`:** Frequenz und Duty (= Lautstärke) sind
-  pro Pin einstellbar; die Lautstärke kommt aus `ctx.volume`
-  (`AUDIO_VOLUME_MAX` deckelt bei 50 % - lauter klingt der Piezo nicht).
+> **Check:** `pio run` läuft ohne Warnung zu ungenutzten Parametern - alle
+> drei Stubs sind jetzt echt. Die Sounds testet der finale Haupttest in 3.13.
 
-**3.5 Test in `src/main.cpp` - Gesten, Timer & LDR**
+**3.13 Finale: Test-main für alles + Commit & Tag**
+
+Beide Module sind fertig. Jetzt kommt der Gesamttest in `src/main.cpp`:
+Gesten erzeugen Sounds, die Timer-Flags kommen, der LDR-Wert läuft mit. Das
+ist auch das erste Mal, dass die Module *zusammen* über `ctx` und `types.h`
+spielen - genau so bleibt es in der Firmware.
+
+**Aufgabe:** Ersetze dein Testgerüst durch das finale Haupttest-Programm und
+arbeite die erwarteten Beobachtungen ab.
+
+<details>
+<summary>🔍 Lösung (src/main.cpp - erst nach eigenem Versuch öffnen)</summary>
 
 ```cpp
 #include <Arduino.h>
@@ -1014,6 +1876,8 @@ void loop() {
 }
 ```
 
+</details>
+
 Erwartet im Seriell-Monitor:
 - LDR-Wert ändert sich mit dem Licht (bei `LDR_PRESENT = false` konstant 1023)
 - kurzer Druck → „[BTN] kurz" + Klick-Ton (erst nach dem Loslassen, wegen
@@ -1022,7 +1886,7 @@ Erwartet im Seriell-Monitor:
 - 0,6 s halten → „[BTN] lang" + Bestätigungston
 - alle 40 s → „[TIMER] 40s-Fetch faellig"
 
-**3.6 Commit & Tag**
+**3.14 Commit & Tag**
 
 ```bash
 git add -A
@@ -1032,11 +1896,18 @@ git push
 git push --tags
 ```
 
-**Checkliste „geschafft“**
-- [ ] `types.h` (Teil 1) angelegt: SoundId, ButtonGesture, AppContext
-- [ ] `gpio.h`/`gpio.cpp` mit ISR, Gesten-FSM, EMA-LDR und Ticker-Flags
-- [ ] `audio.h`/`audio.cpp` nicht-blockierend (`audioUpdate()` im Loop)
-- [ ] LDR-Wert erscheint im Seriell-Monitor und ändert sich mit dem Licht
+> Der Tag `T03_01` markiert den fertigen Zwischenstand von Schritt 3.
+> `TXX_YY`: XX = Schritt, YY = laufende Nummer.
+
+**Checkliste „geschafft"**
+- [ ] `types.h` (Teil 1) in drei kleinen Schritten angelegt: SoundId,
+      ButtonGesture, AppContext (erst mal nur `volume`)
+- [ ] `gpio.h`/`gpio.cpp` in fünf Baukästen fertig: ISR, Entprellung,
+      Gesten-FSM, EMA-LDR und Ticker-Flags
+- [ ] `audio.h`/`audio.cpp` in zwei Baukästen fertig, nicht-blockierend
+      (`audioUpdate()` im Loop)
+- [ ] jeder Baukasten direkt im Seriell-Monitor geprüft (roh vs. entprellt,
+      kurz/doppelt/lang/repeat, 40-s-Flag, LDR-Wert)
 - [ ] Kurz/Doppelt/Lang erzeugen die richtigen Meldungen und Töne
 - [ ] 40-s-Timer-Flag kommt regelmäßig
 - [ ] Commit + Tag `T03_01` gesetzt und gepusht
@@ -1140,6 +2011,29 @@ struct CheckItem {
   CheckState  state;
 };
 ```
+
+Und der `AppContext` aus Teil 1c wächst: Das Dimmen in 4.7 braucht den
+Nutzer-Faktor, mit dem du die Helligkeit später im Menü verstellst
+(Schrittweite +0,10). Ersetze die struct-Definition (und ihren
+Wachstums-Kommentar) durch:
+
+```cpp
+// =====================================================================
+// LAUFZEIT-KONTEXT (der eine shared State zwischen den Modulen)
+// =====================================================================
+struct AppContext {
+  uint8_t volume = 50;              // 0 .. AUDIO_VOLUME_MAX (Schritt +5)
+  float   brightnessFactor = 1.00f; // 0.00 .. 1.00 (Schritt +0.10 im Menue)
+};
+
+// Dieses Struct waechst weiter: currentPage & alertEnabled kommen mit
+// dem UI (Schritt 5).
+```
+
+> Warum schon hier? `displayApplyBrightness(readLdrRaw(),
+> ctx.brightnessFactor)` im Test 4.7 liest den Faktor aus dem Kontext - so
+> bleibt die Helligkeits-Einstellung an einem Ort, sobald sie im Menü
+> verstellbar wird (Schritt 7).
 
 **4.4 Display-Modul: `include/display_manager.h`**
 
@@ -1658,7 +2552,8 @@ git push --tags
 **Checkliste „geschafft“**
 - [ ] LovyanGFX in `platformio.ini` eingebunden
 - [ ] Display-Abschnitt in `config.h` ergänzt, Pins selbst eingetragen
-- [ ] `types.h` (Teil 2): ErrorCode-Bitmaske + Checklisten-Typen
+- [ ] `types.h` (Teil 2): ErrorCode-Bitmaske, Checklisten-Typen und
+      AppContext.brightnessFactor
 - [ ] `display_manager.h/.cpp` compiliert; Startbildschirm sichtbar
 - [ ] Checkliste läuft Zeile für Zeile durch (Teil-Redraw, kein Flackern)
 - [ ] Dimmen: LDR abdecken → Backlight dunkelt ab (`displayApplyBrightness`)
@@ -1966,11 +2861,35 @@ Code setzen und nur die nötigen Haltestellen abfragen. `FETCH_LIMIT` klein
 halten (Wert `6`): Die Antwort muss unter ~30 KB bleiben (der ESP8266 hat nur
 ~40 KB nutzbaren SRAM).
 
-**5.6 `types.h` ergänzen (Teil 3): `Departure`**
+**5.6 `types.h` ergänzen (Teil 3): `UiPage`, `AppContext` & `Departure`**
 
-Der Datentyp, den `efa_client` füllt und das Board rendert:
+Zwei Ergänzungen: Die Seiten-Weiche unten schaltet über `ctx.currentPage`,
+und das Buzzer-Icon im Board-Header liest `ctx.alertEnabled` - beide Felder
+wandern jetzt in den `AppContext`. (`MenuItem` & Co. folgen mit dem Menü in
+Schritt 7.) Danach der Datentyp, den `efa_client` füllt und das Board
+rendert:
 
 ```cpp
+// =====================================================================
+// UI-SEITEN (Anwendungs-Ebene)
+// =====================================================================
+enum class UiPage {
+  MAIN_BOARD,      // Abfahrtsmonitor
+  SETTINGS_MENU,   // Menü-Liste (Schritt 7)
+  PARAM_EDIT,      // Inline-Bearbeitung des gewählten Parameters (Schritt 7)
+  FIRMWARE_INFO,   // Version/IP (Schritt 7)
+  SOFTWARE_INFO    // Easter-Egg-Seite (Schritt 7)
+};
+
+// AppContext waechst: aktive Seite (Seiten-Weiche) + Alarm-Status
+// (Buzzer-Icon im Board-Header):
+struct AppContext {
+  uint8_t volume = 50;              // 0 .. AUDIO_VOLUME_MAX (Schritt +5)
+  float   brightnessFactor = 1.00f; // 0.00 .. 1.00 (Schritt +0.10 im Menue)
+  UiPage  currentPage = UiPage::MAIN_BOARD; // aktive Seite
+  bool    alertEnabled = false;     // Alarm an/aus
+};
+
 // =====================================================================
 // EFA-DATENTYP (geteilt zwischen efa_client & display_manager)
 // =====================================================================

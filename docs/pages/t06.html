@@ -345,9 +345,36 @@ constexpr const char* TZ_INFO = "CET-1CEST,M3.5.0,M10.5.0/3";</code></pre>
   </li>
 
   <li class="build-step">
-    <h3><code>types.h</code> ergänzen (Teil 3): <code>Departure</code></h3>
-    <p>Der Datentyp, den <code>efa_client</code> füllt und das Board rendert:</p>
+    <h3><code>types.h</code> ergänzen (Teil 3): <code>UiPage</code>, <code>AppContext</code> &amp; <code>Departure</code></h3>
+    <p>
+      Zwei Ergänzungen: Die Seiten-Weiche unten schaltet über
+      <code>ctx.currentPage</code>, und das Buzzer-Icon im Board-Header liest
+      <code>ctx.alertEnabled</code> - beide Felder wandern jetzt in den
+      <code>AppContext</code>. (<code>MenuItem</code> &amp; Co. folgen mit dem
+      Menü in Schritt 7.) Danach der Datentyp, den <code>efa_client</code>
+      füllt und das Board rendert:
+    </p>
     <pre><code>// =====================================================================
+// UI-SEITEN (Anwendungs-Ebene)
+// =====================================================================
+enum class UiPage {
+  MAIN_BOARD,      // Abfahrtsmonitor
+  SETTINGS_MENU,   // Menü-Liste (Schritt 7)
+  PARAM_EDIT,      // Inline-Bearbeitung des gewählten Parameters (Schritt 7)
+  FIRMWARE_INFO,   // Version/IP (Schritt 7)
+  SOFTWARE_INFO    // Easter-Egg-Seite (Schritt 7)
+};
+
+// AppContext waechst: aktive Seite (Seiten-Weiche) + Alarm-Status
+// (Buzzer-Icon im Board-Header):
+struct AppContext {
+  uint8_t volume = 50;              // 0 .. AUDIO_VOLUME_MAX (Schritt +5)
+  float   brightnessFactor = 1.00f; // 0.00 .. 1.00 (Schritt +0.10 im Menue)
+  UiPage  currentPage = UiPage::MAIN_BOARD; // aktive Seite
+  bool    alertEnabled = false;     // Alarm an/aus
+};
+
+// =====================================================================
 // EFA-DATENTYP (geteilt zwischen efa_client &amp; display_manager)
 // =====================================================================
 struct Departure {
