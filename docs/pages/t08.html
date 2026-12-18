@@ -1,27 +1,28 @@
 <h2>Alles kombinieren - Zustandsautomat &amp; Gesamtsystem</h2>
 <p class="lead">
-  Jetzt läuft das komplette Kit: Ein nicht-blockierender Zustandsautomat holt
-  alle 45 s Abfahrten, prüft alle 24 h auf OTA-Updates und bindet Button und
-  LDR sauber ein - ohne dass sich die Teile gegenseitig blockieren.
+  Jetzt werden alle Module in einem <strong>nicht-blockierenden
+  Zustandsautomat</strong> zusammengeführt - in drei Etappen: erst der
+  Werkzeugkasten (die Highlevel-Funktionen aller Module), dann das Skelett
+  (der Automat läuft nur mit <code>Serial.print</code> und Tasterdruck als
+  Transition), dann die echten Funktionen State für State.
 </p>
 
 <div class="two-col-cards">
   <div class="info-box">
     <h3>Voraussetzungen</h3>
     <ul>
-      <li>Steps 2-6 umgesetzt: <code>gpio</code>, <code>audio</code>, <code>net_manager</code>, <code>display_manager</code>, <code>display_figures</code>, <code>efa_client</code>, <code>ota_manager</code></li>
-      <li>WLAN + Haltestellen laufen (Schritt 5)</li>
-      <li>OTA-Workflow steht (T07)</li>
+      <li>Steps 2-6 umgesetzt: <code>gpio</code>, <code>audio</code>, <code>display_manager</code>, <code>display_figures</code>, <code>net_manager</code>, <code>efa_client</code>, <code>ota_manager</code></li>
+      <li>WLAN + Haltestellen laufen (T06)</li>
+      <li>OTA-Pipeline steht (T07)</li>
     </ul>
   </div>
 
   <div class="info-box">
     <h3>Dateien in diesem Modul</h3>
     <ul>
-      <li><code>src/main.cpp</code> - Zustandsautomat (States + Aktionen)</li>
-      <li><code>include/config.h</code> - finale Takt-Werte (45 s / 24 h)</li>
-      <li><code>include/display_manager.h</code> - <code>renderBoard()</code> (Referenz) fürs Board-Rendering</li>
-      <li>Ausblick Level 3/4: Dimmen, Snooze &amp; Einstellungen</li>
+      <li><code>include/types.h</code> - Teil 4: <code>SystemState</code></li>
+      <li><code>src/main.cpp</code> - Zustandsautomat (eine <code>run*()</code>-Funktion pro State)</li>
+      <li>Takt-Werte: <code>FETCH_PERIOD_MS</code> (40 s) / <code>OTA_CHECK_PERIOD_MS</code> (24 h) in <code>include/gpio.h</code></li>
     </ul>
   </div>
 </div>
@@ -33,26 +34,72 @@
 <ol class="build-steps">
 
   <li class="build-step">
+    <h3>Der Werkzeugkasten: Highlevel-Funktionen aller Module</h3>
+    <p>
+      Bevor der Automat gebaut wird: Das ist die komplette API, die jetzt
+      existiert. Der Zustandsautomat ruft <strong>nur diese Funktionen</strong> -
+      er selbst enthält keine Hardware-Details mehr.
+    </p>
+    <table class="clean-table">
+      <tr><td><code>gpio</code></td><td><code>gpioInit()</code> / <code>timersInit()</code></td><td>Taster + Interrupt, 40-s-/24-h-Ticker</td></tr>
+      <tr><td></td><td><code>readButtonGesture()</code></td><td>Entprellt: SHORT / DOUBLE / LONG / LONG_REPEAT</td></tr>
+      <tr><td></td><td><code>readLdrRaw()</code> / <code>readLdrScaled()</code></td><td>EMA-geglätteter LDR-Wert</td></tr>
+      <tr><td></td><td><code>takeFetchDueFlag()</code> / <code>takeOtaDueFlag()</code></td><td>Timer-Flags abholen (read &amp; clear)</td></tr>
+      <tr><td><code>audio</code></td><td><code>audioInit()</code> / <code>audioUpdate()</code></td><td>Ton-Engine; <code>audioUpdate()</code> in <strong>jedem</strong> State rufen</td></tr>
+      <tr><td></td><td><code>audioPlaySound(id)</code></td><td>Klick / Bestätigung / Alarm-Loop / Start-Melodie</td></tr>
+      <tr><td></td><td><code>audioPauseTone()</code> / <code>audioStop()</code></td><td>Ton aus für blockierende Phasen / ganz aus</td></tr>
+      <tr><td><code>display_manager</code></td><td><code>displayInit()</code></td><td>Panel + Backlight + Startbildschirm</td></tr>
+      <tr><td></td><td><code>displayRenderActivePage(ctx)</code></td><td>Seiten-Weiche (Board, später Menü/Firmware)</td></tr>
+      <tr><td></td><td><code>displayShowStatus(t, sub)</code></td><td>Lade-/Statusbild (WLAN, OTA &hellip;)</td></tr>
+      <tr><td></td><td><code>displayShowError(error)</code></td><td>Fehlerbitmaske als Fehlerbild</td></tr>
+      <tr><td></td><td><code>displayApplyBrightness(ldr, f)</code></td><td>LDR + Nutzer-Faktor → PWM-Duty</td></tr>
+      <tr><td></td><td><code>displaySetFetching(active)</code></td><td>grüner Fetch-Punkt im Board-Header</td></tr>
+      <tr><td><code>net_manager</code></td><td><code>wifiConnect(ms, &amp;ip)</code> / <code>wifiIsConnected()</code></td><td>WLAN aufbauen / Status</td></tr>
+      <tr><td></td><td><code>timeSync()</code> / <code>isTimeSynced()</code></td><td>NTP + POSIX-Zeitzone</td></tr>
+      <tr><td><code>efa_client</code></td><td><code>efaInit()</code></td><td>Stationen/Filter aus <code>config.h</code> prüfen</td></tr>
+      <tr><td></td><td><code>efaFetchDepartures()</code></td><td>alle Stationen abfragen, filtern, sortieren</td></tr>
+      <tr><td></td><td><code>efaDepartures()</code></td><td>letzter Stand (<code>std::vector&lt;Departure&gt;</code>)</td></tr>
+      <tr><td><code>ota_manager</code></td><td><code>otaCheckAvailable()</code></td><td>gibt es eine neuere Version?</td></tr>
+      <tr><td></td><td><code>otaPerformUpdate()</code></td><td>herunterladen, flashen, rebooten</td></tr>
+    </table>
+    <div class="step-tip">
+      Dazu der gemeinsame Laufzeit-Zustand: die <strong>globale
+      <code>AppContext ctx</code></strong> (Seite, Einstellungen, Alarm-Flags)
+      und die <strong><code>ErrorCode error</code>-Bitmaske</strong> - beide
+      leben in <code>main.cpp</code>, Module bekommen <code>ctx</code> als
+      Parameter bzw. lesen <code>ctx.volume</code> per <code>extern</code>.
+    </div>
+    <div class="step-tip">
+      Die Referenz ergänzt sechs weitere Module (<code>boot_check</code>,
+      <code>ui_controller</code>, <code>settings</code>, <code>alarm</code>,
+      <code>sleep_manager</code>, <code>menu_item</code>) - deren Funktionen
+      lernen wir unten im Ausblick kennen. Der Automat hier läuft auch ohne
+      sie.
+    </div>
+  </li>
+
+  <li class="build-step">
     <h3>Erst nachdenken: welche Zustände?</h3>
     <p>
       Nicht jede „Aktion“ ist ein Zustand - und die Liste ist offen zum
       Diskutieren:
     </p>
     <table class="clean-table">
-      <tr><td><code>init</code></td><td><strong>State</strong> (einmalig)</td><td>Hardware, Display, Audio, NetManager vorbereiten</td></tr>
-      <tr><td><code>connect_wifi</code></td><td><strong>State</strong></td><td>WLAN kann dauerhaft weg sein → echte Rückkehrpfade nötig</td></tr>
-      <tr><td><code>check_for_update</code></td><td><strong>State</strong></td><td>nur alle 24 h; eigener Takt</td></tr>
-      <tr><td><code>perform_update</code> (Download+Flashen)</td><td><strong>Aktion</strong></td><td>gehört zu <code>check_for_update</code>; bei Erfolg rebootet das Board</td></tr>
-      <tr><td><code>check_departures</code></td><td><strong>State</strong></td><td>alle 45 s; blockiert kurz (TLS-Puffer)</td></tr>
-      <tr><td><code>render</code></td><td><strong>Aktion</strong></td><td>nach dem Fetch, gehört zu <code>check_departures</code></td></tr>
-      <tr><td><code>idle</code></td><td><strong>State</strong></td><td>Standardzustand: wartet auf Timer/Events</td></tr>
-      <tr><td><code>dim_brightness</code></td><td><strong>Aktion</strong></td><td>im <code>idle</code> periodisch (LDR), kein eigener State</td></tr>
-      <tr><td><code>reconnect</code></td><td>optionaler State</td><td>sauberer Rückweg von überall zu <code>connect_wifi</code></td></tr>
+      <tr><td><code>INIT</code></td><td><strong>State</strong> (einmalig)</td><td>Hardware prüfen; Fehler können früh zu SYS_ERROR führen</td></tr>
+      <tr><td><code>CONNECTING</code></td><td><strong>State</strong></td><td>WLAN kann dauerhaft weg sein → Retry-Pfad nötig</td></tr>
+      <tr><td><code>CHECK_OTA</code></td><td><strong>State</strong></td><td>nur alle 24 h; eigener Takt (Ticker-Flag)</td></tr>
+      <tr><td><code>PERFORM_UPDATE</code></td><td><strong>State</strong></td><td>Download + Flashen; bei Erfolg rebootet das Board</td></tr>
+      <tr><td><code>FETCH_DISPLAY</code></td><td><strong>State</strong></td><td>alle 40 s; blockiert kurz (TLS-Puffer)</td></tr>
+      <tr><td><code>render</code></td><td><strong>Aktion</strong></td><td>nach dem Fetch, gehört zu <code>FETCH_DISPLAY</code></td></tr>
+      <tr><td><code>IDLE</code></td><td><strong>State</strong></td><td>Standardzustand: Gesten, Dimmen, Takte abfragen</td></tr>
+      <tr><td><code>dim_brightness</code></td><td><strong>Aktion</strong></td><td>im <code>IDLE</code> periodisch (LDR), kein eigener State</td></tr>
+      <tr><td><code>LIGHT_SLEEP</code></td><td><strong>State</strong></td><td>Referenz: Nacht + dunkel + inaktiv</td></tr>
+      <tr><td><code>SYS_ERROR</code></td><td><strong>State</strong></td><td>Fehlerbild + Neustart per Taster</td></tr>
     </table>
     <div class="step-tip">
       Es gibt bewusst <strong>keine</strong> parallelen Zustände: EFA- und
       OTA-Verkehr nutzen beide TLS-Puffer (ESP8266 hat nur ~40 KB Heap) - nie
-      gleichzeitig. Blockieren nur der Fetch/Update; die <code>loop()</code>
+      gleichzeitig. Blockieren nur der Fetch/Update, die <code>loop()</code>
       bleibt sonst nicht-blockierend.
     </div>
     <div class="step-media">
@@ -68,273 +115,370 @@
   </li>
 
   <li class="build-step">
-    <h3>Zustandsautomat in <code>src/main.cpp</code></h3>
+    <h3><code>types.h</code> ergänzen (Teil 4): <code>SystemState</code></h3>
+    <pre><code>// =====================================================================
+// HAUPT-ZUSTANDSAUTOMAT (System-Ebene)
+// =====================================================================
+enum class SystemState {
+  INIT,
+  CHECK_OTA,
+  PERFORM_UPDATE,
+  FETCH_DISPLAY,
+  IDLE,
+  LIGHT_SLEEP,
+  CONNECTING,
+  SYS_ERROR
+};</code></pre>
+  </li>
+
+  <li class="build-step">
+    <h3>Skelett: der Automat mit <code>Serial.print</code> only</h3>
+    <p>
+      Erst die Struktur - <strong>jeder State ist eine eigene Funktion</strong>
+      (<code>run*()</code>), der <code>switch</code> in <code>loop()</code> ist
+      nur die Weiche. Als Verhalten genügt: Meldung im Monitor, Tasterdruck im
+      <code>IDLE</code> löst den Fetch-State aus:
+    </p>
     <pre><code>#include &lt;Arduino.h&gt;
-#include &lt;time.h&gt;
-#include &lt;vector&gt;
-
-#include "config.h"
-#include "net_manager.h"
-#include "efa_client.h"
-#include "ota_manager.h"
-#include "display_manager.h"
+#include "types.h"
 #include "gpio.h"
-#include "audio.h"
 
-DisplayManager display;
-EfaClient      efa;
-OtaManager     ota;
-NetManager     net;
+// System-Globale
+ErrorCode   error = NO_ERR;
+SystemState state = SystemState::INIT;
+AppContext  ctx;
 
-enum class State { Init, ConnectWifi, CheckUpdate, Fetch, Idle };
-State state = State::Init;
-
-unsigned long lastFetchMs    = 0;
-unsigned long lastOtaCheckMs = 0;
-bool          otaInitialDone = false;
-
-void gotoState(State s) {
-  Serial.printf("[STATE] %d -&gt; %d\n", static_cast&lt;int&gt;(state), static_cast&lt;int&gt;(s));
-  state = s;
-}
+// ---- State-Handler (eine Funktion pro State) ----
+static void runInit();
+static void runCheckOta();
+static void runPerformUpdate();
+static void runFetchDisplay();
+static void runIdle();
+static void runLightSleep();
+static void runConnecting();
+static void runSysError();
 
 void setup() {
   Serial.begin(115200);
-  Serial.printf("[BOOT] catch-it %s\n", FIRMWARE_VERSION);
-
-  pinMode(PIN_BUTTON, INPUT_PULLUP);
-  display.init();
-  audioInit();
-
-  gotoState(State::Init);
+  Serial.println("[BOOT] catch-it Skelett");
+  state = SystemState::INIT;
 }
 
 void loop() {
-  const unsigned long now = millis();
-
   switch (state) {
-    case State::Init: {
-      display.clear();
-      display.drawString("catch-it", 40, 60, 3, COL_CYAN);
-      display.drawString("Start ...", 40, 110, 2, COL_WHITE);
-      gotoState(State::ConnectWifi);
-      break;
-    }
-
-    case State::ConnectWifi: {
-      if (net.connectWifi(10000)) {           // 10 s Timeout
-        gotoState(State::CheckUpdate);
-      } else {
-        display.drawString("Kein WLAN", 40, 150, 2, COL_RED);
-        delay(5000);                          // später erneut versuchen
-      }
-      break;
-    }
-
-    case State::CheckUpdate: {
-      // erster Check direkt nach Boot, danach nur alle 24 h
-      const bool due = !otaInitialDone || (now - lastOtaCheckMs &gt;= OTA_CHECK_INTERVAL_MS);
-      if (due) {
-        lastOtaCheckMs = now;
-        otaInitialDone = true;
-        Serial.printf("[OTA] Pruefe auf Update … (Heap=%u)\n", ESP.getFreeHeap());
-        ota.checkAndApply();                  // Aktion! rebootet bei Erfolg
-      }
-      gotoState(State::Fetch);
-      break;
-    }
-
-    case State::Fetch: {
-      if (now - lastFetchMs &gt;= FETCH_INTERVAL_MS) {  // alle 45 s
-        lastFetchMs = now;
-        // Departure -&gt; DepartureItem und Board zeichnen (wie in Schritt 3)
-      }
-      gotoState(State::Idle);
-      break;
-    }
-
-    case State::Idle: {
-      // 1) Abfahrten fällig?
-      if (now - lastFetchMs &gt;= FETCH_INTERVAL_MS) gotoState(State::Fetch);
-      // 2) OTA-Check fällig (24 h)?
-      if (now - lastOtaCheckMs &gt;= OTA_CHECK_INTERVAL_MS) gotoState(State::CheckUpdate);
-      // 3) Ereignisse: LDR-Dimmen (Schritt 5), Button (Schritt 6) - nicht-blockierend
-      delay(50);
-      break;
-    }
+    case SystemState::INIT:           runInit();           break;
+    case SystemState::CHECK_OTA:      runCheckOta();       break;
+    case SystemState::PERFORM_UPDATE: runPerformUpdate();  break;
+    case SystemState::FETCH_DISPLAY:  runFetchDisplay();   break;
+    case SystemState::IDLE:           runIdle();           break;
+    case SystemState::LIGHT_SLEEP:    runLightSleep();     break;
+    case SystemState::CONNECTING:     runConnecting();     break;
+    case SystemState::SYS_ERROR:
+    default:                          runSysError();       break;
   }
+}
+
+// --- Skelett: nur Meldungen + Folgestate setzen ---
+static void runInit()          { Serial.println("[STATE] INIT");           state = SystemState::CONNECTING; }
+static void runConnecting()    { Serial.println("[STATE] CONNECTING");     state = SystemState::CHECK_OTA;  }
+static void runCheckOta()      { Serial.println("[STATE] CHECK_OTA");      state = SystemState::FETCH_DISPLAY; }
+static void runPerformUpdate() { Serial.println("[STATE] PERFORM_UPDATE"); state = SystemState::IDLE;  }
+static void runFetchDisplay()  { Serial.println("[STATE] FETCH_DISPLAY (blockiert ca. 9 s beim echten Fetch)"); state = SystemState::IDLE; }
+static void runLightSleep()    { Serial.println("[STATE] LIGHT_SLEEP");    state = SystemState::IDLE;  }
+static void runSysError()      { Serial.println("[STATE] SYS_ERROR");      state = SystemState::INIT;  }
+
+static void runIdle() {
+  Serial.println("[STATE] IDLE - SHORT druecken fuer Fetch");
+  if (readButtonGesture() == ButtonGesture::SHORT_PRESS) {
+    state = SystemState::FETCH_DISPLAY;   // Tasterdruck als Transition
+  }
+  delay(200);
 }</code></pre>
     <div class="step-tip">
-      <strong>Warum kein <code>delay(FETCH_INTERVAL_MS)</code>?</strong> Dann
-      würde der Button nie abgefragt und das Dimmen nie laufen. Der
-      Zustandsautomat fragt in <code>Idle</code> regelmäßig ab, <strong>ob</strong>
-      etwas fällig ist - so bleibt alles nebenläufig.
+      <strong>Warum eine Funktion pro State?</strong> Der <code>switch</code>
+      bleibt auf einen Blick lesbar (das ist die State-Map), und jeder Handler
+      kann für sich entwickelt und getestet werden - genau so baut die
+      Referenz es (<code>runInit()</code>, <code>runIdle()</code>, &hellip; in
+      <code>src/main.cpp</code>).
+    </div>
+    <div class="step-tip">
+      <strong>Warum kein <code>delay(FETCH_PERIOD_MS)</code>?</strong> Dann
+      würde der Taster nie abgefragt und das Dimmen nie laufen. Der Automat
+      fragt in <code>IDLE</code> regelmäßig ab, <strong>ob</strong> etwas
+      fällig ist - so bleibt alles nebenläufig.
     </div>
   </li>
 
   <li class="build-step">
-    <h3>Abfahrten anzeigen (Departure → Board)</h3>
+    <h3>Verdrahten: die echten Funktionen in die Handler</h3>
     <p>
-      Der Fetch wandelt die <code>Departure</code>-Liste in
-      <code>DepartureItem</code>s um (wie in der Referenz-<code>main.cpp</code>):
+      Jetzt kommt das Zusammenbauen. Der komplette <code>src/main.cpp</code> -
+      so sieht er auch in der Referenz aus (dort zusätzlich die Module aus dem
+      Ausblick):
     </p>
-    <pre><code>std::vector&lt;Departure&gt; lastDeps;                 // bleibt global, Zeiger!
-DepartureItem          items[MAX_DEPARTURES];
-uint8_t                itemCount = 0;
+    <details class="spoiler">
+      <summary>🔍 Lösung</summary>
+<pre><code>#include &lt;Arduino.h&gt;
+#include "types.h"
+#include "gpio.h"
+#include "audio.h"
+#include "display_manager.h"
+#include "net_manager.h"
+#include "ota_manager.h"
+#include "efa_client.h"
 
-void fetchAndRender() {
-  if (!efa.fetchDepartures(lastDeps)) {
-    display.drawString("Keine Abfahrten", 40, 150, 2, COL_RED);
+// =====================================================================
+// System-Globale (einziger geteilter Zustand neben AppContext)
+// =====================================================================
+
+ErrorCode   error = NO_ERR;             // Fehler-Bitmaske (wird verODERt)
+SystemState state = SystemState::INIT;
+AppContext  ctx;                        // audio liest ctx.volume per extern
+
+// Zaehler fuer sichtbare WLAN-Retrys im CONNECTING-State (0 = erster Versuch)
+static uint8_t wifiRetryCount = 0;
+
+// Start-Melodie nur einmal, beim ersten IDLE-Betreten
+static bool startupJinglePlayed = false;
+
+// =====================================================================
+// Forward Declarations for State Handlers (eine Funktion pro State)
+// =====================================================================
+
+static void runInit();
+static void runCheckOta();
+static void runPerformUpdate();
+static void runFetchDisplay();
+static void runIdle();
+static void runLightSleep();
+static void runConnecting();
+static void runSysError();
+static bool takeBackgroundState(SystemState&amp; next);
+
+void setup() {
+  Serial.begin(115200);
+
+  timersInit();                    // 40-s- + 24-h-Ticker (gpio)
+  state = SystemState::INIT;       // Hardware-Init passiert IM State INIT
+}
+
+void loop() {
+  // Audio in JEDEM State (nicht-blockierend): der Boot-Beep endet so
+  // nach 80 ms auch waehrend INIT/CHECK_OTA, und Tone stocken nirgends.
+  // In blockierenden Calls (Fetch/OTA) laeuft es bewusst nicht - davor
+  // pausiert audioPauseTone() den Ton.
+  audioUpdate();
+
+  switch (state) {
+    case SystemState::INIT:           runInit();           break;
+    case SystemState::CHECK_OTA:      runCheckOta();       break;
+    case SystemState::PERFORM_UPDATE: runPerformUpdate();  break;
+    case SystemState::FETCH_DISPLAY:  runFetchDisplay();   break;
+    case SystemState::IDLE:           runIdle();           break;
+    case SystemState::LIGHT_SLEEP:    runLightSleep();     break;
+    case SystemState::CONNECTING:     runConnecting();     break;
+    case SystemState::SYS_ERROR:
+    default:                          runSysError();       break;
+  }
+}
+
+// =====================================================================
+// State Handlers
+// =====================================================================
+
+static void runInit() {
+  // Hardware-Init mit Fehlerpfad. Die Referenz delegiert das an
+  // bootCheckRun() und zeigt dabei die Checkliste aus Schritt 4.
+  if (!displayInit()) error |= DISPLAY_ERR;
+  if (!gpioInit())    error |= GPIO_ERR;
+  if (!audioInit())   error |= AUDIO_ERR;
+  if (!efaInit())     error |= SYS_ERR;   // STATIONS-Konfiguration pruefen
+
+  if (error &amp; (GPIO_ERR | DISPLAY_ERR | SYS_ERR)) state = SystemState::SYS_ERROR;
+  else                                            state = SystemState::CONNECTING;
+}
+
+static void runConnecting() {
+  IPAddress ip;
+  displayShowStatus("WLAN", "verbinde...");
+  if (wifiConnect(WIFI_CONNECT_TIMEOUT_S * 1000, &amp;ip) &amp;&amp; timeSync()) {
+    error &amp;= ~WIFI_ERR;
+    wifiRetryCount = 0;
+    const String ipStr = ip.toString();
+    displayShowStatus("WLAN", ipStr.c_str());
+    state = SystemState::CHECK_OTA;
+  } else {
+    // Fehlversuch sichtbar halten (mit Versuchsnummer), dann erneut
+    error |= WIFI_ERR;
+    ++wifiRetryCount;
+    const String msg = "fehlgeschlagen (" + String(wifiRetryCount) + ")";
+    displayShowStatus("WLAN", msg.c_str());
+    delay(2000); // bewusst blockierend: Fehlerbild soll lesbar bleiben
+  }
+}
+
+static void runCheckOta() {
+  if (otaCheckAvailable()) {
+    state = SystemState::PERFORM_UPDATE;
     return;
   }
-  time_t now = 0;
-  time(&amp;now);                                    // NTP-Zeit (s. u.)
-  itemCount = 0;
-  for (size_t i = 0; i &lt; lastDeps.size() &amp;&amp; itemCount &lt; MAX_DEPARTURES; ++i) {
-    const Departure&amp; d = lastDeps[i];
-    const bool sbahn = d.line.length() &gt; 0 &amp;&amp; (d.line[0] == 'S' || d.line[0] == 's');
-    items[itemCount++] = DepartureItem{
-        d.line.c_str(),
-        d.destination.c_str(),
-        static_cast&lt;int&gt;((d.departureEpoch - now) / 60), // Minuten
-        d.isRealtime,
-        sbahn};
+  // Pruefung gelaufen (egal ob Update vorhanden): ein aelteres
+  // OTA_ERR aus einem fehlgeschlagenen Update ist entwertet
+  error &amp;= ~OTA_ERR;
+  state = SystemState::FETCH_DISPLAY;
+}
+
+static void runPerformUpdate() {
+  displayShowStatus("OTA", "Update wird heruntergeladen");
+  otaPerformUpdate();
+  error |= OTA_ERR; // nur bei Fehler erreicht - Erfolg rebootet in ota_manager
+  state = SystemState::IDLE;
+}
+
+static void runFetchDisplay() {
+  audioPauseTone(); // blockierende Phase: Ton aus, Zustand bleibt erhalten
+  if (ctx.currentPage == UiPage::MAIN_BOARD) {
+    displaySetFetching(true);
   }
-  display.clear();
-  display.renderBoard(items, itemCount);
+
+  if (efaFetchDepartures()) {
+    error &amp;= ~EFA_ERR; // frischer Stand: alten Fetch-Fehler entwerten
+    displayApplyBrightness(readLdrRaw(), ctx.brightnessFactor);
+    displayRenderActivePage(ctx);
+  } else {
+    displaySetFetching(false);
+    error |= EFA_ERR;
+  }
+  state = SystemState::IDLE;
+}
+
+static void runIdle() {
+  // Start-Melodie nur einmal, beim ersten IDLE-Betreten: audioUpdate
+  // schaltet dort die Noten weiter - in den blockierenden Boot-States
+  // (OTA-Check, Fetch) wuerde die Melodie stocken
+  if (!startupJinglePlayed) {
+    startupJinglePlayed = true;
+    audioPlaySound(SOUND_START);
+  }
+
+  // 1) Eingabe &amp; Anzeige (Referenz: handleUiInput + alarmCheck hier)
+  const ButtonGesture gesture = readButtonGesture();
+  if (gesture == ButtonGesture::SHORT_PRESS) {
+    audioPlaySound(SOUND_CLICK);
+    ctx.refreshRequested = true;   // manueller Daten-Refresh (Board)
+  }
+  displayApplyBrightness(readLdrRaw(), ctx.brightnessFactor);
+
+  // 2) Hintergrund-Tasks nur starten, wenn die UI frei ist
+  //    (Referenz: Gate via uiIsBusy(ctx))
+  SystemState next;
+  if (takeBackgroundState(next)) state = next;
+}
+
+static void runLightSleep() {
+  // Referenz: enterLightSleep() - blockiert bis Tasterdruck, 06:00 oder
+  // Raumlicht. Ohne das sleep_manager-Modul bleibt der State ein Platzhalter.
+  Serial.println("[SLEEP] Platzhalter - Referenz: enterLightSleep()");
+  delay(1000);
+  state = SystemState::FETCH_DISPLAY;
+}
+
+static void runSysError() {
+  // Fehlerbild bleibt stehen (displayShowError zeichnet nur bei
+  // Aenderung neu); Kurzdruck startet das Kit neu
+  displayShowError(error);
+  if (readButtonGesture() == ButtonGesture::SHORT_PRESS) ESP.restart();
+}
+
+// =====================================================================
+// Private Helper Functions
+// =====================================================================
+
+// Waehlt den naechsten Hintergrund-State oder bleibt in IDLE
+static bool takeBackgroundState(SystemState&amp; next) {
+  // Reihenfolge: manueller Refresh vor periodischen Takten vor Schlaf
+  if (ctx.refreshRequested) {         // SHORT auf Board: manueller Daten-Refresh
+    ctx.refreshRequested = false;
+    next = wifiIsConnected() ? SystemState::FETCH_DISPLAY
+                             : SystemState::CONNECTING;
+    return true;
+  }
+  if (!wifiIsConnected()) {           // WLAN verloren -&gt; neu verbinden
+    next = SystemState::CONNECTING;
+    return true;
+  }
+  if (takeOtaDueFlag()) {             // 24h-Takt: OTA-Check
+    next = SystemState::CHECK_OTA;
+    return true;
+  }
+  if (takeFetchDueFlag()) {           // 40s-Takt: EFA-Abruf
+    next = SystemState::FETCH_DISPLAY;
+    return true;
+  }
+  // Referenz ergaenzt hier: shouldEnterLightSleep(ctx) -&gt; LIGHT_SLEEP
+  return false; // nichts faellig -&gt; in IDLE bleiben
 }</code></pre>
-    <p>
-      Damit <code>departureEpoch</code>/<code>isRealtime</code> gefüllt sind,
-      wird in <code>ConnectWifi</code> die Systemzeit per NTP synchronisiert
-      (die Referenz nutzt den vollständigen <code>efa_client.h</code>, der die
-      Zeiten schon parst):
-    </p>
-    <pre><code>// nach erfolgreichem WLAN, im State ConnectWifi:
-configTime(0, 0, "pool.ntp.org", "time.nist.gov");
-const unsigned long start = millis();
-while (time(nullptr) &lt; 1700000000 &amp;&amp; (millis() - start) &lt; 10000) delay(250);</code></pre>
-    <div class="step-tip">
-      Wenn dein vereinfachter EFA-Client aus Schritt 5 noch keine
-      <code>departureEpoch</code>/<code>isRealtime</code> liefert, übernimm für
-      diesen Schritt den vollständigen Client aus der Referenz - er parst die
-      Zeiten bereits. Das Rendering selbst übernimmt die Referenz
-      (<code>renderBoard</code> in <code>display_manager.h</code>, siehe
-      Design-Tipp aus Schritt 4).
-    </div>
+    </details>
+    <p>Was jetzt auf dem Board passiert - und warum die Reihenfolge stimmt:</p>
+    <ul class="check-list">
+      <li><strong><code>setup()</code> macht fast nichts</strong> - die Hardware-Init läuft im State <code>INIT</code>, damit Fehler (Bitmaske!) sauber zu <code>SYS_ERROR</code> führen und die Checkliste (Referenz) anzeigen kann.</li>
+      <li><strong><code>audioUpdate()</code> oben in <code>loop()</code></strong>, vor dem <code>switch</code> - der Ton läuft in jedem State weiter; nur die blockierenden Phasen pausieren ihn explizit (<code>audioPauseTone()</code>).</li>
+      <li><strong>Taktung über Ticker-Flags:</strong> <code>timersInit()</code> startet die 40-s-/24-h-Ticker; <code>takeBackgroundState()</code> fragt die Flags ab - die Priorität ist dokumentiert: manueller Refresh → WLAN-Check → OTA → Fetch → (Referenz: Schlaf).</li>
+      <li><strong>Fehler werden verODERt</strong> (<code>error |= …</code>) und bei Erfolg gezielt entwertet (<code>error &amp;= ~EFA_ERR</code>) - so weiß <code>SYS_ERROR</code> immer, was wirklich kaputt ist.</li>
+    </ul>
     <div class="step-media">
       <img src="assets/T-08-step-03-board.jpg"
-           alt="Live-Board mit Minuten auf dem Display"
+           alt="Fertiges Board mit Abfahrten im Gesamtsystem"
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">🚏</span>
-        <strong>Bild folgt - Live-Board mit Minuten</strong>
+        <strong>Bild folgt - fertiges Gesamtsystem</strong>
         <small>docs/assets/T-08-step-03-board.jpg</small>
       </div>
     </div>
   </li>
 
   <li class="build-step">
-    <h3>Taktung final: 45 s Abfahrten, 24 h Updates</h3>
+    <h3>Ausblick: die Referenz-Module (Level 3/4)</h3>
     <p>
-      Die Werte stehen bereits in <code>config.h</code> - genau richtig (finale
-      Werte der Referenz-Firmware):
+      Der Automat oben läuft komplett. Die Referenz
+      (<code>solution</code>-Branch) ergänzt sechs Module - die
+      Verdrahtungspunkte sind genau markiert:
     </p>
-    <pre><code>constexpr unsigned long OTA_INITIAL_DELAY_MS  = 60UL * 1000UL;        // nach Boot warten
-constexpr unsigned long OTA_CHECK_INTERVAL_MS = 24UL * 60UL * 60UL * 1000UL; // danach täglich
-constexpr unsigned long OTA_RETRY_MS          = 5UL * 60UL * 1000UL;   // nach Fehlversuch
-constexpr unsigned long FETCH_INTERVAL_MS     = 45UL * 1000UL;         // Abfahrten</code></pre>
+    <table class="clean-table">
+      <tr><td><code>boot_check</code></td><td><code>bootCheckRun()</code></td><td><code>runInit()</code>: prüft Display/GPIO/Audio/Dateisystem/WLAN/Zeit und rendert dabei die Checkliste aus Schritt 4</td></tr>
+      <tr><td><code>settings</code></td><td><code>settingsInit()</code> / <code>settingsSave(ctx)</code> / <code>settingsResetDefaults(ctx)</code></td><td><code>runInit()</code>: Einstellungen laden; Speichern nach Menü-Änderungen (LittleFS, Version+Checksumme)</td></tr>
+      <tr><td><code>ui_controller</code></td><td><code>pollButtonGesture()</code> / <code>handleUiInput(gesture, ctx)</code> / <code>checkUiTimeout(ctx)</code> / <code>uiIsBusy(ctx)</code></td><td><code>runIdle()</code>: Gesten → Seiten (Menü, Param-Edit, Firmware-Info), 5-min-Auto-Rückkehr, <code>uiIsBusy</code> als Gate vor Hintergrund-Tasks</td></tr>
+      <tr><td><code>alarm</code></td><td><code>alarmCheck(ctx)</code> / <code>alarmUpdate(ctx)</code> / <code>alarmSnooze(ctx)</code></td><td><code>runIdle()</code>: <code>alarmCheck</code>; <code>loop()</code>: <code>alarmUpdate(ctx)</code> neben <code>audioUpdate()</code>; Snooze per Gesten (Bediensprache: <code>docs/gui.md</code>)</td></tr>
+      <tr><td><code>sleep_manager</code></td><td><code>shouldEnterLightSleep(ctx)</code> / <code>enterLightSleep()</code></td><td><code>takeBackgroundState()</code>: letzte Priorität; <code>runLightSleep()</code>: <code>enterLightSleep()</code> + <code>ctx.lastInteractionMs = millis()</code></td></tr>
+      <tr><td><code>menu_item</code></td><td><code>menuItemInfo(item)</code></td><td>Metadaten-Tabelle (Label/Wert/Schritt) für Menü-Renderer, Eingabe und Persistenz - eine Änderung an einem Parameter = eine Stelle</td></tr>
+    </table>
     <div class="step-tip">
-      Ablauf in der Referenz: erster OTA-Check <code>OTA_INITIAL_DELAY_MS</code>
-      (60 s) nach dem Boot, danach alle 24 h - nach einem Fehlschlag erneut nach
-      <code>OTA_RETRY_MS</code> (5 min). Die Abfahrten kommen alle 45 s.
+      Damit sind die Gesten-Level komplett: <strong>SHORT</strong> =
+      Board-Refresh/Scrollen, <strong>DOUBLE</strong> = auswählen bzw. Alarm
+      an/aus auf dem Board, <strong>LONG</strong> = Menü auf/zu,
+      <strong>LONG_REPEAT</strong> = Wert-Ramp im Param-Edit.
     </div>
-    <p>Optional: <strong>einmal täglich neu starten</strong> (im <code>CheckUpdate</code>-State), um Heap-Fragmentierung zu vermeiden:</p>
-    <pre><code>// nach dem OTA-Check - nur wenn kein Update nötig war:
-ESP.restart();   // setzt alle Timer zurück, RAM ist frisch</code></pre>
-  </li>
-
-  <li class="build-step">
-    <h3>LDR-Dimming (Nachtmodus, Level 3) - Konzept</h3>
-    <p>
-      Im <code>Idle</code>-State periodisch (z. B. alle 5 s) den LDR lesen und
-      die Display-Helligkeit anpassen:
-    </p>
-    <pre><code>// Zwei Schwellen mit Abstand = Hysterese (verhindert Flackern an der Kante):
-constexpr int LDR_DARK_THRESHOLD  = 200;  // unterhalb → dunkel schalten
-constexpr int LDR_LIGHT_THRESHOLD = 350;  // oberhalb → wieder hell schalten
-
-void updateBrightness() {
-  static bool isDark = false;
-  const int ldr = analogRead(PIN_LDR);              // 0..1023
-  if (!isDark &amp;&amp; ldr &lt; LDR_DARK_THRESHOLD)  isDark = true;   // einschalten
-  else if (isDark &amp;&amp; ldr &gt; LDR_LIGHT_THRESHOLD) isDark = false; // ausschalten
-  // nur bei Änderung ausgeben/setzen - spart CPU, kein Flackern:
-  // display.setBrightness(isDark ? 16 : 255);
-}</code></pre>
-    <div class="step-tip">
-      <strong>Warum zwei Schwellen?</strong> Ohne Hysterese würde ein LDR-Wert,
-      der dauerhaft knapp um die Schwelle pendelt, das Display im Sekundentakt
-      hell/dunkel schalten. <code>LDR_LIGHT_THRESHOLD &gt; LDR_DARK_THRESHOLD</code>
-      erzwingt einen festen Wechselpunkt.
-    </div>
-    <div class="step-tip">
-      <strong>Hinweis für später:</strong> <code>GPIO16</code> (BL) kann
-      <strong>kein natives PWM</strong> - sauberes Dimmen löst du später per
-      Software-PWM oder digitalem Ein/Aus (Level-3-Umsetzung).
-    </div>
-    <div class="step-media">
-      <img src="assets/T-08-step-05-nachtmodus.jpg"
-           alt="Gedimmtes Display im Nachtmodus"
-           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
-      <div class="media-placeholder">
-        <span class="placeholder-icon">🌙</span>
-        <strong>Bild folgt - Nachtmodus (gedimmt)</strong>
-        <small>docs/assets/T-08-step-05-nachtmodus.jpg</small>
-      </div>
-    </div>
-  </li>
-
-  <li class="build-step">
-    <h3>Button &amp; Einstellungen (Level 4) - Ausblick</h3>
-    <p>
-      <strong>Nicht-blockierendes Entprellen (<code>millis()</code> statt
-      <code>delay</code>) - schon jetzt relevant:</strong> Der Zustandsautomat
-      darf nie blockieren; das simple <code>delay(250)</code> aus Schritt 3 ist
-      nur für den Mini-Test okay.
-    </p>
-    <pre><code>constexpr unsigned long DEBOUNCE_MS = 30;    // in config.h
-
-bool lastRaw = HIGH;                 // INPUT_PULLUP: losgelassen = HIGH
-unsigned long lastChangeMs = 0;
-
-void pollButton() {                  // im Idle-State aufrufen
-  const bool raw = digitalRead(PIN_BUTTON);
-  const unsigned long now = millis();
-  if (raw != lastRaw &amp;&amp; (now - lastChangeMs) &gt;= DEBOUNCE_MS) {
-    lastChangeMs = now;
-    lastRaw = raw;
-    if (!raw) { /* kurzer Druck: sofortige Abfrage / Snooze */ }
-  }
-  // Doppeltipp &amp; Long-Press (Level 4): die Zeit zwischen den Flanken mit
-  // millis() messen und daraus Tastenzustände (single/double/hold) ableiten.
-}</code></pre>
-    <p>Der eigentliche Funktionsumfang bleibt bewusst unscharf (wird später mit KI-Unterstützung umgesetzt):</p>
-    <ul class="check-list">
-      <li><strong>kurzer Druck:</strong> Snooze - Piezo-Ton für X min unterdrücken</li>
-      <li><strong>Doppeltipp:</strong> Ton Ein/Aus; Anzeige nur bei Änderung auf dem Display</li>
-      <li><strong>langer Druck (hold):</strong> Einstellungen betreten/verlassen</li>
-      <li>in den Einstellungen z. B.: <strong>Alarmzeit vor Abfahrt</strong> (wie viele Minuten vorher piepen), ggf. Helligkeit</li>
-    </ul>
   </li>
 
   <li class="build-step">
     <h3>Commit &amp; Tag</h3>
     <p>Den finalen Zwischenstand sichern:</p>
     <pre><code>git add -A
-git commit -m "tutorial: Kombinieren - Zustandsautomat, 45s/24h-Takt, Dimmen"
-git tag T08_01
+git commit -m "tutorial: Kombinieren - Zustandsautomat (Skelett -&gt; echte Funktionen)"
+git tag T07_01
 git push
 git push --tags</code></pre>
+    <div class="step-tip">
+      Der Tag <code>T07_01</code> markiert den fertigen Zwischenstand dieses
+      Moduls. Konvention <code>TXX_YY</code>: <code>XX</code> =
+      Schritt-Nummer im Tutorial (hier Schritt 7 → <code>T07_01</code>),
+      <code>YY</code> = laufende Nummer innerhalb des Schritts.
+    </div>
+    <p>
+      Anstelle der Befehle kannst du auch in VS Code über die
+      Source-Control-Leiste committen und pushen (wie in T02 gezeigt).
+    </p>
   </li>
 </ol>
 
@@ -343,13 +487,14 @@ git push --tags</code></pre>
 <div class="task-card">
   <h3>„Geschafft“ - woran du es erkennst</h3>
   <ul>
-    <li>die Zustände sind diskutiert &amp; der Zustandsautomat in <code>main.cpp</code> läuft,</li>
-    <li>die Abfahrten aktualisieren sich alle 45 s (<code>FETCH_INTERVAL_MS</code>),</li>
-    <li>der OTA-Check läuft alle 24 h (erster Check nach <code>OTA_INITIAL_DELAY_MS</code>, Retry nach <code>OTA_RETRY_MS</code>),</li>
-    <li>die NTP-Zeit ist synchron - die Minuten stimmen im Board,</li>
-    <li>das LDR-Dimming (Konzept) ist eingebaut bzw. als Level-3-Aufgabe notiert,</li>
-    <li>die Button-Indikationen (Snooze/Doppeltipp/Hold) sind als Level-4-Ausblick notiert,</li>
-    <li>Commit + Tag <code>T08_01</code> sind gesetzt und gepusht.</li>
+    <li>der Werkzeugkasten ist gelesen - alle Funktionen zugeordnet,</li>
+    <li>die Zustände sind diskutiert &amp; <code>SystemState</code> ist in <code>types.h</code> ergänzt,</li>
+    <li>der Skelett-Automat lief: State-Meldungen im Monitor, SHORT löst den Fetch-State aus,</li>
+    <li>der echte Automat läuft: Boot → WLAN → OTA-Check → Board mit Abfahrten,</li>
+    <li>SHORT im IDLE löst einen manuellen Refresh aus (mit Klick-Ton),</li>
+    <li>Fehlerpfad: WLAN aus → „fehlgeschlagen (n)“ → der Automat versucht es erneut,</li>
+    <li>die Referenz-Module + Verdrahtungspunkte sind bekannt (Ausblick),</li>
+    <li>Commit + Tag <code>T07_01</code> sind gesetzt und gepusht.</li>
   </ul>
   <p class="lead">
     Hake das Modul unten als erledigt ab - damit ist der komplette Lernpfad

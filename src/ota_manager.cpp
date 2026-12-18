@@ -1,11 +1,18 @@
 #include "ota_manager.h"
 #include "config.h"
-#include "secrets.h"
+#include "net_manager.h" // wifiIsConnected - Verbindungsstatus gehoert zum NetManager
+#include "secrets.h" // GITLAB_HOST/PROJECT_ID/DEPLOY_USER/DEPLOY_TOKEN
 
 #include <ESP8266HTTPClient.h>
-#include <ESP8266WiFi.h>
 #include <ESP8266httpUpdate.h>
 #include <WiFiClientSecure.h>
+
+// =====================================================================
+// OTA Manager (GitLab Generic Package Registry)
+// Port der Referenz aus main (OtaManager-Klasse -> freie Funktionen).
+// =====================================================================
+
+static String lastError;
 
 namespace {
 
@@ -16,13 +23,13 @@ String registryUrl(const char* file) {
   return url;
 }
 
-// Kleine TLS-Puffer (2048/512) sparten auf dem ESP8266 ~14 KB Heap —
+// Kleine TLS-Puffer (2048/512) sparten auf dem ESP8266 ~14 KB Heap -
 // funktionieren aber nur, wenn der Server MFLN (RFC 6066) unterstuetzt.
 void configureTls(WiFiClientSecure& client) {
   if (client.probeMaxFragmentLength(GITLAB_HOST, 443, 2048)) {
     client.setBufferSizes(2048, 512);
   }
-  client.setInsecure(); // Hobby-Projekt; CA-Pinning spaeter ergänzen.
+  client.setInsecure(); // Hobby-Projekt; CA-Pinning spaeter ergaenzen.
 }
 
 bool parseSemver(const String& version, int& major, int& minor, int& patch) {
@@ -30,33 +37,7 @@ bool parseSemver(const String& version, int& major, int& minor, int& patch) {
   return sscanf(version.c_str(), "%d.%d.%d", &major, &minor, &patch) >= 1;
 }
 
-} // namespace
-
-bool OtaManager::connectWifi(unsigned long timeoutMs) {
-  WiFi.mode(WIFI_STA);
-  WiFi.persistent(false);
-  WiFi.setSleepMode(WIFI_NONE_SLEEP);
-  WiFi.setAutoReconnect(true);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-
-  const unsigned long start = millis();
-  while (WiFi.status() != WL_CONNECTED && (millis() - start) < timeoutMs) {
-    delay(250);
-  }
-  if (WiFi.status() != WL_CONNECTED) {
-    _lastError = "WLAN-Verbindung fehlgeschlagen";
-    return false;
-  }
-  Serial.println("WLAN verbunden: " + WiFi.localIP().toString());
-  return true;
-}
-
-bool OtaManager::isConnected() const {
-  return WiFi.status() == WL_CONNECTED;
-}
-
-bool OtaManager::remoteVersionIsNewer(const String& remote,
-                                      const String& current) {
+bool remoteVersionIsNewer(const String& remote, const String& current) {
   int remoteMajor = 0, remoteMinor = 0, remotePatch = 0;
   int currentMajor = 0, currentMinor = 0, currentPatch = 0;
 
@@ -68,7 +49,7 @@ bool OtaManager::remoteVersionIsNewer(const String& remote,
   return remotePatch > currentPatch;
 }
 
-String OtaManager::fetchRemoteVersion() {
+String fetchRemoteVersion() {
   WiFiClientSecure client;
   configureTls(client);
 
@@ -78,13 +59,13 @@ String OtaManager::fetchRemoteVersion() {
   http.setAuthorization(DEPLOY_USER, DEPLOY_TOKEN);
 
   if (!http.begin(client, registryUrl("version.txt"))) {
-    _lastError = "HTTP begin fehlgeschlagen";
+    lastError = "HTTP begin fehlgeschlagen";
     return "";
   }
 
   const int httpCode = http.GET();
   if (httpCode != HTTP_CODE_OK) {
-    _lastError = "Versionscheck HTTP " + String(httpCode);
+    lastError = "Versionscheck HTTP " + String(httpCode);
     http.end();
     return "";
   }
@@ -95,17 +76,19 @@ String OtaManager::fetchRemoteVersion() {
   return remoteVersion;
 }
 
-bool OtaManager::checkAndApply() {
-  _lastError = "";
+} // namespace
 
-  if (!isConnected()) {
-    _lastError = "Kein WLAN";
+bool otaCheckAvailable() {
+  lastError = "";
+
+  if (!wifiIsConnected()) {
+    lastError = "Kein WLAN";
     return false;
   }
 
   const String remoteVersion = fetchRemoteVersion();
   if (remoteVersion.length() == 0) {
-    Serial.printf("[OTA] %s\n", _lastError.c_str());
+    Serial.printf("[OTA] %s\n", lastError.c_str());
     return false;
   }
 
@@ -115,8 +98,13 @@ bool OtaManager::checkAndApply() {
     return false;
   }
 
-  Serial.printf("[OTA] Update %s -> %s\n", FIRMWARE_VERSION,
+  Serial.printf("[OTA] Update %s -> %s verfuegbar\n", FIRMWARE_VERSION,
                 remoteVersion.c_str());
+  return true;
+}
+
+void otaPerformUpdate() {
+  lastError = "";
 
   WiFiClientSecure binClient;
   configureTls(binClient);
@@ -127,9 +115,9 @@ bool OtaManager::checkAndApply() {
   httpBin.setAuthorization(DEPLOY_USER, DEPLOY_TOKEN);
 
   if (!httpBin.begin(binClient, registryUrl("firmware.bin"))) {
-    _lastError = "Firmware-Download nicht moeglich";
-    Serial.printf("[OTA] %s\n", _lastError.c_str());
-    return false;
+    lastError = "Firmware-Download nicht moeglich";
+    Serial.printf("[OTA] %s\n", lastError.c_str());
+    return;
   }
 
   ESP8266HTTPUpdate updater;
@@ -139,12 +127,9 @@ bool OtaManager::checkAndApply() {
   httpBin.end();
 
   if (result == HTTP_UPDATE_FAILED) {
-    _lastError = updater.getLastErrorString();
+    lastError = updater.getLastErrorString();
     Serial.printf("[OTA] fehlgeschlagen (%d): %s\n", updater.getLastError(),
-                  _lastError.c_str());
-    return false;
+                  lastError.c_str());
   }
-
-  // rebootOnUpdate(true): hier kommen wir nur bei HTTP_UPDATE_NO_UPDATE an.
-  return true;
+  // rebootOnUpdate(true): bei Erfolg kommt hierher keine Rueckkehr mehr.
 }

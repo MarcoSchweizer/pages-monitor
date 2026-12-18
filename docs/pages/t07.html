@@ -3,7 +3,9 @@
   Ab jetzt bleibt das Gehäuse zu: GitHub baut bei jedem Push eine neue
   Firmware (Actions-Workflow) und veröffentlicht sie als Release - das Board
   prüft regelmäßig auf eine neuere Version und aktualisiert sich
-  <strong>ohne USB-Kabel</strong> (OTA).
+  <strong>ohne USB-Kabel</strong> (OTA). Das Modul <code>ota_manager</code>
+  nutzt die echten Funktionen <code>otaCheckAvailable()</code> /
+  <code>otaPerformUpdate()</code>.
 </p>
 
 <div class="step-tip">
@@ -13,20 +15,21 @@
 </div>
 
 <div class="step-tip">
-  <strong>Hinweis (Prototyp):</strong> Der laufende Prototyp ist noch auf dem
-  KIT-GitLab beheimatet (<code>.gitlab-ci.yml</code>, Package-Registry).
-  Diese Anleitung zeigt den Zielstand für das Kit: <strong>GitHub
+  <strong>Hinweis (Prototyp):</strong> Der aktuelle Prototyp lädt aus der
+  <strong>GitLab-Package-Registry</strong> (<code>.gitlab-ci.yml</code>,
+  <code>GITLAB_HOST</code>/<code>PROJECT_ID</code> in <code>secrets.h</code>).
+  Diese Anleitung beschreibt den Zielstand für das Kit: <strong>GitHub
   Actions</strong> bauen, <strong>GitHub Releases</strong> liefern die
-  Firmware. Vorteil: Für ein öffentliches Repo braucht der ESP für den
-  OTA-Download <strong>keine</strong> Zugangsdaten - ein Deploy-Token
-  entfällt komplett.
+  Firmware - der einzige Code-Unterschied ist die URL (siehe Schritt 4).
+  Für ein öffentliches Repo braucht der ESP für den OTA-Download
+  <strong>keine</strong> Zugangsdaten.
 </div>
 
 <div class="two-col-cards">
   <div class="info-box">
     <h3>Voraussetzungen</h3>
     <ul>
-      <li>T06 abgeschlossen - <code>net_manager.h/.cpp</code> läuft</li>
+      <li><strong>T06 abgeschlossen</strong> - <code>net_manager</code> läuft</li>
       <li><strong>GitHub-Repo</strong> mit <code>main</code>-Branch im Zugriff</li>
       <li><code>secrets.h</code> braucht nur WLAN - keine OTA-Zugangsdaten</li>
     </ul>
@@ -36,8 +39,9 @@
     <h3>Dateien in diesem Modul</h3>
     <ul>
       <li><code>.github/workflows/build.yml</code> - Workflow (build + Release)</li>
-      <li><code>ota_manager.h/.cpp</code> - OTA-Handler (Version vergleichen, flashen)</li>
-      <li><code>include/config.h</code> - <code>FIRMWARE_VERSION</code>, <code>OTA_REPO</code>, <code>OTA_*</code>-Intervalle</li>
+      <li><code>ota_manager.h/.cpp</code> - OTA-Prüfung + Flash-Vorgang</li>
+      <li><code>include/config.h</code> - <code>FIRMWARE_VERSION</code></li>
+      <li><code>include/gpio.h</code> - <code>OTA_CHECK_PERIOD_MS</code> (24-h-Ticker aus T04)</li>
       <li><code>src/main.cpp</code> - regelmäßiger OTA-Check</li>
     </ul>
   </div>
@@ -172,11 +176,9 @@ jobs:
       <li>Optional: <strong>Require approvals</strong> - ein zweiter Blick drauf.</li>
     </ul>
     <p>
-      Ohne Schutz könnte jemand direkt auf <code>main</code> schieben - übers
-      Pull-Request-Tor kommen nur geprüfte Änderungen durch. Für öffentliche
-      Repos ist der Branch-Schutz kostenlos; auf dem Free-Plan privater Repos
-      fehlt er - dann die Disziplin „nie direkt auf <code>main</code> pushen“
-      beibehalten.
+      Warum? Ohne Schutz könnte jemand direkt auf <code>main</code> schieben -
+      übers <code>Pull-Request</code>-Tor kommen nur geprüfte Änderungen
+      durch.
     </p>
     <div class="step-tip">
       <strong>Ab jetzt der normale Workflow:</strong> eigenen Branch anlegen,
@@ -196,153 +198,220 @@ jobs:
   </li>
 
   <li class="build-step">
-    <h3>OTA-Handler bauen (<code>ota_manager.h</code> / <code>.cpp</code>)</h3>
+    <h3>OTA-Modul bauen (<code>ota_manager.h</code> / <code>.cpp</code>)</h3>
+    <p>
+      Zwei freie Funktionen - der Zustandsautomat (T08) entscheidet, wann
+      geprüft wird, das Modul nur noch <strong>wie</strong>:
+    </p>
     <p><code>include/ota_manager.h</code>:</p>
-    <pre><code>#pragma once
-#include &lt;Arduino.h&gt;
+    <pre><code>// ota_manager.h
+#pragma once
 
-class OtaManager {
-public:
-  // Ein Check: Remote-Version laden, vergleichen, ggf. per WiFi flashen.
-  bool checkAndApply();
-  const String&amp; lastError() const { return _lastError; }
-private:
-  String registryUrl(const char* file) const;
-  bool remoteVersionIsNewer(const String&amp; remote) const;
-  String _lastError;
-};</code></pre>
-    <p><code>src/ota_manager.cpp</code>:</p>
-    <pre><code>#include "ota_manager.h"
+bool otaCheckAvailable();   // true = Update verfügbar (Registry)
+void otaPerformUpdate();    // flasht &amp; rebootet; kehrt bei Fehler zurück</code></pre>
+    <p>
+      <code>src/ota_manager.cpp</code> - der Prüflauf (Version holen +
+      Semver-Vergleich) und der Flash-Vorgang sind getrennt. Die URL zeigt
+      hier auf die <strong>GitLab-Package-Registry</strong> (Prototyp) - die
+      GitHub-Variante steht als Kommentar daneben:
+    </p>
+    <details class="spoiler">
+      <summary>🔍 Lösung</summary>
+<pre><code>#include "ota_manager.h"
 #include "config.h"
+#include "net_manager.h" // wifiIsConnected - Verbindungsstatus gehoert zum NetManager
+#include "secrets.h"     // Registry-Zugang (siehe unten)
 
 #include &lt;ESP8266HTTPClient.h&gt;
 #include &lt;ESP8266httpUpdate.h&gt;
 #include &lt;WiFiClientSecure.h&gt;
 
-// Stabile URL ins aktuelle GitHub Release: releases/latest/download/&lt;datei&gt;
-String OtaManager::registryUrl(const char* file) const {
-  return "https://github.com/" + String(OTA_REPO) +
-         "/releases/latest/download/" + file;
+// =====================================================================
+// OTA Manager (Package-Registry)
+// =====================================================================
+
+static String lastError;
+
+namespace {
+
+// URL ins aktuelle Release - HIER unterscheiden sich Prototyp und Kit:
+//
+//   Prototyp (GitLab Package Registry):
+String registryUrl(const char* file) {
+  String url = "https://" + String(GITLAB_HOST) +
+               "/api/v4/projects/" + String(PROJECT_ID) +
+               "/packages/generic/" + OTA_PACKAGE + "/latest/" + file;
+  return url;
+}
+//
+//   Kit-Ziel (GitHub Releases) - stattdessen:
+//   "https://github.com/" + OTA_REPO + "/releases/latest/download/" + file
+//   (OTA_REPO = "owner/repo" aus config.h; setAuthorization entfaellt)
+
+// Kleine TLS-Puffer (2048/512) sparten auf dem ESP8266 ~14 KB Heap -
+// funktionieren aber nur, wenn der Server MFLN (RFC 6066) unterstuetzt.
+void configureTls(WiFiClientSecure&amp; client) {
+  if (client.probeMaxFragmentLength(GITLAB_HOST, 443, 2048)) {
+    client.setBufferSizes(2048, 512);
+  }
+  client.setInsecure(); // Hobby-Projekt; CA-Pinning spaeter ergaenzen.
 }
 
-bool OtaManager::remoteVersionIsNewer(const String&amp; remote) const {
-  int rMaj = 0, rMin = 0, rPat = 0;
-  int mMaj = 0, mMin = 0, mPat = 0;
-  sscanf(remote.c_str(), "%d.%d.%d", &amp;rMaj, &amp;rMin, &amp;rPat);
-  sscanf(FIRMWARE_VERSION, "%d.%d.%d", &amp;mMaj, &amp;mMin, &amp;mPat);
-  if (rMaj != mMaj) return rMaj &gt; mMaj;
-  if (rMin != mMin) return rMin &gt; mMin;
-  return rPat &gt; mPat;
+bool parseSemver(const String&amp; version, int&amp; major, int&amp; minor, int&amp; patch) {
+  major = minor = patch = 0;
+  return sscanf(version.c_str(), "%d.%d.%d", &amp;major, &amp;minor, &amp;patch) &gt;= 1;
 }
 
-bool OtaManager::checkAndApply() {
-  _lastError = "";
+bool remoteVersionIsNewer(const String&amp; remote, const String&amp; current) {
+  int remoteMajor = 0, remoteMinor = 0, remotePatch = 0;
+  int currentMajor = 0, currentMinor = 0, currentPatch = 0;
 
+  if (!parseSemver(remote, remoteMajor, remoteMinor, remotePatch)) return false;
+  parseSemver(current, currentMajor, currentMinor, currentPatch);
+
+  if (remoteMajor != currentMajor) return remoteMajor &gt; currentMajor;
+  if (remoteMinor != currentMinor) return remoteMinor &gt; currentMinor;
+  return remotePatch &gt; currentPatch;
+}
+
+String fetchRemoteVersion() {
   WiFiClientSecure client;
-  client.setBufferSizes(2048, 512);
-  client.setInsecure();
+  configureTls(client);
 
-  // 1) kleine version.txt holen und vergleichen
-  // "latest/download" leitet weiter -&gt; Redirects strikt folgen
   HTTPClient http;
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   http.setTimeout(9000);
-  if (!http.begin(client, registryUrl("version.txt"))) {
-    _lastError = "HTTP begin fehlgeschlagen"; return false;
-  }
-  const int code = http.GET();
-  if (code != HTTP_CODE_OK) {
-    _lastError = "Versionscheck HTTP " + String(code);
-    http.end(); return false;
-  }
-  String remote = http.getString();
-  http.end();
-  remote.trim();
+  http.setAuthorization(DEPLOY_USER, DEPLOY_TOKEN); // GitLab-Registry; GitHub-Release: entfaellt
 
-  if (!remoteVersionIsNewer(remote)) {
-    Serial.printf("[OTA] aktuell (%s = %s)\n", FIRMWARE_VERSION, remote.c_str());
+  if (!http.begin(client, registryUrl("version.txt"))) {
+    lastError = "HTTP begin fehlgeschlagen";
+    return "";
+  }
+
+  const int httpCode = http.GET();
+  if (httpCode != HTTP_CODE_OK) {
+    lastError = "Versionscheck HTTP " + String(httpCode);
+    http.end();
+    return "";
+  }
+
+  String remoteVersion = http.getString();
+  remoteVersion.trim();
+  http.end();
+  return remoteVersion;
+}
+
+} // namespace
+
+bool otaCheckAvailable() {
+  lastError = "";
+
+  if (!wifiIsConnected()) {
+    lastError = "Kein WLAN";
     return false;
   }
 
-  Serial.printf("[OTA] Update %s -&gt; %s\n", FIRMWARE_VERSION, remote.c_str());
+  const String remoteVersion = fetchRemoteVersion();
+  if (remoteVersion.length() == 0) {
+    Serial.printf("[OTA] %s\n", lastError.c_str());
+    return false;
+  }
 
-  // 2) neue Firmware herunterladen und flashen
+  if (!remoteVersionIsNewer(remoteVersion, FIRMWARE_VERSION)) {
+    Serial.printf("[OTA] aktuell (%s = %s)\n", FIRMWARE_VERSION,
+                  remoteVersion.c_str());
+    return false;
+  }
+
+  Serial.printf("[OTA] Update %s -&gt; %s verfuegbar\n", FIRMWARE_VERSION,
+                remoteVersion.c_str());
+  return true;
+}
+
+void otaPerformUpdate() {
+  lastError = "";
+
   WiFiClientSecure binClient;
-  binClient.setBufferSizes(2048, 512);
-  binClient.setInsecure();
+  configureTls(binClient);
 
   HTTPClient httpBin;
   httpBin.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   httpBin.setTimeout(30000);
+  httpBin.setAuthorization(DEPLOY_USER, DEPLOY_TOKEN); // GitHub-Release: entfaellt
+
   if (!httpBin.begin(binClient, registryUrl("firmware.bin"))) {
-    _lastError = "Firmware-Download nicht moeglich"; return false;
+    lastError = "Firmware-Download nicht moeglich";
+    Serial.printf("[OTA] %s\n", lastError.c_str());
+    return;
   }
 
   ESP8266HTTPUpdate updater;
-  updater.rebootOnUpdate(true); // Reboot nach Erfolg
+  updater.rebootOnUpdate(true);
+
   const HTTPUpdateResult result = updater.update(httpBin);
   httpBin.end();
 
   if (result == HTTP_UPDATE_FAILED) {
-    _lastError = updater.getLastErrorString();
-    Serial.printf("[OTA] fehlgeschlagen: %s\n", _lastError.c_str());
-    return false;
+    lastError = updater.getLastErrorString();
+    Serial.printf("[OTA] fehlgeschlagen (%d): %s\n", updater.getLastError(),
+                  lastError.c_str());
   }
-  return true;
+  // rebootOnUpdate(true): bei Erfolg kommt hierher keine Rueckkehr mehr.
 }</code></pre>
+    </details>
+    <p>
+      Dazu in <code>include/secrets.h</code> (bzw.
+      <code>secrets.example.h</code> als Vorlage) den Registry-Zugang - bei
+      der GitLab-Variante des Prototyps:
+    </p>
+    <pre><code>#define GITLAB_HOST   "..."
+#define PROJECT_ID    "..."
+#define DEPLOY_USER   "..."
+#define DEPLOY_TOKEN  "..."</code></pre>
+    <div class="step-tip">
+      Für das <strong>GitHub-Kit-Ziel</strong> entfallen alle vier Zeilen:
+      <code>latest/download</code> eines öffentlichen Releases braucht keinen
+      Token. Dann genügt in <code>config.h</code> eine Konstante
+      <code>OTA_REPO = "owner/repo"</code> und die URL-Variante aus dem
+      Kommentar oben.
+    </div>
+    <div class="step-tip">
+      <strong>Taktung:</strong> Der 24-h-<code>Ticker</code> läuft schon seit
+      T04 mit (<code>timersInit()</code>,
+      <code>OTA_CHECK_PERIOD_MS = 86400000</code> in <code>gpio.h</code>).
+      Sein Flag <code>takeOtaDueFlag()</code> wird der Zustandsautomat in T08
+      in den State <code>CHECK_OTA</code> übersetzen - für den Test hier
+      reicht ein <code>millis()</code>-Vergleich, damit du nicht bis zum
+      nächsten Tag warten musst.
+    </div>
   </li>
 
   <li class="build-step">
-    <h3>Intervall festlegen &amp; in <code>main.cpp</code> einbinden</h3>
-    <p>
-      In <code>include/config.h</code> anlegen - <strong>erst kurz zum
-      Testen</strong>, dann der finale Takt:
-    </p>
-    <pre><code>// ── OTA (GitHub Releases) ────────────────────────────────────
-constexpr const char* OTA_REPO = "DEIN-NAME/catch-it";   // owner/repo
-
-// ── Testphase: alle 5 Minuten prüfen (siehe Schritt 6) …
-constexpr unsigned long OTA_CHECK_INTERVAL_MS = 5UL * 60UL * 1000UL;</code></pre>
-    <p>Final (so steht es auch in der Referenz-Firmware - drei Konstanten):</p>
-    <pre><code>constexpr unsigned long OTA_INITIAL_DELAY_MS  = 60UL * 1000UL;                 // nach Boot warten
-constexpr unsigned long OTA_CHECK_INTERVAL_MS = 24UL * 60UL * 60UL * 1000UL;   // danach täglich
-constexpr unsigned long OTA_RETRY_MS          = 5UL * 60UL * 1000UL;           // nach Fehlversuch</code></pre>
-    <p>Und in <code>src/main.cpp</code> regelmäßig prüfen:</p>
+    <h3>Test in <code>src/main.cpp</code> - alle 5 min prüfen (Testphase)</h3>
     <pre><code>#include &lt;Arduino.h&gt;
+#include "config.h"
 #include "net_manager.h"
 #include "ota_manager.h"
 
-NetManager net;
-OtaManager ota;
-
-unsigned long lastOtaCheck = 0;
-
 void setup() {
   Serial.begin(115200);
-  net.connectWifi();
+  IPAddress ip;
+  wifiConnect(WIFI_CONNECT_TIMEOUT_S * 1000, &amp;ip);
+  timeSync();
   Serial.printf("Firmware-Version: %s\n", FIRMWARE_VERSION);
 }
 
 void loop() {
-  // Start mit 5 min (Testen!), später auf 24 h erhöhen (s. config.h)
-  if (millis() - lastOtaCheck &gt;= OTA_CHECK_INTERVAL_MS) {
-    lastOtaCheck = millis();
-    if (net.isConnected()) {
-      Serial.println("[OTA] Pruefe auf Update …");
-      ota.checkAndApply();
+  static unsigned long lastCheck = 0;
+  // Testphase: alle 5 Minuten (spaeter uebernimmt das der 24h-Ticker aus gpio)
+  if (millis() - lastCheck &gt;= 5UL * 60UL * 1000UL) {
+    lastCheck = millis();
+    if (wifiIsConnected() &amp;&amp; otaCheckAvailable()) {
+      otaPerformUpdate();  // flasht &amp; rebootet bei Erfolg
     }
   }
   delay(1000);
 }</code></pre>
-    <div class="step-tip">
-      <code>OTA_REPO</code> ersetzt im Zielstand <code>GITLAB_HOST</code>/
-      <code>PROJECT_ID</code>/<code>OTA_PACKAGE</code> - der Wert muss zur
-      Repo-URL passen (<code>owner/repo</code>), sonst findet der ESP kein
-      Release. So bleibt der ESP im 24-h-Rhythmus, versucht es nach einem
-      Fehlschlag aber <code>OTA_RETRY_MS</code> (5 min) später erneut. Solange
-      du in Schritt 6 testest, reicht das 5-Minuten-Intervall - du musst nicht
-      bis zum nächsten Tag warten.
-    </div>
   </li>
 
   <li class="build-step">
@@ -350,20 +419,21 @@ void loop() {
     <ol>
       <li>
         <code>FIRMWARE_VERSION</code> in <code>include/config.h</code> erhöhen -
-        suche die Zeile <code>#define FIRMWARE_VERSION "0.1.0"</code> (im
-        OTA-Abschnitt von <code>config.h</code>) und setze z. B.
-        <code>"0.2.0"</code>. <strong>Nur</strong> eine höhere Semver-Nummer
-        löst den OTA-Trigger aus!
+        suche die Zeile <code>#define FIRMWARE_VERSION "1.2.0"</code> und setze
+        z. B. <code>"1.3.0"</code>. <strong>Nur</strong> eine höhere
+        Semver-Nummer löst den OTA-Trigger aus!
       </li>
       <li>Änderung über einen <strong>Pull Request</strong> auf <code>main</code> mergen (Schritt 3!) → Workflow läuft.</li>
-      <li>Im <strong>Actions</strong>-Tab wird der Run grün; unter <strong>Releases</strong> erscheint <code>v0.2.0</code> mit <code>firmware.bin</code> + <code>version.txt</code>.</li>
+      <li>Im <strong>Actions</strong>-Tab wird der Run grün; unter <strong>Releases</strong> erscheint <code>v1.3.0</code> mit <code>firmware.bin</code> + <code>version.txt</code>.</li>
       <li>Auf dem Board im Seriell-Monitor beobachten:</li>
     </ol>
     <pre><code>[OTA] Pruefe auf Update …
-[OTA] aktuell (0.1.0 = 0.1.0)      ← nichts Neues
+[OTA] aktuell (1.2.0 = 1.2.0)      ← nichts Neues
 … (Firmware erscheint als Release auf GitHub)
-[OTA] Update 0.1.0 -&gt; 0.2.0        ← lädt &amp; flasht, Reboot
-Firmware-Version: 0.2.0            ← nach dem Neustart</code></pre>
+[OTA] Update 1.2.0 -&gt; 1.3.0 verfuegbar
+[OTA] (flash &amp; reboot)             ← ladet &amp; flasht, Reboot
+Firmware-Version: 1.3.0            ← nach dem Neustart</code></pre>
+    <p>So weiß man über die Seriell-Ausgabe, ob das Update durchlief.</p>
     <div class="step-tip">
       <strong>Achtung Partitionen:</strong> Der OTA-Bereich ändert die
       Partitionstabelle <strong>nicht</strong>. Beim Wechsel von
@@ -387,14 +457,15 @@ Firmware-Version: 0.2.0            ← nach dem Neustart</code></pre>
     <h3>Commit &amp; Tag</h3>
     <p>Den Zwischenstand sichern:</p>
     <pre><code>git add -A
-git commit -m "t07: OTA - GitHub Actions, Releases, OtaManager"
-git tag T07_01
+git commit -m "tutorial: OTA - CI, Releases, ota_manager (check/perform)"
+git tag T06_01
 git push
 git push --tags</code></pre>
     <div class="step-tip">
-      Der Tag <code>T07_01</code> markiert den fertigen Zwischenstand dieses
-      Moduls. Konvention <code>TXX_YY</code>: <code>XX</code> = Modul-Nummer
-      (hier T07), <code>YY</code> = laufende Nummer innerhalb des Moduls.
+      Der Tag <code>T06_01</code> markiert den fertigen Zwischenstand dieses
+      Moduls. Konvention <code>TXX_YY</code>: <code>XX</code> =
+      Schritt-Nummer im Tutorial (hier Schritt 6 → <code>T06_01</code>),
+      <code>YY</code> = laufende Nummer innerhalb des Schritts.
     </div>
     <p>
       Anstelle der Befehle kannst du auch in VS Code über die
@@ -408,12 +479,12 @@ git push --tags</code></pre>
 <div class="task-card">
   <h3>„Geschafft“ - woran du es erkennst</h3>
   <ul>
-    <li>WLAN-Secrets (<code>WIFI_SSID</code>, <code>WIFI_PASSWORD</code>) als Repository secrets angelegt,</li>
-    <li><code>.github/workflows/build.yml</code> angelegt; der Workflow baut + veröffentlicht ein Release mit <code>firmware.bin</code>/<code>version.txt</code>,</li>
-    <li>Branch-Schutz für <code>main</code> aktiv (kein Direkt-Push, nur Pull Requests),</li>
-    <li><code>ota_manager.h/.cpp</code> kompiliert; Nutzung über <code>net_manager</code>,</li>
-    <li>Update-Test bestanden: Version erhöhen → Workflow → serielle Meldung mit neuer Versionsnummer,</li>
-    <li>Commit + Tag <code>T07_01</code> gesetzt und gepusht.</li>
+    <li>WLAN-Secrets (<code>WIFI_SSID</code>, <code>WIFI_PASSWORD</code>) sind als Repository secrets angelegt,</li>
+    <li><code>.github/workflows/build.yml</code> ist angelegt; der Workflow baut + veröffentlicht ein Release mit <code>firmware.bin</code>/<code>version.txt</code>,</li>
+    <li>der Branch-Schutz für <code>main</code> ist aktiv (kein Direkt-Push, nur Pull Requests),</li>
+    <li><code>ota_manager.h/.cpp</code> kompiliert; <code>otaCheckAvailable()</code>/<code>otaPerformUpdate()</code> sind in Nutzung,</li>
+    <li>der Update-Test ist bestanden: Version erhöhen → Workflow → serielle Meldung mit neuer Versionsnummer,</li>
+    <li>Commit + Tag <code>T06_01</code> sind gesetzt und gepusht.</li>
   </ul>
   <p class="lead">
     Hake das Modul unten als erledigt ab und weiter geht’s mit

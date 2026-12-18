@@ -1,14 +1,74 @@
 # TODO
 
+## Code
+
+- [ ] Werte erst beim Speciehrn in den NVM schreiben
+- [x] BL falsch angesteuert (da kein LDR dran?) → Ursache bestätigt: A0 flottet
+      ohne LDR und liest „dunkel" (< 200) → Backlight-Duty 0. Fix: `LDR_PRESENT =
+      false` in `config.h` (Bypass meldet fest „hell"); nach dem Anschließen des
+      LDR auf `true` stellen.
+- [x] Doubleclick funktioniert nicht → Ursache gefunden (Diagnose-Build
+      `gestureRecognition`): die Wert-Ramp überschrieb frische DOUBLE-Gesten —
+      der DOUBLE-Zweig setzte `btnLongFired`, und die Repeat-Bedingung griff
+      wegen veraltetem `btnLastRepeatMs` noch im selben FSM-Aufruf. Fix:
+      `btnRampActive`-Flag (Ramp nur nach gefeuertem LONG_PRESS). Dazu
+      Long-Schwelle 3000 → 600 ms und Enum `LONG_PRESS_3S` → `LONG_PRESS`.
+      Verifiziert am Board (Tag `gestures-verified`), gemerged nach `dev`.
+- [ ] Scrollen im Menü geht nicht → vermutlich reines Anzeigeproblem: das
+      Display war durch den floatenden A0 komplett schwarz — die Menü-Bedienung
+      war optisch gar nicht prüfbar. Nach dem dev-Flash erneut testen
+      (SHORT scrollt nach den 500 ms Doppelklick-Fenster).
+- [ ] Grafiken hässlich (s bahn, hase, schrift, ..)
+- [ ] Audio (Feldbericht Runde 2): Boot-Beep dröhnte die ganze Init —
+      Ursache: `audioUpdate()` lief nur im IDLE, der Beep endete erst am
+      Fetch-Start. Fix: `audioUpdate()` läuft jetzt loop-weit (jeder State).
+      "Zweiter Ton, stoppt nicht" = Alarm-Muster: (a) Snooze galt nur für DIE
+      eine Abfahrt — stand die nächste schon im 4-min-Fenster, sprang der
+      Alarm sofort um. Fix: `snoozeWindowActive` — nach Snooze Ruhe, bis
+      keine Abfahrt mehr im Vorlauffenster steht. (b) Im Menü gibt's kein
+      Snooze (SHORT scrollt nur; LONG zurück aufs Board, erst DANN stoppt
+      SHORT den Ton). Erledigt: Alarm-Indikator auf dem Board — Buzzer-Icon
+      im Header jetzt immer sichtbar (AN = weiss, AUS = grau + diagonal
+      Strike; bisher wurde es bei AUS gar nicht gezeichnet). Offen (Vorschläge,
+      warten auf Entscheidung): Snooze aus Menü-Seiten, Alarm-Klang
+      entschärfen (2000/1200 Hz), Boot-Beep evtl. ganz streichen
+      (Start-Jingle reicht).
+- [x] Crash: Exception 29 StoreProhibited in `stopWaveform_weak`
+      (epc3=0x401007ba = Spin-Loop, per ELF-Disassemblierung verifiziert),
+      ctx:sys, excvaddr=0x0 — mitten im BH-Fetch (HTTP 200, 24.711 Byte,
+      Heap=26320). Diagnose: `stopWaveform` lief im SYS-/NMI-Kontext, nicht im
+      Loop (App-Ticker/ISR setzen nur Flags — verifiziert). Haupt-verdächtig
+      war der Boot-Testton via `tone(..., duration)` in `audioInit()`: einzige
+      Waveform mit Ablaufzeit, deren Autostop ISR-seitig läuft; epc1=0x4000df64
+      (ROM) deutet zusätzlich auf einen Store durch NULL unter Heap-Druck.
+      Fix: `tone()` entfernt (Boot-Beep über audioPlayBeep/audioUpdate),
+      `toneActive`-Guard in startTone/stopTone (keine stopWaveform-Aufrufe auf
+      inaktiven Pins). Beobachten: falls der Absturz mit gleicher Signatur
+      wiederkommt, ist der nächste Lead epc1 im ROM (memcpy/NULL bei
+      Heap-Erschöpfung) → Heap-Instrumentierung.
+- [x] Ton wenn Tastengesture erkannt (short, double, long) → zentral in
+      `handleUiInput()` (`ui_controller.cpp`): SHORT = `SOUND_CLICK`,
+      DOUBLE/LONG_3S = `SOUND_LONG_ACK`. Die verstreuten Einzel-Töne in den
+      Seiten-Handlern sind entfernt — alle Seiten klingen gleich.
+      `LONG_REPEAT` bleibt bewusst still (das ist die Wert-Rampe).
+- [x] Alarm default aus + zuverlässiges Deaktivieren → `alertEnabled`-Default
+      auf `false` (`types.h` + Settings-Defaults), `SETTINGS_VERSION` 3→4.
+      Achtung: Beim nächsten Flash werden die gespeicherten Settings einmalig
+      auf Default zurückgesetzt (Version-Mismatch) — Helligkeit/Lautstärke/
+      Offset/Standby waren eh auf Default, nur `alert=1` flips damit auf 0.
+      Deaktivieren beendet jetzt auch den laufenden Klingelton sofort: DOUBLE
+      ruft bei `buzzerRinging` zuerst `audioSnooze()` auf, dann Toggle + Save. 
+
 ## Tutorial (Inhalts-Refinement, schrittweise)
 
 ### Erledigt
 - [x] `tutorial.md` als `tutorial.md` angelegt, Formatierung verbessert
       (Schritte als Gliederung, geordnete Listen, konsistente Schreibweise).
 - [x] **Schritt 0 - HW-Setup:** Schritt-für-Schritt-Plan dokumentiert
-      (Pin-Leisten löten → Verdrahtung → Einkleben → Kürzen → Kabel durch den
+      (Verdrahtung → Einkleben → Kürzen → Kabel durch den
       Mast → Komponenten verlöten → Einschalt-Test → Display einkleben → Gehäuse
       schrauben → Endkontrolle). Inhalt basiert auf dem beschriebenen Ablauf.
+      Keine Pin-Leisten: Kabel werden direkt verlötet (Platz im Gehäuse).
 - [x] **Schritt 0 - Lücken geschlossen:** Voraussetzungen ergänzt (Stückliste,
       Werkzeug), Sicherheits-Checkliste vor dem Einschalten (`3V3`/`GND`,
       `GPIO0`-Boot-Verhalten, 3,3 V Display, LDR-Teiler ≤ 1 V, USB-C 5,1 kΩ),

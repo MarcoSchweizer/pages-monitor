@@ -1,5 +1,6 @@
 #include "efa_client.h"
 #include "config.h"
+#include "net_manager.h" // isTimeSynced, TIME_VALID_THRESHOLD
 
 #include <ArduinoJson.h>
 #include <ESP8266HTTPClient.h>
@@ -8,6 +9,14 @@
 #include <ctype.h>
 #include <stdio.h>
 #include <time.h>
+
+// =====================================================================
+// EFA-Client (Verbund-unabhaengig, Stationen aus config.h)
+// Port der Referenz aus main (EfaClient-Klasse -> freie Funktionen).
+// =====================================================================
+
+static std::vector<Departure> departures; // letzter Stand (leer bei Fehler)
+static String lastError;
 
 namespace {
 
@@ -87,10 +96,8 @@ bool lineMatches(const String& line, const char* filter) {
   return false;
 }
 
-} // namespace
-
-bool EfaClient::fetchStation(const StationConfig& station, time_t now,
-                             std::vector<Departure>& outDepartures) {
+// Request-URL fuer eine Station (Verbund-unabhaengige EFA-Parameter)
+String buildRequestUrl(const StationConfig& station) {
   String url = String(EFA_BASE_URL);
   url += "?outputFormat=rapidJSON";
   url += "&type_dm=stop";
@@ -109,10 +116,20 @@ bool EfaClient::fetchStation(const StationConfig& station, time_t now,
     url += "&line_dm=";
     url += station.lineFilter;
   }
+  return url;
+}
 
+// Holt die EFA-Antwort (TLS + HTTP + Streaming-JSON) in doc; setzt lastError
+// und liefert false bei Transport-/Parse-Fehlern
+bool fetchJson(const StationConfig& station, const String& url, JsonDocument& doc) {
   WiFiClientSecure client;
   client.setInsecure();
-  client.setBufferSizes(2048, 512); // Spart ~14 KB Heap & verhindert große TLS-Staus
+  // Kleine TLS-Puffer (2048/512, spart ~14 KB Heap) nur setzen, wenn der
+  // Server MFLN (RFC 6066) unterstuetzt - sonst bricht der Handshake ab
+  // (gleiches Muster wie ota_manager configureTls)
+  if (client.probeMaxFragmentLength(EFA_HOST, 443, 2048)) {
+    client.setBufferSizes(2048, 512);
+  }
 
   HTTPClient http;
   http.setTimeout(9000);
@@ -120,20 +137,20 @@ bool EfaClient::fetchStation(const StationConfig& station, time_t now,
   http.setUserAgent("catch-it-esp8266/1.2");
 
   if (!http.begin(client, url)) {
-    _lastError = "HTTP begin fehlgeschlagen";
+    lastError = "HTTP begin fehlgeschlagen";
     return false;
   }
 
   const int httpCode = http.GET();
-  const int want = http.getSize();
   Serial.printf("[EFA] %s: HTTP %d, ContentLength=%d, Heap=%u\n",
-                station.shortCode, httpCode, want, ESP.getFreeHeap());
+                station.shortCode, httpCode, http.getSize(), ESP.getFreeHeap());
   if (httpCode != HTTP_CODE_OK) {
-    _lastError = "HTTP " + String(httpCode);
+    lastError = "HTTP " + String(httpCode);
     http.end();
     return false;
   }
 
+  // Nur benoetigte JSON-Pfade parsen (Heap sparen)
   JsonDocument filter;
   filter["stopEvents"][0]["departureTimePlanned"] = true;
   filter["stopEvents"][0]["departureTimeEstimated"] = true;
@@ -142,75 +159,30 @@ bool EfaClient::fetchStation(const StationConfig& station, time_t now,
   filter["stopEvents"][0]["transportation"]["destination"]["name"] = true;
   filter["stopEvents"][0]["location"]["properties"]["platformName"] = true;
 
-  // Chunk-basiertes Lesen über readBytes(): zieht BearSSL-Records auch dann
-  // sauber leer, wenn client.connected() bereits auf 0 gewechselt ist.
-  String body;
-  if (want > 0) {
-    body.reserve(want + 1);
-  } else {
-    body.reserve(4096);
-  }
-
   WiFiClient* stream = http.getStreamPtr();
-  stream->setTimeout(1500); // Timeout pro readBytes-Block in ms
+  stream->setTimeout(3000);
 
-  uint8_t buf[512];
-  const uint32_t deadline = millis() + 15000UL;
-  uint32_t lastDataAt = millis();
+  const DeserializationError err =
+      deserializeJson(doc, *stream, DeserializationOption::Filter(filter));
 
-  while (millis() < deadline) {
-    if (want > 0 && (int)body.length() >= want) break;
-
-    size_t toRead = sizeof(buf);
-    if (want > 0) {
-      const size_t remaining = static_cast<size_t>(want - body.length());
-      if (remaining < toRead) toRead = remaining;
-    }
-
-    // readBytes() ruft intern client.read() auf und entschlüsselt damit auch
-    // verbleibende TLS-Records, selbst wenn stream->available() kurz 0 meldet.
-    const size_t n = stream->readBytes(buf, toRead);
-    if (n > 0) {
-      body.concat(reinterpret_cast<const char*>(buf), n);
-      lastDataAt = millis();
-    } else {
-      // Wenn keine Bytes mehr kommen und Socket getrennt + >1.5s Stille -> fertig
-      if (!client.connected() && (millis() - lastDataAt) > 1500UL) break;
-      yield();
-    }
-  }
-
-  Serial.printf("  [EFA-DBG] read=%d want=%d connected=%d\n",
-                (int)body.length(), want, (int)client.connected());
   http.end();
 
-  if (body.length() == 0) {
-    _lastError = "Leere Antwort";
-    return false;
-  }
-  if (want > 0 && (int)body.length() < want) {
-    _lastError = "Unvollstaendig (" + String(body.length()) + "/" + String(want) + ")";
-    return false;
-  }
-
-  JsonDocument doc;
-  const DeserializationError err =
-      deserializeJson(doc, body, DeserializationOption::Filter(filter));
-
-  // body sofort freigeben, bevor wir den Vektor befüllen
-  body = String();
-
   if (err) {
-    _lastError = String("JSON: ") + err.c_str();
+    lastError = String("JSON: ") + err.c_str();
     return false;
   }
+  return true;
+}
 
-  int addedForStation = 0;
-  JsonArray events = doc["stopEvents"].as<JsonArray>();
-  for (JsonObject event : events) {
-    // Maximal 2 Treffer pro Station übernehmen, damit z.B. SI und BH
-    // jeweils sicher mit 2 Fahrten vertreten sind.
-    if (addedForStation >= 2) break;
+// Uebernimmt die gefilterten Abfahrten einer Station in out (max. 2 pro
+// Station, damit z.B. SI und BH jeweils sicher vertreten sind);
+// liefert die Anzahl
+int collectDepartures(const StationConfig& station, time_t now,
+                      const JsonDocument& doc, std::vector<Departure>& out) {
+  int added = 0;
+  JsonArrayConst events = doc["stopEvents"].as<JsonArrayConst>();
+  for (JsonObjectConst event : events) {
+    if (added >= 2) break;
 
     const char* estimated = event["departureTimeEstimated"];
     const char* planned = event["departureTimePlanned"];
@@ -244,31 +216,64 @@ bool EfaClient::fetchStation(const StationConfig& station, time_t now,
     departureEntry.platform = platform;
     departureEntry.departureEpoch = departure;
     departureEntry.isRealtime = (estimated && *estimated);
-    outDepartures.push_back(departureEntry);
-    ++addedForStation;
 
-    Serial.printf("  [EFA] %-2s %s -> %-16s %lldmin %s\n",
+    // Verspaetung = Echtzeit minus Fahrplan; ohne parsebare Planzeit 0
+    int16_t delayMin = 0;
+    if (departureEntry.isRealtime && planned && *planned) {
+      time_t plannedEpoch = departure; // Fallback bei Parsefehler: 0 min
+      if (parseIsoUtc(planned, plannedEpoch)) {
+        delayMin = static_cast<int16_t>((departure - plannedEpoch) / 60);
+      }
+    }
+    departureEntry.delayMin = delayMin;
+    out.push_back(departureEntry);
+    ++added;
+
+    Serial.printf("  [EFA] %-2s %s -> %-16s %lldmin (%+dmin) %s\n",
                   station.shortCode, line.c_str(), destination.c_str(),
-                  (long long)(departure - now) / 60,
+                  (long long)(departure - now) / 60, delayMin,
                   platform.length() > 0 ? platform.c_str() : "");
   }
 
   Serial.printf("[EFA] %s: %d Abfahrten uebernommen\n", station.shortCode,
-                addedForStation);
+                added);
+  return added;
+}
 
+bool fetchStation(const StationConfig& station, time_t now,
+                  std::vector<Departure>& outDepartures) {
+  const String url = buildRequestUrl(station);
+
+  JsonDocument doc;
+  if (!fetchJson(station, url, doc)) return false;
+
+  collectDepartures(station, now, doc, outDepartures);
   return true;
 }
 
-bool EfaClient::fetchDepartures(std::vector<Departure>& outDepartures) {
-  outDepartures.clear();
-  _lastError = "";
+} // namespace
 
-  time_t now = 0;
-  time(&now);
-  if (now < 1700000000) {
-    _lastError = "Systemzeit noch nicht synchron";
+bool efaInit() {
+  // Plausibilitaet der Stations-Konfiguration (config.h)
+  if (NUM_STATIONS == 0) return false;
+  for (size_t i = 0; i < NUM_STATIONS; ++i) {
+    const StationConfig& s = STATIONS[i];
+    if (!s.stopId || !*s.stopId) return false;
+    if (!s.shortCode || !*s.shortCode) return false;
+  }
+  return true;
+}
+
+bool efaFetchDepartures() {
+  departures.clear();
+  lastError = "";
+
+  if (!isTimeSynced() || time(nullptr) < TIME_VALID_THRESHOLD) {
+    lastError = "Systemzeit noch nicht synchron";
     return false;
   }
+  time_t now = 0;
+  time(&now);
 
   std::vector<Departure> all;
   all.reserve(NUM_STATIONS * 2);
@@ -278,7 +283,7 @@ bool EfaClient::fetchDepartures(std::vector<Departure>& outDepartures) {
     if (fetchStation(STATIONS[i], now, all)) {
       anyStationOk = true;
     } else {
-      Serial.printf("EFA %s: %s\n", STATIONS[i].shortCode, _lastError.c_str());
+      Serial.printf("EFA %s: %s\n", STATIONS[i].shortCode, lastError.c_str());
     }
   }
 
@@ -294,10 +299,10 @@ bool EfaClient::fetchDepartures(std::vector<Departure>& outDepartures) {
     all.resize(MAX_DEPARTURES);
   }
 
-  outDepartures.swap(all);
+  departures.swap(all);
 
   Serial.println("[EFA] Abfahrten gesamt:");
-  for (const Departure& d : outDepartures) {
+  for (const Departure& d : departures) {
     const long min = (d.departureEpoch - now) / 60;
     Serial.printf("  %-2s Linie %s -> %s in %ldmin (%s)\n",
                   d.stationCode.c_str(), d.line.c_str(),
@@ -307,3 +312,8 @@ bool EfaClient::fetchDepartures(std::vector<Departure>& outDepartures) {
 
   return true;
 }
+
+const std::vector<Departure>& efaDepartures() {
+  return departures;
+}
+

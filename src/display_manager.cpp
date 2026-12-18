@@ -1,224 +1,270 @@
 #include <Arduino.h>
 #define LGFX_USE_V1
 #include <LovyanGFX.hpp>
-
 #include "config.h"
 #include "display_manager.h"
+#include "display_figures.h"
+#include "display_pages.h" // Seiten-Renderer + Redraw-Marker
 
-namespace {
+// =====================================================================
+// Display Manager (ST7789 170x320 via LovyanGFX) - Fassade des Moduls:
+// Panel-Init, Backlight/Dimmen, Boot-Checkliste, Fehlerbild und die
+// Weiche auf die aktive Seite. Die Seiten-Renderer liegen in
+// display_page_*.cpp (interner Header: display_pages.h).
+// =====================================================================
 
-// ---------------------------------------------------------------------
-// DFI-Farbpalette (RGB565)
-// ---------------------------------------------------------------------
-constexpr uint16_t COL_DFI_BG   = 0x18EB; // Tiefes DFI-Dunkelblau
-constexpr uint16_t COL_DIVIDER  = 0x5B33; // Trennlinie
-constexpr uint16_t COL_BUS_BLUE = 0x03B9; // VVS Bus-Blau
-constexpr uint16_t COL_S2_RED   = 0xE8E4; // VVS S2-Rot
-//constexpr uint16_t COL_WHITE    = 0xFFFF;
-constexpr uint16_t COL_LIVE_GRN = 0x6F53; // Echtzeit-Grün (< 5 Min)
-
-constexpr int ROW_WIDTH  = 320;
-constexpr int ROW_HEIGHT = 56;
-
-// ---------------------------------------------------------------------
-// LGFX-Panelklasse (ST7789 170x320) - Konfiguration aus config.h
-// ---------------------------------------------------------------------
+// Panel-Konfiguration (ST7789 170x320) - Werte aus config.h
 class LGFX : public lgfx::LGFX_Device {
-  lgfx::Panel_ST7789 _panel_instance;
-  lgfx::Bus_SPI      _bus_instance;
-
+  lgfx::Panel_ST7789 _panel;
+  lgfx::Bus_SPI      _bus;
 public:
-  LGFX(void) {
-    {
-      auto cfg = _bus_instance.config();
-      cfg.spi_mode   = TFT_SPI_MODE;
-      cfg.spi_3wire  = false;
-      cfg.freq_write = TFT_SPI_FREQ;
-      cfg.freq_read  = TFT_SPI_FREQ;
-      cfg.pin_sclk   = PIN_SCK;
-      cfg.pin_mosi   = PIN_MOSI;
-      cfg.pin_miso   = PIN_MISO;
-      cfg.pin_dc     = PIN_DC;
-      _bus_instance.config(cfg);
-      _panel_instance.setBus(&_bus_instance);
-    }
+  LGFX() {
+    auto b = _bus.config();      // SPI-Bus
+    b.pin_sclk   = PIN_SCK;
+    b.pin_mosi   = PIN_MOSI;
+    b.pin_miso   = PIN_MISO;
+    b.pin_dc     = PIN_DC;
+    b.freq_write = TFT_SPI_FREQ;
+    _bus.config(b);
+    _panel.setBus(&_bus);
 
-    {
-      auto cfg = _panel_instance.config();
-      cfg.pin_cs           = PIN_CS;
-      cfg.pin_rst          = PIN_RST;
-      cfg.pin_busy         = -1;
-      cfg.memory_width     = TFT_MEM_WIDTH;
-      cfg.memory_height    = TFT_MEM_HEIGHT;
-      cfg.panel_width      = TFT_WIDTH;
-      cfg.panel_height     = TFT_HEIGHT;
-      cfg.offset_x         = TFT_OFFSET_X;
-      cfg.offset_y         = TFT_OFFSET_Y;
-      cfg.offset_rotation  = 0;
-      cfg.dummy_read_pixel = TFT_DUMMY_READ_PIXEL;
-      cfg.dummy_read_bits  = TFT_DUMMY_READ_BITS;
-      cfg.readable         = TFT_READABLE;
-      cfg.invert           = TFT_INVERT;
-      cfg.rgb_order        = TFT_RGB_ORDER;
-      cfg.dlen_16bit       = TFT_DLEN_16BIT;
-      cfg.bus_shared       = TFT_BUS_SHARED;
-      _panel_instance.config(cfg);
-    }
-    setPanel(&_panel_instance);
+    auto p = _panel.config();    // Panel
+    p.pin_cs        = PIN_CS;
+    p.pin_rst       = PIN_RST;
+    p.memory_width  = TFT_MEM_WIDTH;
+    p.memory_height = TFT_MEM_HEIGHT;
+    p.panel_width   = TFT_WIDTH;
+    p.panel_height  = TFT_HEIGHT;
+    p.offset_x      = TFT_OFFSET_X;
+    p.offset_y      = TFT_OFFSET_Y;
+    p.invert        = TFT_INVERT;
+    p.rgb_order     = TFT_RGB_ORDER;
+    _panel.config(p);
+    setPanel(&_panel);
   }
 };
+LGFX tft;
 
-LGFX        tft;
-LGFX_Sprite rowSpr(&tft);
-bool        rowSprCreated = false;
+// Redraw-Marker der Seiten (extern deklariert in display_pages.h)
+bool    boardDrawnOnce = false;
+bool    menuDrawnOnce  = false;
+uint8_t lastScrollOff  = 0;
+uint8_t lastSelected   = 255;
+bool    fwDrawnOnce    = false;
+uint8_t lastFwCursor   = 255;
 
-void drawMiniBusIcon(LGFX_Sprite& spr, int x, int y, uint16_t bgCol) {
-  spr.fillRoundRect(x, y, 13, 14, 2, COL_WHITE);
-  spr.fillRect(x + 2, y + 3, 9, 5, bgCol);
-  spr.fillCircle(x + 3, y + 11, 1, bgCol);
-  spr.fillCircle(x + 9, y + 11, 1, bgCol);
-  spr.fillRect(x + 2, y + 14, 2, 2, COL_WHITE);
-  spr.fillRect(x + 9, y + 14, 2, 2, COL_WHITE);
-}
+// Checklisten-Zustand (Teil-Redraw der Boot-Pruefzeilen)
+static bool       checklistDrawnOnce  = false;
+static uint8_t    lastChecklistActive = 255;
+static uint8_t    lastChecklistCount  = 0;
+static CheckState lastChecklistStates[8]; // reicht fuer bis zu 8 Boot-Checks
 
-void drawLiveWaves(LGFX_Sprite& spr, int cx, int cy, uint16_t col) {
-  spr.drawArc(cx, cy, 4,  5,  180, 270, col);
-  spr.drawArc(cx, cy, 8,  9,  180, 270, col);
-  spr.drawArc(cx, cy, 12, 13, 180, 270, col);
-}
-
-} // namespace
-
-void DisplayManager::init() {
-  beginBacklight();
+bool displayInit() {
+  analogWriteRange(BL_PWM_MAX);       // Duty-Skala fixieren (core-abhaengiger Default)
+  analogWrite(PIN_BL, BL_PWM_MAX);    // Backlight an (Splash hell)
 
   tft.init();
-  // GPIO12 (D6, HW-MISO): nach SPI-Init freigeben, sonst bleibt das Panel
-  // schwarz. Damit ist GPIO12 als freier GPIO nutzbar (kein MISO noetig).
-  releaseGpio12();
-
+  pinMode(PIN_GPIO12_FREE, OUTPUT);   // GPIO12 nach SPI-Init freigeben (HW-MISO)
   tft.setRotation(TFT_ROTATION);
-  tft.fillScreen(COL_DFI_BG);
 
-  // Das Zeilen-Sprite wird LAZY in renderBoard() erzeugt und danach wieder
-  // freigegeben (8-bit). Ein dauerhaftes 16-bit-Sprite (320x56 = 36 KB)
-  // wuerde dem EFA-/OTA-TLS-Verkehr den Heap nehmen (ESP8266: ~40 KB).
+  // Startbildschirm (wird vom ersten Render ueberschrieben)
+  tft.fillScreen(COL_BLACK);
+  tft.setTextColor(COL_WHITE);
+  tft.setTextDatum(lgfx::textdatum::middle_center);
+  tft.setTextSize(2);
+  tft.drawString("catch-it", tft.width() / 2, tft.height() / 2);
 
-  _initialized = true;
+  checklistDrawnOnce = false;
+  return true;
 }
 
-void DisplayManager::beginBacklight() {
-  pinMode(PIN_BL, OUTPUT);
-  digitalWrite(PIN_BL, HIGH);
+// =====================================================================
+// Backlight & Dimmen (PIN_BL/GPIO5: PWM via analogWrite)
+// =====================================================================
+static bool blPower    = true;       // displaySetPower-Zustand (LIGHT_SLEEP schaltet ab)
+static int  wantedDuty = BL_PWM_MAX; // Ziel-Duty aus displayApplyBrightness
+
+static void blApply() { analogWrite(PIN_BL, blPower ? wantedDuty : 0); }
+
+void displaySetPower(bool powerOn) {
+  if (blPower == powerOn) return;
+  blPower = powerOn;
+  blApply();
 }
 
-void DisplayManager::releaseGpio12() {
-  pinMode(PIN_GPIO12_FREE, OUTPUT);
+void displayApplyBrightness(int ldrRaw, float factor) {
+  // Sanfte Rampe: unter DARK aus, oberhalb LIGHT voll, dazwischen linear.
+  // Der Nutzer-Faktor skaliert das Ergebnis (0.0 = aus, 1.0 = volle Rampe).
+  int duty = 0;
+  if (ldrRaw >= LDR_LIGHT_THRESHOLD) {
+    duty = BL_PWM_MAX;
+  } else if (ldrRaw > LDR_DARK_THRESHOLD) {
+    duty = (ldrRaw - LDR_DARK_THRESHOLD) * BL_PWM_MAX /
+           (LDR_LIGHT_THRESHOLD - LDR_DARK_THRESHOLD);
+  }
+  duty = static_cast<int>(duty * factor);
+
+  if (duty != wantedDuty) {  // nur bei Aenderung schreiben (jede Loop-Iteration)
+    wantedDuty = duty;
+    blApply();
+  }
 }
 
-void DisplayManager::clear(uint16_t color) {
-  if (!_initialized) return;
-  tft.fillScreen(color);
+// =====================================================================
+// Seiten-Weiche & Statusbilder
+// =====================================================================
+
+void displayRenderActivePage(const AppContext& ctx) {
+  checklistDrawnOnce = false;
+  if (ctx.currentPage != UiPage::MAIN_BOARD)    boardDrawnOnce = false;
+  if (ctx.currentPage != UiPage::SETTINGS_MENU) menuDrawnOnce  = false;
+  if (ctx.currentPage != UiPage::FIRMWARE_INFO) fwDrawnOnce    = false;
+  switch (ctx.currentPage) {
+    case UiPage::MAIN_BOARD:    renderBoardPage(ctx);       break;
+    case UiPage::SETTINGS_MENU: renderMenuPage(ctx);        break;
+    case UiPage::PARAM_EDIT:    renderParamEditorPage(ctx); break;
+    case UiPage::FIRMWARE_INFO: renderFirmwarePage(ctx);    break;
+    case UiPage::SOFTWARE_INFO: renderSoftwareInfoPage();   break;
+    default:                    renderBoardPage(ctx);       break;
+  }
 }
 
-void DisplayManager::fill(uint16_t color) {
-  if (!_initialized) return;
-  tft.fillScreen(color);
+void displayShowStatus(const char* title, const char* sub) {
+  checklistDrawnOnce = false;
+  boardDrawnOnce     = false;
+  menuDrawnOnce      = false;
+  fwDrawnOnce        = false;
+  // Lade-/Statusbild: Titel oben, optionale Info-Zeile darunter
+  tft.fillScreen(COL_BLACK);
+  tft.setTextColor(COL_WHITE);
+  tft.setTextSize(2);
+  tft.setTextDatum(lgfx::textdatum::middle_center);
+  tft.drawString(title, tft.width() / 2, tft.height() / 2 - 16);
+  if (sub && sub[0]) {
+    tft.drawString(sub, tft.width() / 2, tft.height() / 2 + 16);
+  }
 }
 
-void DisplayManager::drawString(const char* text, int x, int y, uint8_t size,
-                                uint16_t color) {
-  if (!_initialized) return;
-  tft.setTextSize(size);
-  tft.setTextColor(color);
-  tft.setCursor(x, y);
-  tft.println(text);
+// =====================================================================
+// Checklisten-Glyphen (Haken / X / Spinner / offener Kreis)
+// =====================================================================
+static void drawCheckGlyph(lgfx::LGFXBase& g, int cx, int cy, CheckState state) {
+  switch (state) {
+    case CheckState::PASS:
+      g.fillCircle(cx, cy, 6, COL_GREEN);
+      g.drawLine(cx - 3, cy,     cx - 1, cy + 3, COL_WHITE);  // Haken
+      g.drawLine(cx - 1, cy + 3, cx + 4, cy - 3, COL_WHITE);
+      g.drawLine(cx - 3, cy + 1, cx - 1, cy + 4, COL_WHITE);
+      g.drawLine(cx - 1, cy + 4, cx + 4, cy - 2, COL_WHITE);
+      break;
+    case CheckState::FAIL:
+      g.fillCircle(cx, cy, 6, COL_RED);
+      g.drawLine(cx - 3, cy - 3, cx + 3, cy + 3, COL_WHITE);  // X
+      g.drawLine(cx - 3, cy + 3, cx + 3, cy - 3, COL_WHITE);
+      g.drawLine(cx - 4, cy - 3, cx + 2, cy + 3, COL_WHITE);
+      g.drawLine(cx - 4, cy + 3, cx + 2, cy - 3, COL_WHITE);
+      break;
+    case CheckState::RUNNING:
+      for (int a = 0; a < 360; a += 90) {                     // 4 Bogen mit Luecken
+        g.drawArc(cx, cy, 6, 5, a + 10, a + 70, COL_CYAN);
+      }
+      break;
+    case CheckState::PENDING:
+    default:
+      g.drawCircle(cx, cy, 6, COL_BLUE);
+      break;
+  }
 }
 
-void DisplayManager::setRotation(int rotation) {
-  if (_initialized) tft.setRotation(rotation);
+static void drawChecklistRow(const CheckItem& item, uint8_t i, bool active) {
+  const int y  = 26 + i * 20;
+  const uint16_t bg = active ? COL_HIGHLIGHT : COL_BLACK;
+
+  tft.fillRect(0, y, tft.width(), 20, bg);
+  drawCheckGlyph(tft, 16, y + 10, item.state);
+
+  tft.setTextSize(2);
+  tft.setTextDatum(lgfx::textdatum::top_left);
+  tft.setTextColor(COL_WHITE, bg);
+  tft.drawString(item.label, 30, y + 2);
 }
 
-int DisplayManager::width() const {
-  return tft.width();
-}
+void displayRenderChecklist(const char* title, const CheckItem* items,
+                            uint8_t count, uint8_t activeIndex) {
+  if (!checklistDrawnOnce || count != lastChecklistCount) {
+    tft.fillScreen(COL_BLACK);
 
-int DisplayManager::height() const {
-  return tft.height();
-}
+    // Header-Zeile: erst Hintergrund, dann Text
+    tft.fillRect(0, 0, tft.width(), HEADER_H, HEADER_BG);
+    tft.setTextSize(2);
+    tft.setTextDatum(lgfx::textdatum::middle_left);
+    tft.setTextColor(COL_WHITE, HEADER_BG);
+    tft.drawString(title, 8, HEADER_H / 2);
 
-void DisplayManager::drawDepartureRow(uint8_t rowIdx, const DepartureItem& item) {
-  if (!_initialized || rowIdx >= 3 || !rowSprCreated) return;
+    // Alle Zeilen sofort zeichnen (inkl. PENDING)
+    for (uint8_t i = 0; i < count; ++i) {
+      drawChecklistRow(items[i], i, i == activeIndex);
+      if (i < 8) lastChecklistStates[i] = items[i].state;
+    }
 
-  rowSpr.fillSprite(COL_DFI_BG);
-
-  // 1. Linien-Badge links
-  const int bx = 8, by = 10, bw = 58, bh = 36;
-  const uint16_t badgeCol = item.isSBahn ? COL_S2_RED : COL_BUS_BLUE;
-  rowSpr.fillRoundRect(bx, by, bw, bh, 7, badgeCol);
-  rowSpr.setTextColor(COL_WHITE);
-
-  if (item.isSBahn) {
-    rowSpr.setTextDatum(lgfx::textdatum_t::middle_center);
-    rowSpr.setFont(&fonts::FreeSansBold12pt7b);
-    rowSpr.drawString(item.line, bx + bw / 2, by + bh / 2);
-  } else {
-    rowSpr.setTextDatum(lgfx::textdatum_t::middle_left);
-    rowSpr.setFont(&fonts::FreeSansBold12pt7b);
-    rowSpr.drawString(item.line, bx + 6, by + bh / 2);
-    drawMiniBusIcon(rowSpr, bx + bw - 18, by + 10, badgeCol);
+    checklistDrawnOnce  = true;
+    lastChecklistCount  = count;
+    lastChecklistActive = activeIndex;
+    return;
   }
 
-  // 2. Zielhaltestelle (inkl. ä, ö, ü, ß)
-  rowSpr.setTextDatum(lgfx::textdatum_t::middle_left);
-  rowSpr.setFont(&fonts::DejaVu18);
-  rowSpr.setTextColor(COL_WHITE);
-  rowSpr.drawString(item.destination, 76, ROW_HEIGHT / 2);
-
-  // 3. Abfahrtszeit rechts (überdeckt zu lange Haltestellennamen sauber)
-  const int rightAreaX = 225;
-  rowSpr.fillRect(rightAreaX, 0, ROW_WIDTH - rightAreaX, ROW_HEIGHT, COL_DFI_BG);
-
-  const bool highlightSoon = item.isLive && item.minutes <= 5;
-  const uint16_t timeCol   = highlightSoon ? COL_LIVE_GRN : COL_WHITE;
-  rowSpr.setTextColor(timeCol);
-
-  rowSpr.setTextDatum(lgfx::textdatum_t::bottom_right);
-  rowSpr.setFont(&fonts::FreeSans9pt7b);
-  rowSpr.drawString("min", ROW_WIDTH - 8, ROW_HEIGHT / 2 + 11);
-
-  char minBuf[8];
-  snprintf(minBuf, sizeof(minBuf), "%d", item.minutes);
-  rowSpr.setFont(&fonts::FreeSansBold12pt7b);
-  const int numRightX = ROW_WIDTH - 42;
-  rowSpr.drawString(minBuf, numRightX, ROW_HEIGHT / 2 + 12);
-
-  if (item.isLive) {
-    const int numWidth = rowSpr.textWidth(minBuf);
-    drawLiveWaves(rowSpr, numRightX - numWidth - 2, ROW_HEIGHT / 2 - 2, timeCol);
+  // Danach nur noch geaenderte Zeilen (Icon / Hintergrundmarkierung) updaten
+  for (uint8_t i = 0; i < count; ++i) {
+    const bool stateChanged  = (i < 8 && items[i].state != lastChecklistStates[i]);
+    const bool activeChanged = ((i == activeIndex) != (i == lastChecklistActive));
+    if (stateChanged || activeChanged) {
+      drawChecklistRow(items[i], i, i == activeIndex);
+      if (i < 8) lastChecklistStates[i] = items[i].state;
+    }
   }
-
-  // 4. Trennlinie unten (für Zeile 0 und 1)
-  if (rowIdx < 2) {
-    rowSpr.drawFastHLine(0, ROW_HEIGHT - 1, ROW_WIDTH, COL_DIVIDER);
-  }
-
-  rowSpr.pushSprite(0, rowIdx * ROW_HEIGHT + 1);
+  lastChecklistActive = activeIndex;
 }
 
-void DisplayManager::renderBoard(const DepartureItem* items, uint8_t count) {
-  if (!_initialized || items == nullptr) return;
-  const uint8_t rows = count > 3 ? 3 : count;
-  if (rows == 0) return;
+void displayShowError(ErrorCode error) {
+  // Zeichnet nur bei geaenderter Fehlermaske neu (SYS_ERROR ruft jede
+  // Loop-Iteration auf); aeussert sich als "steht das Fehlerbild"
+  static ErrorCode lastShown = 0xFFFF;
+  if (error == lastShown) return;
+  lastShown = error;
 
-  // Lazy: Sprite nur fuer die Dauer des Renderings belegen. 8-bit spart
-  // weitere 18 KB ggueber 16-bit; Farben werden leicht quantisiert.
-  rowSpr.setColorDepth(8);
-  rowSpr.createSprite(ROW_WIDTH, ROW_HEIGHT);
-  rowSprCreated = true;
-  for (uint8_t i = 0; i < rows; ++i) {
-    drawDepartureRow(i, items[i]);
+  struct FlagText {
+    ErrorCode   flag;
+    const char* text;
+  };
+  static const FlagText FLAGS[] = {
+    { GPIO_ERR,    "GPIO"    },
+    { DISPLAY_ERR, "Display" },
+    { WIFI_ERR,    "WLAN"    },
+    { TIME_ERR,    "Time"    },
+    { OTA_ERR,     "OTA"     },
+    { EFA_ERR,     "EFA"     },
+    { AUDIO_ERR,   "Audio"   },
+    { SYS_ERR,     "System"  },
+  };
+
+  tft.fillScreen(COL_BLACK);
+  tft.setTextColor(COL_WHITE);
+  tft.setTextSize(2);
+  tft.setTextDatum(lgfx::textdatum::top_left);
+  tft.drawString("System Error", 8, 4);
+
+  // Eine Zeile pro gesetztem Flag, rotes X wie in der Boot-Checkliste
+  int y = 30;
+  for (auto& f : FLAGS) {
+    if (!(error & f.flag)) continue;
+    if (y + 22 > tft.height() - 16) break;  // Platz fuer Hinweiszeile
+    drawCheckGlyph(tft, 16, y + 11, CheckState::FAIL);
+    tft.drawString(f.text, 30, y + 3);
+    y += 22;
   }
-  rowSpr.deleteSprite();
-  rowSprCreated = false;
+
+  tft.setTextSize(1);
+  tft.drawString("Press button to restart", 8, tft.height() - 12);
 }
+
+lgfx::LGFXBase& displayPanel() { return tft; }

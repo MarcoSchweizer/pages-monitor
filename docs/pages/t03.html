@@ -120,7 +120,7 @@ include/secrets.h  # WLAN-Zugangsdaten
 .env               # ggf. API-Keys, ...</code></pre>
     <div class="step-tip">
       <strong>Merke:</strong> <code>include/secrets.h</code> legen wir erst in
-      <strong>Schritt 5</strong> an. Die Ignore-Regel steht aber schon jetzt,
+      <strong>T06</strong> an. Die Ignore-Regel steht aber schon jetzt,
       damit später nichts versehentlich committet wird.
     </div>
     <div class="step-tip">
@@ -153,12 +153,12 @@ include/secrets.h  # WLAN-Zugangsdaten
       der Hardware aus T01:
     </p>
     <pre><code>[env:esp8266]            ; Umgebungs-Name (frei wählbar)
-platform = espressif8266 ; ESP8266-Plattform (nicht ESP32!)
+platform = espressif8266 ; ESP8266-Plattform
 board = nodemcuv2        ; NodeMCU v1.0 (ESP-12E)
 framework = arduino      ; Arduino-Framework
 monitor_speed = 115200   ; Seriell-Monitor Baudrate</code></pre>
     <ul class="check-list">
-      <li><strong><code>platform</code>:</strong> Chip-Familie - hier <strong>ESP8266</strong>, nicht ESP32</li>
+      <li><strong><code>platform</code>:</strong> Chip-Familie - hier <strong>ESP8266</strong> (<code>espressif8266</code>); das Arduino-Framework ist davon getrennt und kommt über <code>framework</code></li>
       <li><strong><code>board</code>:</strong> konkretes Board (<code>nodemcuv2</code> = NodeMCU v1.0); steuert z. B. Flash-Größe und Boot-Einstellungen</li>
       <li><strong><code>framework</code>:</strong> Arduino-Framework - dadurch funktionieren <code>setup()</code>/<code>loop()</code>, <code>Serial</code> &amp; Co. wie vom Arduino bekannt</li>
       <li><strong><code>monitor_speed</code>:</strong> muss zu <code>Serial.begin(115200)</code> im Code passen, sonst erscheint nur „Zeichensalat“</li>
@@ -256,9 +256,9 @@ constexpr int PIN_LDR     = __;</code></pre>
         <tr><td><code>PIN_MOSI</code></td>    <td><code>13</code></td>  <td><code>D7</code></td></tr>
         <tr><td><code>PIN_MISO</code></td>    <td><code>-1</code></td>  <td><code>N/C</code></td></tr>
         <tr><td><code>PIN_CS</code></td>      <td><code>15</code></td>  <td><code>D8</code></td></tr>
-        <tr><td><code>PIN_DC</code></td>      <td><code>5</code></td>   <td><code>D1</code></td></tr>
+        <tr><td><code>PIN_DC</code></td>      <td><code>16</code></td>  <td><code>D0</code></td></tr>
         <tr><td><code>PIN_RST</code></td>     <td><code>-1</code></td>  <td><code>N/C</code></td></tr>
-        <tr><td><code>PIN_BL</code></td>      <td><code>16</code></td>  <td><code>D0</code></td></tr>
+        <tr><td><code>PIN_BL</code></td>      <td><code>5</code></td>   <td><code>D1</code></td></tr>
         <tr><td><code>PIN_BUTTON</code></td>  <td><code>0</code></td>   <td><code>D3</code></td></tr>
         <tr><td><code>PIN_BUZZER</code></td>  <td><code>4</code></td>   <td><code>D2</code></td></tr>
         <tr><td><code>PIN_LDR</code></td>     <td><code>A0</code></td>  <td><code>A0</code></td></tr>
@@ -271,13 +271,14 @@ constexpr int PIN_LDR     = __;</code></pre>
     <p>Den Zwischenstand sichern:</p>
     <pre><code>git add -A
 git commit -m "t03: PIO-Setup, Hello World, config.h"
-git tag T03_01
+git tag T02_01
 git push
 git push --tags</code></pre>
     <div class="step-tip">
-      Der Tag <code>T03_01</code> markiert den fertigen Zwischenstand dieses
-      Moduls. Konvention <code>TXX_YY</code>: <code>XX</code> = Modul-Nummer
-      (hier T03), <code>YY</code> = laufende Nummer innerhalb des Moduls.
+      Der Tag <code>T02_01</code> markiert den fertigen Zwischenstand dieses
+      Moduls. Konvention <code>TXX_YY</code>: <code>XX</code> =
+      Schritt-Nummer im Tutorial (hier Schritt 2 → <code>T02_01</code>),
+      <code>YY</code> = laufende Nummer innerhalb des Schritts.
     </div>
     <p>
       Anstelle der Befehle kannst du auch in VS Code über die
@@ -295,7 +296,7 @@ git push --tags</code></pre>
     <li>die <code>platformio.ini</code> ist verstanden und befüllt,</li>
     <li><em>Hello World</em> läuft auf dem Board („Hello World!“ im Seriell-Monitor),</li>
     <li><code>config.h</code> ist selbst ausgefüllt und mit der Lösung verglichen,</li>
-    <li>Commit + Tag <code>T03_01</code> sind gesetzt und gepusht.</li>
+    <li>Commit + Tag <code>T02_01</code> sind gesetzt und gepusht.</li>
   </ul>
   <p class="lead">
     Hake das Modul unten als erledigt ab und weiter geht’s mit

@@ -56,11 +56,12 @@ aufgearbeitet.
 ## Hardware & Pinout
 
 Ziel-Hardware ist der **ESP8266 NodeMCU v1.0** (ESP-12E). Er nutzt festes
-HW-SPI (SCK=GPIO14, MOSI=GPIO13); CS/DC sind frei belegbar, der Display-Reset
-liegt auf der Board-Reset-Leitung (`PIN_RST = -1`). Weil das ST7789 kein MISO
-braucht, kann GPIO12 (D6) anderweitig verwendet werden. Aktuell konfiguriert
-die Firmware ihn nach `tft.init()` als OUTPUT; vor einer anderen Nutzung muss
-der Pin passend umkonfiguriert werden (`PIN_GPIO12_FREE`).
+HW-SPI (SCK=GPIO14, MOSI=GPIO13); CS liegt auf D8/GPIO15, DC auf D0/GPIO16,
+BL auf D1/GPIO5, der Display-Reset liegt auf der Board-Reset-Leitung
+(`PIN_RST = -1`). Weil das ST7789 kein MISO braucht, kann GPIO12 (D6)
+anderweitig verwendet werden. Aktuell konfiguriert die Firmware ihn nach
+`tft.init()` als OUTPUT; vor einer anderen Nutzung muss der Pin passend
+umkonfiguriert werden (`PIN_GPIO12_FREE`).
 
 | 1,9" ST7789 Pin | Bedeutung | NodeMCU | GPIO | Hinweis |
 | :--- | :--- | :--- | :--- | :--- |
@@ -69,18 +70,19 @@ der Pin passend umkonfiguriert werden (`PIN_GPIO12_FREE`).
 | `SCL` / `SCK` | SPI Clock | `D5` | `14` | HW-SPI, fest |
 | `SDA` / `MOSI` | SPI Daten | `D7` | `13` | HW-SPI, fest |
 | `CS` | Chip Select | `D8` | `15` | - |
-| `DC` / `RS` | Data / Command | `D1` | `5` | Display-Pin: nebeneinander zu D0/BL |
+| `DC` / `RS` | Data / Command | `D0` | `16` | digital genügt - GPIO16 kann kein PWM |
 | `RES` / `RST` | Reset | `RST` | - | `PIN_RST = -1` (Board-Reset, s.u.) |
-| `BLK` / `BL` | Hintergrundbeleuchtung | `D0` | `16` | Software-Dimming/Aus möglich |
+| `BLK` / `BL` | Hintergrundbeleuchtung | `D1` | `5` | PWM-fähig (`analogWrite`) → Software-Dimming/Aus |
 
 > **Display-Reset (RES):** Liegt am **Hardware-`RST`**-Pin, nicht an einem
 > GPIO (`PIN_RST = -1`). Der Reset passiert ohnehin einmal beim Boot - ein
 > eigener GPIO hätte keinen Spielwert.
 >
-> **Backlight (BL):** bleibt auf **GPIO16 (D0)**. Nur so sind Software-Dimmen
-> und Ausschalten möglich (Level 3 Nachtmodus, Level 4 Energiesparen). BL nicht
-> an 3V3 legen, sonst entfallen beide Levels. GPIO16 unterstützt keine
-> Interrupts - für die Backlight unerheblich.
+> **Backlight (BL):** liegt auf **GPIO5 (D1)** - PWM-fähig, `analogWrite`
+> dimmt stufenlos (Level 3 Nachtmodus, Level 4 Energiesparen). BL nicht
+> an 3V3 legen, sonst entfallen beide Levels. **DC** liegt dafür auf
+> **GPIO16 (D0)** - dort genügt digitales Schalten (GPIO16 kann ohnehin
+> kein PWM). Layout: Display-Pins D0 (DC) + D1 (BL) nebeneinander.
 
 > **Wichtig:** Das Display und die Logikpegel des ST7789 werden mit 3,3 V
 > betrieben, nicht mit 5 V. Die Hintergrundbeleuchtung kann je nach Modul
@@ -98,7 +100,7 @@ kommen sukzessive mit den Lernpfad-Levels (siehe AGENTS.md) ins Projekt.
 | Komponente | Signal | NodeMCU | GPIO | Level | Hinweis |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Taster** | `SIG` | `D3` | `0` | 1 | gegen `GND`, `INPUT_PULLUP`, interruptfähig |
-| **Piezo-Buzzer** | `PWM` | `D2` | `4` | 1 | passiv, Frequenz via `tone()`; unkritisch |
+| **Piezo-Buzzer** | `PWM` | `D2` | `4` | 1 | passiv, PWM via `startWaveform` (Duty = Lautstärke); unkritisch |
 | **LDR** (Lichtsensor) | analog | `A0` | `A0` | 3 | nur 0-1,0 V messbar → Teiler auf ~1 V Peak |
 
 > **A0 - LDR-Hinweis:** A0 ist der **einzige analoge Input** des ESP8266 und
@@ -118,8 +120,9 @@ Nach Display + Taster/Buzzer bleiben folgende Pins frei & nutzbar:
 
 > Jeder GPIO des ESP8266 (außer `GPIO16`) ist interruptfähig via
 > `attachInterrupt()` - es gibt keine separaten Interrupt-Pins.
-> `GPIO0` (Taster), `GPIO4` (Buzzer) und `GPIO5` (Display-DC) bleiben fest
-> belegt. Der Buzzer liegt auf `GPIO4/D2` statt `GPIO2`, damit die Onboard-LED
+> `GPIO0` (Taster), `GPIO4` (Buzzer) und `GPIO5` (Display-BL) bleiben fest
+> belegt; DC liegt auf `GPIO16/D0` (dort genügt digitales Schalten).
+> Der Buzzer liegt auf `GPIO4/D2` statt `GPIO2`, damit die Onboard-LED
 > an `GPIO2` nicht mitblinkt.
 
 ### Spannungsversorgung
@@ -160,9 +163,9 @@ parallel genutzt werden, ohne sich gegenseitig zu stören.
  │ D5 GPIO14 ├───────────────────►│ SCL/SCK  │
  │ D7 GPIO13 ├───────────────────►│ SDA/MOSI │
  │ D8 GPIO15 ├───────────────────►│ CS       │
- │ D1 GPIO5  ├───────────────────►│ DC       │   <- Display: D0+D1 nebenan
+ │ D0 GPIO16 ├───────────────────►│ DC       │   <- Display: D0+D1 nebenan
  │ RST       ├───────────────────►│ RES      │
- │ D0 GPIO16 ├───────────────────►│ BLK      │
+ │ D1 GPIO5  ├───────────────────►│ BLK      │
  │           │                    └──────────┘
  │ D2 GPIO4  ├──[100Ω]─┤+ Piezo -├┐  Buzzer
  │ D3 GPIO0  ├────────o/ o────────┤  Taster  <- Peripherie: D2+D3 nebenan

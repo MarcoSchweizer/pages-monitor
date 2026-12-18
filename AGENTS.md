@@ -10,9 +10,9 @@ Desktop-Abfahrtsmonitor für eine Haltestelle. Es läuft out-of-the-box, kann ab
 Schritt für Schritt per eigener Logik, UI- und Audio-Features erweitert werden.
 
 Trägerplatine ist ein **ESP8266 NodeMCU v1.0** (ESP-12E). Verbund und
-Haltestelle sind **konfigurierbar**, so dass derselbe Code für verschiedene
-Nutzer umgesetzt wird. Im Prototyp läuft es mit dem **KVV** (Karlsruhe); das
-Kit-Ziel ist der **VVS** (Stuttgart-Fils), z. B. „Sielmingen, Kantstraße“.
+Haltestelle sind **konfigurierbar** (`include/config.h`), so dass derselbe
+Code mit jedem EFA-Verbund läuft. Der Prototyp läuft bereits auf dem
+Kit-Ziel-Verbund **VVS** (Stuttgart-Fils), z. B. „Sielmingen, Kantstraße“.
 
 ## Arbeitsregeln für opencode-Agenten
 
@@ -76,7 +76,7 @@ nicht).
   GPIO (`PIN_BL`).
 - **GPIO12 (D6) ist frei:** Das ST7789 braucht kein MISO. GPIO12 wird nach
   `tft.init()` wieder freigegeben (`PIN_GPIO12_FREE`) und bleibt als normaler
-  GPIO nutzbar. **Nicht** DC darauf legen (dafür ist GPIO5/D1).
+  GPIO nutzbar. **Nicht** DC darauf legen (DC liegt auf D0/GPIO16).
 
 ## Lernpfad (Quests) - Roadmap für das Kit
 
@@ -102,34 +102,47 @@ ohne Protokoll-/Hardware-Hürden.
 - **Level 4 - Smarte Extras:** Richtungsfilter (Doppelklick), kleine Start-
   melodie auf dem Buzzer, Energiesparmodus per Tastendruck.
 
+**Stand im Referenz-Code (`dev`):** Level 1 und 3 umgesetzt (LDR-Dimming,
+Verspätungsfarbe orange/rot ab +3/+5 min), Level 2 halb (Alarm mit
+Vorlauffenster + Snooze läuft automatisch, keine Abfahrt-Auswahl per Taster),
+Level 4 teilweise (Start-Melodie ja, Richtungsfilter/Spar-Trigger nein).
+Darüber hinaus: UI mit fünf Seiten, persistierte Einstellungen (Helligkeit,
+Lautstärke, Alarmvorlauf, Standby), Firmware-Info, Light-Sleep-Standby —
+Details in `docs/architecture/architecture-current.md`.
+
 ## Hardware (Bausatz-Komponenten)
 
 - **MCU:** ESP8266 NodeMCU v1.0 (ESP-12E); Versorgung über externe USB-C-Buchse
   an `VIN`/`GND` (gehäusegebohrt), Micro-USB nur zum Flashen.
 - **Display:** 1,9" IPS-TFT (ST7789, 170×320, SPI); RES am HW-RST
-  (`PIN_RST = -1`), BL auf GPIO16 (`PIN_BL`).
+  (`PIN_RST = -1`), BL auf GPIO5 (`PIN_BL`, PWM-fähig).
 - **Interaktion:** taktiler Taster (`GPIO0`, gegen `GND`, `INPUT_PULLUP`)
-- **Feedback:** passiver Piezo-Buzzer (`GPIO4`, PWM/`tone()`) — auf GPIO4 statt
-  GPIO2, damit die Onboard-LED an GPIO2 nicht mitblinkt.
+- **Feedback:** passiver Piezo-Buzzer (`GPIO4`, PWM via `startWaveform`, Duty =
+  Lautstärke) — auf GPIO4 statt GPIO2, damit die Onboard-LED an GPIO2 nicht
+  mitblinkt.
 - **Sensor (Level 3):** LDR an `A0` — einziger Analog-Input, misst nur
   0-1,0 V (Spannungsteiler auf ~1 V Peak auslegen).
 - **Gehäuse:** 3D-Druck mit Aussparungen für Display, Taster, Schall und USB-C
 
-Taster (Button) und Buzzer sind **noch nicht** im Code angelegt — Lebenszeichen
-des Boards wird ab Level 1 eingebaut.
+Taster, Buzzer, LDR, Display und Netz sind im Referenz-Code vollständig
+umgesetzt (Gesten-FSM, Alarmkette, 5-seitige UI, persistierte Einstellungen,
+Standby) — siehe `docs/gui.md` und
+`docs/architecture/architecture-current.md`.
 
 ### Pin-Entscheidungen (HW-Plan, Stand)
 
 - **Display-RES am HW-RST** (`PIN_RST = -1`): Reset passiert nur beim Boot,
   ein GPIO böte keinen Spielwert.
-- **Layout:** Display-Pins `D0`(BL)+`D1`(DC) nebeneinander, Peripherie-Pins
+- **Layout:** Display-Pins `D0`(DC)+`D1`(BL) nebeneinander, Peripherie-Pins
   `D2`(Buzzer)+`D3`(Taster) nebeneinander — keine Kreuzung.
-- **BL auf GPIO16** behalten (Software-Dimmen/Aus, Level 3/4); **nicht** an 3V3.
+- **BL auf GPIO5/D1** (PWM-fähig → echtes Dimmen per `analogWrite`, Level 3/4);
+  **nicht** an 3V3. DC liegt dafür auf GPIO16/D0 — dort genügt digitales
+  Schalten (GPIO16 kann ohnehin kein PWM).
 - Alle GPIOs außer GPIO16 sind interruptfähig (`attachInterrupt`) — es gibt keine
   separaten Interrupt-Pins.
 - Freie Pins für Erweiterungen: `A0` (LDR), `GPIO12/D6` und `GPIO2/D4` (digital).
   `TX(1)`/`RX(3)` nur als Notfall, seriell belegt. Fest belegt: `GPIO0` (Taster),
-  `GPIO4` (Buzzer), `GPIO5` (Display-DC).
+  `GPIO4` (Buzzer), `GPIO5` (Display-BL); DC liegt auf `GPIO16/D0`.
 
 ## Code-Konventionen
 
@@ -157,4 +170,11 @@ wörtlich dem Tutorial folgen):
 
 Der EFA-API-Client heißt aktuell `efa_client.*` (verallgemeinert, nicht an einen
 Verbund gebunden). Für die universelle Nutzung (VVS + KVV) bleiben
-Haltestellen/Linien über `config.h` (Template-Daten) konfigurierbar.
+Haltestellen/Linien/Filter über `config.h` (Template-Daten) konfigurierbar.
+
+Ein Modul = `include/<modul>.h` + `src/<modul>.cpp`: boot_check,
+display_manager/display_figures, gpio, audio, settings, net_manager,
+efa_client, ota_manager, ui_controller, sleep_manager; `main.cpp` enthält nur
+den Zustandsautomaten. Aktueller Schnitt:
+`docs/architecture/architecture-current.md` (Architektur & Entscheidungen)
+und `docs/gui.md` (Bediensprache/Gesten).

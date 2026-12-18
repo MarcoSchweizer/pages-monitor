@@ -1,15 +1,17 @@
-<h2>Echte Abfahrten abrufen (VVS EFA-API)</h2>
+<h2>Echte Abfahrten abrufen &amp; anzeigen (VVS EFA-API)</h2>
 <p class="lead">
   Jetzt kommt Internet aufs Board: Du richtest <code>secrets.h</code> ein,
-  baust ein WLAN-Modul, ermittelst deine Haltestellen-ID, holst per HTTPS echte
-  Abfahrten von der VVS-EFA-API - und gibst sie gefiltert im Seriell-Monitor aus.
+  baust das WLAN-/NTP-Modul <code>net_manager</code>, ermittelst deine
+  Haltestellen-ID, holst per HTTPS echte Abfahrten von der VVS-EFA-API
+  (<code>efa_client</code>, 1:1 aus der Referenz) - und zeigt sie auf dem
+  Display als Abfahrts-Board.
 </p>
 
 <div class="two-col-cards">
   <div class="info-box">
     <h3>Voraussetzungen</h3>
     <ul>
-      <li>T05 abgeschlossen - das Projekt baut und läuft</li>
+      <li><strong>T05 abgeschlossen</strong> - Display läuft</li>
       <li>Board in WLAN-Reichweite</li>
       <li>Zugangsdaten für dein WLAN liegen bereit</li>
     </ul>
@@ -20,8 +22,9 @@
     <ul>
       <li><code>include/secrets.h</code> - WLAN-Zugangsdaten (nie committen!)</li>
       <li><code>platformio.ini</code> - ArduinoJson</li>
-      <li><code>net_manager.h/.cpp</code> - gemeinsames WLAN-Modul</li>
-      <li><code>efa_client.h/.cpp</code> - EFA-Client (JSON-Fetch + Filter)</li>
+      <li><code>net_manager.h/.cpp</code> - WLAN + NTP (freie Funktionen)</li>
+      <li><code>efa_client.h/.cpp</code> - EFA-Client (1:1 aus der Referenz)</li>
+      <li><code>display_pages.h</code> + <code>display_page_board.cpp</code> - Abfahrts-Board</li>
       <li><code>include/config.h</code> - <code>STATIONS[]</code> + <code>EFA_BASE_URL</code></li>
     </ul>
   </div>
@@ -35,8 +38,7 @@
 
   <li class="build-step">
     <h3><code>secrets.h</code> anlegen &amp; <code>.gitignore</code> prüfen</h3>
-    <p>Die WLAN-Zugangsdaten kommen in eine ignorierte Datei - mehr braucht
-    es für T07 nicht, der OTA-Download läuft später ohne Token:</p>
+    <p>Die Zugangsdaten (WLAN, später OTA-Zugang) kommen in eine ignorierte Datei:</p>
     <pre><code>copy include\secrets.example.h include\secrets.h   # Windows
 # macOS/Linux: cp include/secrets.example.h include/secrets.h</code></pre>
     <p>Dann in <code>include/secrets.h</code> das WLAN eintragen:</p>
@@ -62,79 +64,187 @@
   </li>
 
   <li class="build-step">
-    <h3>Gemeinsames WLAN-Modul (<code>net_manager.h</code> / <code>.cpp</code>)</h3>
+    <h3>WLAN-Modul (<code>net_manager.h</code> / <code>.cpp</code>)</h3>
     <p>
-      WLAN braucht auch OTA (T07) - deshalb liegt der Verbindungs-Code in
-      einem eigenen Modul statt in <code>main.cpp</code>.
+      WLAN braucht auch OTA (T07) und den Standby (Referenz) - deshalb lebt
+      der Verbindungs-Code in einem eigenen Modul. Die Funktionen sind
+      <strong>frei</strong> (keine Klasse nötig - die Referenz nutzt genau
+      diese Signaturen):
     </p>
     <p><code>include/net_manager.h</code>:</p>
     <pre><code>#pragma once
 #include &lt;Arduino.h&gt;
-
-class NetManager {
-public:
-  bool connectWifi(unsigned long timeoutMs = 15000);
-  bool isConnected() const;
-};</code></pre>
-    <p><code>src/net_manager.cpp</code>:</p>
-    <pre><code>#include "net_manager.h"
-#include "secrets.h"
 #include &lt;ESP8266WiFi.h&gt;
+#include &lt;time.h&gt;
 
-bool NetManager::connectWifi(unsigned long timeoutMs) {
-  WiFi.mode(WIFI_STA);
-  WiFi.persistent(false);
-  WiFi.setAutoReconnect(true);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+// =====================================================================
+// Network Manager Module
+//
+// Responsibilities:
+// - WiFi connection management (station mode, credentials aus secrets.h)
+// - Network connectivity checking
+// - Time synchronization (NTP, POSIX-TZ)
+// =====================================================================
 
-  const unsigned long start = millis();
-  while (WiFi.status() != WL_CONNECTED &amp;&amp; (millis() - start) &lt; timeoutMs) {
-    delay(250);
-  }
-  if (WiFi.status() != WL_CONNECTED) {
-    Serial.println("WLAN: keine Verbindung");
-    return false;
-  }
-  Serial.println("WLAN verbunden: " + WiFi.localIP().toString());
-  return true;
+/**
+ * Connect to WiFi network
+ * - Blocks until connection established or timeout
+ * - @param outIp Optional: receives the assigned IP on success
+ */
+bool wifiConnect(unsigned long timeoutMs, IPAddress* outIp = nullptr);
+
+/** Check WiFi connection status (live read, no ping) */
+bool wifiIsConnected();
+
+/**
+ * Synchronize system time with NTP server
+ * - Configures POSIX time zone (DST rules) + servers from config.h
+ * - Waits up to NTP_SYNC_TIMEOUT_S for a plausible time
+ */
+bool timeSync();
+
+/** true after a successful timeSync(); SNTP haelt die Zeit frisch */
+bool isTimeSynced();
+
+/** Enter low-power WiFi mode (MODEM_SLEEP) - fuer Display-aus-Phasen */
+void wifiEnterLowPowerMode();
+
+/** Exit low-power WiFi mode (volle Funk-Bereitschaft) */
+void wifiExitLowPowerMode();
+
+/** Get the current station IP address (0.0.0.0 wenn nicht verbunden) */
+IPAddress wifiGetLocalIp();
+
+// Constants
+constexpr uint8_t WIFI_CONNECT_TIMEOUT_S = 30;  // Seconds to wait for WiFi
+constexpr uint8_t NTP_SYNC_TIMEOUT_S = 5;       // Maximum NTP sync wait
+constexpr time_t TIME_VALID_THRESHOLD = 1600000000; // ~Sep 2020: plausibel</code></pre>
+    <p><code>src/net_manager.cpp</code>:</p>
+    <details class="spoiler">
+      <summary>🔍 Lösung</summary>
+<pre><code>#include "net_manager.h"
+#include "config.h" // NTP_SERVER_*, TZ_INFO
+#include &lt;ESP8266WiFi.h&gt;
+#include &lt;time.h&gt;
+#include "secrets.h" // WIFI_SSID/WIFI_PASSWORD
+
+// =====================================================================
+// Private Data &amp; State
+// =====================================================================
+
+static bool timeSynced = false; // true nach erfolgreicher timeSync()
+
+// =====================================================================
+// Public Functions (High-Level Structure)
+// =====================================================================
+
+bool wifiConnect(unsigned long timeoutMs, IPAddress* outIp) {
+    // Blockierender Aufbau mit Timeout. Statusanzeige (IP) uebernimmt
+    // main, nicht dieses Modul.
+    WiFi.mode(WIFI_STA);
+    WiFi.persistent(false);
+    WiFi.setSleepMode(WIFI_NONE_SLEEP);
+    WiFi.setAutoReconnect(true);
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+
+    const unsigned long start = millis();
+    while (WiFi.status() != WL_CONNECTED &amp;&amp; (millis() - start) &lt; timeoutMs) {
+        delay(250);
+    }
+    if (WiFi.status() != WL_CONNECTED) {
+        return false;
+    }
+
+    if (outIp) *outIp = WiFi.localIP();
+    return true;
 }
 
-bool NetManager::isConnected() const {
-  return WiFi.status() == WL_CONNECTED;
-}</code></pre>
-    <div class="step-tip">
-      Der Name <code>NetManager</code> ist absichtlich gewählt - er vermeidet
-      einen Namenskonflikt mit dem Arduino-Core des ESP8266 (siehe AGENTS.md).
-    </div>
-  </li>
+bool wifiIsConnected() {
+    // Live-Status
+    return WiFi.status() == WL_CONNECTED;
+}
 
-  <li class="build-step">
-    <h3>Vorabtest: WLAN verbindet</h3>
-    <p><code>src/main.cpp</code>:</p>
+bool timeSync() {
+    // Bereits synchron? SNTP haelt die Zeit im Hintergrund aktuell
+    time_t now = time(nullptr);
+    if (timeSynced &amp;&amp; now &gt; TIME_VALID_THRESHOLD) {
+        return true;
+    }
+
+    // POSIX-TZ (DST-Regeln) + NTP-Server; SNTP synchronisiert asynchron
+    configTime(TZ_INFO, NTP_SERVER_1, NTP_SERVER_2, nullptr);
+
+    // Blockierend warten, bis die Zeit plausibel ist (max. NTP_SYNC_TIMEOUT_S)
+    const unsigned long start = millis();
+    now = time(nullptr);
+    while (now &lt;= TIME_VALID_THRESHOLD &amp;&amp; (millis() - start) &lt; NTP_SYNC_TIMEOUT_S * 1000UL) {
+        delay(250);
+        now = time(nullptr);
+    }
+
+    timeSynced = (now &gt; TIME_VALID_THRESHOLD);
+    return timeSynced;
+}
+
+bool isTimeSynced() {
+    return timeSynced;
+}
+
+void wifiEnterLowPowerMode() {
+    // MODEM_SLEEP: Radio schlafen zwischen DTIM-Beacons, Assoziation bleibt.
+    // (WIFI_LIGHT_SLEEP ist auf dem ESP8266 unzuverlaessig - bewusst nicht
+    // verwendet.)
+    WiFi.setSleepMode(WIFI_MODEM_SLEEP);
+}
+
+void wifiExitLowPowerMode() {
+    // Volle Funk-Bereitschaft (Zustand wie in wifiConnect aufgebaut)
+    WiFi.setSleepMode(WIFI_NONE_SLEEP);
+}
+
+IPAddress wifiGetLocalIp() {
+    // 0.0.0.0 solange nicht verbunden
+    return WiFi.localIP();
+}</code></pre>
+    </details>
+    <div class="step-tip">
+      Der ESP8266 hat <strong>keine Uhr</strong> - <code>timeSync()</code>
+      konfiguriert SNTP mit POSIX-Zeitzone (<code>TZ_INFO</code>, Sommerzeit
+      automatisch) und wartet blockierend, bis die Zeit plausibel ist. Ohne
+      die Systemzeit kann <code>efa_client</code> keine &bdquo;Minuten bis
+      Abfahrt&ldquo; rechnen - deshalb prüft es später selbst
+      <code>isTimeSynced()</code>.
+    </div>
+    <p>Vorabtest in <code>src/main.cpp</code>:</p>
     <pre><code>#include &lt;Arduino.h&gt;
 #include "net_manager.h"
 
-NetManager net;
-
 void setup() {
   Serial.begin(115200);
-  net.connectWifi();
+  IPAddress ip;
+  if (wifiConnect(WIFI_CONNECT_TIMEOUT_S * 1000, &amp;ip) &amp;&amp; timeSync()) {
+    Serial.println("WLAN verbunden: " + ip.toString());
+    const time_t now = time(nullptr);
+    Serial.printf("Systemzeit: %s", ctime(&amp;now));
+  } else {
+    Serial.println("WLAN/NTP fehlgeschlagen");
+  }
 }
 
 void loop() {
   delay(1000);
 }</code></pre>
     <div class="step-tip">
-      <strong>Bestanden, wenn …</strong> „WLAN verbunden: 192.168.…“ im Monitor
-      erscheint.
+      <strong>Bestanden, wenn …</strong> IP + aktuelle Uhrzeit im Monitor
+      erscheinen.
     </div>
     <div class="step-media">
       <img src="assets/T-06-step-04-wlan.jpg"
-           alt="WLAN verbunden im Seriell-Monitor"
+           alt="WLAN verbunden und Systemzeit im Seriell-Monitor"
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">📶</span>
-        <strong>Bild folgt - „WLAN verbunden: 192.168…“</strong>
+        <strong>Bild folgt - „WLAN verbunden: 192.168…“ + Systemzeit</strong>
         <small>docs/assets/T-06-step-04-wlan.jpg</small>
       </div>
     </div>
@@ -157,11 +267,6 @@ $r.locations | ForEach-Object { "$($_.name)`tstopId=$($_.properties.stopId)`tid=
       <code>id</code> (DHID) ist die moderne Form; die Firmware nutzt die
       <code>stopId</code>.
     </div>
-    <p><code>STATIONS[]</code> in <code>include/config.h</code>:</p>
-    <pre><code>const StationConfig STATIONS[] = {
-  // stopId     Kurz  Linie  Ziel(e)                Plattform
-  { "5002033",  "SI", "74", DIR_DEGERLOCH, "" }, // Sielmingen, Kantstraße
-};</code></pre>
     <div class="step-media">
       <img src="assets/T-06-step-05-stopfinder.jpg"
            alt="PowerShell-Ausgabe des Stopfinders"
@@ -175,216 +280,529 @@ $r.locations | ForEach-Object { "$($_.name)`tstopId=$($_.properties.stopId)`tid=
   </li>
 
   <li class="build-step">
-    <h3>Abfahrt-Endpunkt &amp; Fair Use</h3>
-    <ul class="check-list">
-      <li><strong>Finden:</strong> <code>XML_STOPFINDER_REQUEST</code> sucht die Haltestelle</li>
-      <li><strong>Abfahrten:</strong> <code>XML_DM_REQUEST</code> - steht in <code>config.h</code> schon als <code>EFA_BASE_URL</code> (z. B. VVS: <code>https://www3.vvs.de/mngvvs/XML_DM_REQUEST</code>)</li>
-      <li>Der Client setzt <code>limit=FETCH_LIMIT</code> und <code>name_dm=&lt;stopId&gt;</code> - die <strong>Richtung filtert er lokal</strong> über <code>STATIONS[].lineFilter</code> und <code>destinationAny</code> (EFA liefert die Haltestellen-Richtung oft unzuverlässig, siehe ADR001)</li>
-    </ul>
+    <h3>EFA-Abschnitt in <code>include/config.h</code></h3>
+    <p>
+      Der komplette EFA-Abschnitt wie in der Referenz - Haltestellen, Linien
+      und Richtungen sind <strong>Daten</strong>, nicht Code:
+    </p>
+    <pre><code>// ===== EFA-API (Verbund) &amp; Haltestellen (VVS) =====
+constexpr const char* EFA_BASE_URL = "https://www3.vvs.de/mngvvs/XML_DM_REQUEST";
+constexpr const char* EFA_HOST = "www3.vvs.de"; // Host-Anteil (MFLN-Probe)
+
+struct StationConfig {
+  const char* stopId;                // EFA-Haltestellen-ID
+  const char* shortCode;             // Kürzel auf dem Display
+  const char* lineFilter;            // "74", "S2", "S*", "" = alle Linien
+  const char* const* destinationAny; // nullptr-terminierte Ziel-Teilstrings
+  const char* platformFilter;        // "Gleis 1" oder "" = alle
+};
+
+// 1. Sielmingen Kantstr. -&gt; Bernhausen / Degerloch (Linie 74)
+const char* const DIR_DEGERLOCH[]  = { "Bernhausen", "Degerloch", nullptr };
+
+// 2. Bernhausen Bahnhof -&gt; Stuttgart / Waiblingen / Schorndorf (S2)
+const char* const DIR_SCHORNDORF[] = {
+  "Schorndorf", "Waiblingen", "Endersbach", nullptr
+};
+
+const StationConfig STATIONS[] = {
+  // stopId           Kurz  Linie  Ziel(e)          Plattform
+  { "5002033",       "SI", "74", DIR_DEGERLOCH,  "" }, // Sielmingen, Kantstr.
+  { "de:08116:2006", "BH", "S2", DIR_SCHORNDORF, "" }, // Bernhausen, Bahnhof
+};
+
+constexpr size_t NUM_STATIONS = sizeof(STATIONS) / sizeof(STATIONS[0]);
+
+// Anzeige &amp; Abfrage-Parameter
+constexpr int  MAX_DEPARTURES    = 3;  // 3 Zeilen a 48 px unter der Kopfzeile
+constexpr int  FETCH_LIMIT       = 6;
+constexpr int  MAX_MINUTES_AHEAD = 90;
+
+// Minuten-Hervorhebung auf dem Board
+constexpr int DELAY_ORANGE_MIN = 3; // ab +3 min orange
+constexpr int DELAY_RED_MIN    = 5; // ab +5 min rot
+constexpr int LIVE_SOON_MIN    = 5; // ab 5 min vor Abfahrt gruen
+
+// ===== ZEIT (NTP &amp; Zeitzone) =====
+constexpr const char* NTP_SERVER_1 = "pool.ntp.org";
+constexpr const char* NTP_SERVER_2 = "de.pool.ntp.org";
+// POSIX-TZ Deutschland: MEZ/MESZ, Sommerzeit automatisch
+constexpr const char* TZ_INFO = "CET-1CEST,M3.5.0,M10.5.0/3";</code></pre>
     <div class="step-tip">
-      <strong>RAM beachten:</strong> <code>FETCH_LIMIT</code> klein halten
-      (Projektwert 6): Die Antwort muss unter ~30 KB bleiben (der ESP8266 hat
-      nur ~40 KB nutzbaren SRAM). Angezeigt werden maximal
-      <code>MAX_DEPARTURES</code> (4) Abfahrten.
+      <strong>Anderer Verbund?</strong> Nur diese Zeilen ändern:
+      <code>EFA_BASE_URL</code>/<code>EFA_HOST</code> (z. B. KVV:
+      <code>https://www.kvv.de/...</code>) und <code>STATIONS[]</code>. Der
+      Rest des Codes bleibt identisch.
     </div>
     <div class="step-tip">
       <strong>Fair Use:</strong> Die EFA-Schnittstelle ist inoffiziell. Das
-      Abfrage-Intervall von <strong>45 s</strong> (<code>FETCH_INTERVAL_MS</code>)
-      nicht unterbieten, den User-Agent im Code setzen und nur die nötigen
-      Haltestellen abfragen - nicht die API mit Requests überfluten.
+      Abfrage-Intervall von <strong>40 s</strong>
+      (<code>FETCH_PERIOD_MS</code> in <code>gpio.h</code>) nicht unterbieten,
+      den User-Agent im Code setzen und nur die nötigen Haltestellen abfragen.
+      <code>FETCH_LIMIT</code> klein halten (Wert <code>6</code>): Die Antwort
+      muss unter ~30 KB bleiben (der ESP8266 hat nur ~40 KB nutzbaren SRAM).
     </div>
   </li>
 
   <li class="build-step">
-    <h3>Systemzeit per NTP (für Minuten)</h3>
-    <p>
-      Der ESP8266 hat <strong>keine Uhr</strong> - die Systemzeit muss nach dem
-      WLAN-Verbinden per NTP geholt werden. Für die Seriell-Ausgabe in Schritt 9
-      noch nicht zwingend, aber T08 (Minuten im Board) braucht sie. Also
-      jetzt schon einbauen:
-    </p>
-    <pre><code>// Nach erfolgreichem WLAN (im setup bzw. nach net.connectWifi()):
-configTime(0, 0, "pool.ntp.org", "time.nist.gov");
-
-// Optional: bis zu 10 s auf eine gültige Systemzeit warten:
-const unsigned long start = millis();
-while (time(nullptr) &lt; 1700000000 &amp;&amp; (millis() - start) &lt; 10000) {
-  delay(250);
-}
-const time_t now = time(nullptr);
-Serial.printf("Systemzeit: %s", ctime(&amp;now));</code></pre>
-    <div class="step-tip">
-      <code>configTime()</code> ist im ESP8266-Kern enthalten - keine Bibliothek
-      nötig. Im Seriell-Monitor sollte die aktuelle Uhrzeit erscheinen.
-    </div>
-  </li>
-
-  <li class="build-step">
-    <h3>EFA-Client bauen (<code>efa_client.h</code> / <code>.cpp</code>)</h3>
-    <p>
-      Der Client kapselt den kompletten API-Abruf: URL bauen, HTTPS-Anfrage,
-      JSON parsen und filtern. Wichtigste Regel dabei: Die Antwort wird
-      <strong>stückweise gelesen</strong>, nie mit <code>getString()</code>
-      über TLS - große Antworten brechen auf dem ESP8266 sonst ab (wenig
-      SRAM, chunked Transfer).
-    </p>
-    <p><code>include/efa_client.h</code>:</p>
-    <pre><code>#pragma once
-#include &lt;Arduino.h&gt;
-#include &lt;vector&gt;
-#include "config.h"
-
+    <h3><code>types.h</code> ergänzen (Teil 3): <code>Departure</code></h3>
+    <p>Der Datentyp, den <code>efa_client</code> füllt und das Board rendert:</p>
+    <pre><code>// =====================================================================
+// EFA-DATENTYP (geteilt zwischen efa_client &amp; display_manager)
+// =====================================================================
 struct Departure {
-  String line;        // z. B. "74"
-  String destination; // z. B. "Bernhausen Bahnhof"
-  String stationCode; // z. B. "SI"
-  String platform;    // z. B. "Gleis 1" oder ""
-};
-
-class EfaClient {
-public:
-  bool fetchDepartures(std::vector&lt;Departure&gt;&amp; out);
-  const String&amp; lastError() const { return _lastError; }
-private:
-  String _lastError;
+  String line;
+  String destination;
+  String stationCode;
+  String platform;
+  time_t departureEpoch;
+  bool   isRealtime;
+  int16_t delayMin = 0;   // Echtzeit-Verspaetung in min (negativ = frueher)
 };</code></pre>
-    <p><code>src/efa_client.cpp</code>:</p>
-    <pre><code>#include "efa_client.h"
-#include &lt;ArduinoJson.h&gt;
-#include &lt;ESP8266HTTPClient.h&gt;
-#include &lt;WiFiClientSecure.h&gt;
+  </li>
 
-static bool lineMatches(const String&amp; line, const char* filter) {
-  if (!filter || !*filter) return true;
-  return line.equalsIgnoreCase(filter);
-}
+  <li class="build-step">
+    <h3>EFA-Client (<code>efa_client.h</code> / <code>.cpp</code>) - 1:1 aus der Referenz</h3>
+    <p>
+      Dieses eine Modul ist der schwerste Brocken des Kits - TLS-Handshake,
+      MFLN-Probe, HTTP-Streaming, JSON-Filter, ISO-8601-Zeitparsing und die
+      lokalen Filter. <strong>Du tippst es nicht selbst:</strong> Kopiere
+      beide Dateien 1:1 aus dem <code>solution</code>-Branch der Kit-Vorlage
+      in dein Projekt. Konfigurieren (oben) und benutzen lernst du hier;
+      verstehen kannst du danach:
+    </p>
+    <p><code>include/efa_client.h</code> - die komplette Schnittstelle (3 Funktionen!):</p>
+    <pre><code>// efa_client.h
+#pragma once
+#include &lt;vector&gt;
 
-static bool destinationMatches(const String&amp; dest, const char* const* any) {
-  if (!any || !any[0]) return true;
-  String d = dest; d.toLowerCase();
-  for (const char* const* p = any; *p; ++p) {
-    if (d.indexOf(String(*p).toLowerCase()) &gt;= 0) return true;
-  }
-  return false;
-}
+#include "types.h"
 
-bool EfaClient::fetchDepartures(std::vector&lt;Departure&gt;&amp; out) {
-  out.clear();
-  WiFiClientSecure client;
-  client.setInsecure();               // kein CA-Pinning (Hinweis: s. README)
-  client.setBufferSizes(2048, 512);   // spart Heap
-
+bool efaInit();                                 // Stationen/Filter aus config.h prüfen
+bool efaFetchDepartures();                      // alle STATIONS abfragen &amp; sortieren
+const std::vector&lt;Departure&gt;&amp; efaDepartures();  // letzter Stand (leer bei Fehler)</code></pre>
+    <p>Was in <code>src/efa_client.cpp</code> passiert - die vier Bausteine (Auszüge):</p>
+    <p>
+      <em>1) Request-URL je Station</em> - Verbund-unabhängige
+      EFA-Parameter, <code>line_dm</code> hilft der API bei konkreten Linien:
+    </p>
+    <pre><code>String buildRequestUrl(const StationConfig&amp; station) {
   String url = String(EFA_BASE_URL);
-  url += "?outputFormat=rapidJSON&amp;type_dm=stop&amp;mode=direct&amp;useRealtime=1";
-  url += "&amp;limit=" + String(FETCH_LIMIT);
-  url += "&amp;name_dm=" + String(STATIONS[0].stopId);
+  url += "?outputFormat=rapidJSON";
+  url += "&amp;type_dm=stop";
+  url += "&amp;mode=direct";
+  url += "&amp;useRealtime=1";
+  url += "&amp;limit=";
+  url += String(FETCH_LIMIT);
+  url += "&amp;name_dm=";
+  url += station.stopId;
+
+  if (station.lineFilter &amp;&amp; *station.lineFilter &amp;&amp;
+      strchr(station.lineFilter, '*') == nullptr &amp;&amp;
+      strlen(station.lineFilter) &gt; 1) {
+    url += "&amp;line_dm=";
+    url += station.lineFilter;
+  }
+  return url;
+}</code></pre>
+    <p>
+      <em>2) Abruf: TLS mit MFLN-Probe + Streaming-JSON</em> - die kleinen
+      TLS-Puffer (2048/512) sparen ~14 KB Heap, funktionieren aber nur, wenn
+      der Server MFLN (RFC 6066) unterstützt - deshalb erst
+      <strong>messen</strong>, dann setzen. Und: die Antwort wird
+      <strong>direkt aus dem Stream</strong> deserialisiert
+      (<code>getString()</code> über TLS bricht auf dem ESP8266 bei großen
+      Antworten ab!):
+    </p>
+    <pre><code>bool fetchJson(const StationConfig&amp; station, const String&amp; url, JsonDocument&amp; doc) {
+  WiFiClientSecure client;
+  client.setInsecure();
+  if (client.probeMaxFragmentLength(EFA_HOST, 443, 2048)) {
+    client.setBufferSizes(2048, 512);   // nur nach erfolgreicher MFLN-Probe!
+  }
 
   HTTPClient http;
   http.setTimeout(9000);
+  http.setReuse(false);
   http.setUserAgent("catch-it-esp8266/1.2");
-  if (!http.begin(client, url)) { _lastError = "HTTP begin fehlgeschlagen"; return false; }
 
-  const int code = http.GET();
-  if (code != HTTP_CODE_OK) { _lastError = "HTTP " + String(code); http.end(); return false; }
+  if (!http.begin(client, url)) { lastError = "HTTP begin fehlgeschlagen"; return false; }
 
-  // WICHTIG: kein getString()/getStream() über TLS (bricht auf dem ESP8266 ab,
-  // siehe AGENTS.md) - Antwort chunked über readBytes() lesen. Die Referenz-
-  // Firmware nutzt stattdessen writeToStream() mit einem eigenen StringSink-
-  // Stream (siehe src/efa_client.cpp) - Hauptsache: nie getString() über TLS.
-  String body;
-  body.reserve(http.getSize() &gt; 0 ? http.getSize() + 1 : 4096);
-  WiFiClient* stream = http.getStreamPtr();
-  stream-&gt;setTimeout(1500);
-  uint8_t buf[512];
-  while (stream-&gt;available() || client.connected()) {
-    const size_t n = stream-&gt;readBytes(buf, sizeof(buf));
-    if (n &gt; 0) body.concat(reinterpret_cast&lt;const char*&gt;(buf), n);
-    else if (!client.connected()) break;
-    yield();
-  }
-  http.end();
+  const int httpCode = http.GET();
+  if (httpCode != HTTP_CODE_OK) { lastError = "HTTP " + String(httpCode); http.end(); return false; }
 
-  if (body.length() == 0) { _lastError = "Leere Antwort"; return false; }
-
-  JsonDocument filter;                       // nur benötigte Felder einlesen
+  JsonDocument filter;               // nur benoetigte JSON-Pfade parsen (Heap sparen)
+  filter["stopEvents"][0]["departureTimePlanned"] = true;
+  filter["stopEvents"][0]["departureTimeEstimated"] = true;
+  filter["stopEvents"][0]["isRealtimeControlled"] = true;
   filter["stopEvents"][0]["transportation"]["number"] = true;
   filter["stopEvents"][0]["transportation"]["destination"]["name"] = true;
   filter["stopEvents"][0]["location"]["properties"]["platformName"] = true;
 
-  JsonDocument doc;
+  WiFiClient* stream = http.getStreamPtr();
+  stream-&gt;setTimeout(3000);
+
   const DeserializationError err =
-      deserializeJson(doc, body, DeserializationOption::Filter(filter));
-  body = String();                           // RAM sofort freigeben
-  if (err) { _lastError = String("JSON: ") + err.c_str(); return false; }
+      deserializeJson(doc, *stream, DeserializationOption::Filter(filter));
 
-  int taken = 0;
-  for (JsonObject event : doc["stopEvents"].as&lt;JsonArray&gt;()) {
-    if (taken &gt;= MAX_DEPARTURES) break;
+  http.end();
+  if (err) { lastError = String("JSON: ") + err.c_str(); return false; }
+  return true;
+}</code></pre>
+    <p>
+      <em>3) Lokale Filter &amp; Mapping</em> - pro Station maximal 2
+      Abfahrten, gefiltert nach Zeitfenster (±30 s &hellip;
+      <code>MAX_MINUTES_AHEAD</code>), Linie (<code>lineMatches</code>,
+      unterstützt <code>S*</code>-Wildcards), Ziel
+      (<code>destinationAny</code>, Teilstring-Abgleich) und optional
+      Plattform. Aus <code>departureTimeEstimated</code> −
+      <code>departureTimePlanned</code> wird die <code>delayMin</code>-Verspätung
+      gerechnet; ISO-Zeitstempel parst <code>parseIsoUtc</code> (inkl.
+      Julian-Day-Algorithmus <code>daysFromCivil</code> - Zeitzonen-Offsets
+      stecken im Zeitstempel).
+    </p>
+    <p>
+      <em>4) Sortieren &amp; Kürzen</em> - <code>efaFetchDepartures()</code>
+      fragt alle <code>STATIONS[]</code> ab, sortiert nach
+      <code>departureEpoch</code> aufsteigend und kürzt auf
+      <code>MAX_DEPARTURES</code>:
+    </p>
+    <pre><code>bool efaFetchDepartures() {
+  departures.clear();
+  lastError = "";
 
-    String line = event["transportation"]["number"] | "?";
-    String destination = event["transportation"]["destination"]["name"] | "?";
-    String platform = event["location"]["properties"]["platformName"] | "";
-
-    // lokaler Filter: Linie + Ziel (EFA ignoriert direction_dm, s. ADR001)
-    if (!lineMatches(line, STATIONS[0].lineFilter)) continue;
-    if (!destinationMatches(destination, STATIONS[0].destinationAny)) continue;
-
-    out.push_back({ line, destination, STATIONS[0].shortCode, platform });
-    ++taken;
+  if (!isTimeSynced() || time(nullptr) &lt; TIME_VALID_THRESHOLD) {
+    lastError = "Systemzeit noch nicht synchron";
+    return false;
   }
+  // ... alle STATIONS[i] via fetchStation() abfragen ...
+  std::sort(all.begin(), all.end(), [](const Departure&amp; a, const Departure&amp; b) {
+    return a.departureEpoch &lt; b.departureEpoch;
+  });
+  if (all.size() &gt; static_cast&lt;size_t&gt;(MAX_DEPARTURES)) {
+    all.resize(MAX_DEPARTURES);
+  }
+  departures.swap(all);
   return true;
 }</code></pre>
   </li>
 
   <li class="build-step">
-    <h3>Abruf, Erfolgsmeldung &amp; Seriell-Ausgabe</h3>
-    <p><code>src/main.cpp</code>:</p>
-    <pre><code>#include &lt;Arduino.h&gt;
-#include &lt;vector&gt;
-#include "net_manager.h"
-#include "efa_client.h"
+    <h3>Das Abfahrts-Board: <code>display_pages.h</code> + <code>display_page_board.cpp</code></h3>
+    <p>
+      Jetzt die erste echte <strong>Seite</strong>. Der Display-Split der
+      Referenz: eine interne Header-Datei <code>src/display_pages.h</code>
+      (liegt bewusst in <code>src/</code>, gehört nicht zur Modul-Oberfläche)
+      deklariert die Seiten-Renderer und die Redraw-Marker:
+    </p>
+    <pre><code>// display_pages.h - INTERNER Header des display-Moduls (liegt in src/)
+#pragma once
+#include "types.h"
 
-NetManager net;
-EfaClient efa;
+// Redraw-Marker (Definition in display_manager.cpp)
+extern bool    boardDrawnOnce; // BOARD: Vollbild inkl. Header beim ersten Betreten
+extern bool    menuDrawnOnce;  // SETTINGS_MENU
+extern uint8_t lastScrollOff;  // SETTINGS_MENU: Scroll-Fenster-Offset
+extern uint8_t lastSelected;   // SETTINGS_MENU: Cursor-Position
+extern bool    fwDrawnOnce;    // FIRMWARE_INFO
+extern uint8_t lastFwCursor;   // FIRMWARE_INFO: 0=Zurueck, 1=Software
 
-void setup() {
-  Serial.begin(115200);
-  net.connectWifi();
+void renderBoardPage(const AppContext&amp; ctx);
+void renderMenuPage(const AppContext&amp; ctx);        // Schritt 7 (Referenz)
+void renderParamEditorPage(const AppContext&amp; ctx); // Schritt 7 (Referenz)
+void renderFirmwarePage(const AppContext&amp; ctx);    // Schritt 7 (Referenz)
+void renderSoftwareInfoPage();                     // Schritt 7 (Referenz)</code></pre>
+    <p>
+      <code>src/display_page_board.cpp</code> - das DFI-Design: Badge, Ziel,
+      Minuten mit Live-Färbung (orange/rot ab Verspätungsschwelle, grün kurz
+      vor Abfahrt):
+    </p>
+    <details class="spoiler">
+      <summary>🔍 Lösung</summary>
+<pre><code>#include &lt;Arduino.h&gt;
+#include "display_manager.h"
+#include "display_figures.h"
+#include "display_pages.h"
+#include "config.h"     // MAX_DEPARTURES, MAX_MINUTES_AHEAD, DELAY_*/LIVE_SOON_MIN
+#include "efa_client.h" // efaDepartures - Zeilen des Boards
+#include &lt;time.h&gt;
+
+// =====================================================================
+// Seite: Abfahrts-Board (DFI-Design)
+// =====================================================================
+
+namespace {
+
+constexpr int BOARD_ROW_Y0  = 26;   // erste Abfahrtszeile unter der Kopfzeile
+constexpr int BOARD_ROW_H   = 48;   // 3 Zeilen: 26 + 3*48 = 170 (Displayhoehe)
+constexpr int BOARD_BADGE_X = 8;    // Linien-Badge (abgerundet, Referenz-Design)
+constexpr int BOARD_BADGE_Y = 12;   // Badge-Rand innerhalb der Zeile
+constexpr int BOARD_BADGE_W = 40;
+constexpr int BOARD_BADGE_H = 24;
+constexpr int BOARD_DEST_X  = 56;   // Ziel hinter dem Badge
+constexpr int BOARD_DEST_W  = 200;  // Zielbreite bis zu den Live-Wellen
+
+constexpr int FETCH_DOT_X = 52;     // rechts neben dem Buzzer-Icon
+constexpr int FETCH_DOT_Y = 11;     // vertikal mittig in 22px Header
+constexpr int FETCH_DOT_R = 4;      // Radius des Punktes
+
+bool isSbahn(const String&amp; line) {
+  return line.length() &gt; 0 &amp;&amp; (line[0] == 'S' || line[0] == 's');
 }
 
-void loop() {
-  if (!net.isConnected()) {
-    Serial.println("Kein WLAN");
-    delay(5000);
+void drawDestTruncated(lgfx::LGFXBase&amp; tft, const String&amp; dest, int x, int y, int maxW) {
+  // DejaVu18: an der tatsaechlichen Breite kuerzen, ".." markiert den Schnitt
+  String shown = dest;
+  if (tft.textWidth(shown) &gt; maxW) {
+    while (shown.length() &gt; 1 &amp;&amp; tft.textWidth(shown + "..") &gt; maxW) {
+      shown.remove(shown.length() - 1);
+    }
+    shown += "..";
+  }
+  tft.drawString(shown, x, y);
+}
+
+void drawLiveWaves(lgfx::LGFXBase&amp; g, int cx, int cy, uint16_t col) {
+  // Drei Bogen nach oben links (Referenz-Design): Echtzeit-Daten vorhanden
+  g.drawArc(cx, cy, 2, 3, 180, 270, col);
+  g.drawArc(cx, cy, 4, 5, 180, 270, col);
+  g.drawArc(cx, cy, 6, 7, 180, 270, col);
+}
+
+// Eine Abfahrtszeile: Linien-Badge, Ziel, Minutenzahl (Live-Farbe + Wellen)
+void drawBoardRow(lgfx::LGFXBase&amp; tft, const Departure&amp; d, time_t now, int y) {
+  // 1) Linien-Badge (S-Bahn rot, Bus blau) mit weisser Liniennummer
+  const uint16_t badgeCol = isSbahn(d.line) ? COL_S2_RED : COL_BUS_BLUE;
+  tft.fillRoundRect(BOARD_BADGE_X, y + BOARD_BADGE_Y,
+                    BOARD_BADGE_W, BOARD_BADGE_H, 6, badgeCol);
+  tft.setFont(&amp;fonts::FreeSansBold12pt7b);
+  tft.setTextColor(COL_WHITE);
+  if (isSbahn(d.line)) {
+    tft.setTextDatum(lgfx::textdatum::middle_center);
+    tft.drawString(d.line, BOARD_BADGE_X + BOARD_BADGE_W / 2,
+                   y + BOARD_BADGE_Y + BOARD_BADGE_H / 2 + 1);
+  } else {
+    tft.setTextDatum(lgfx::textdatum::middle_left);
+    tft.drawString(d.line, BOARD_BADGE_X + 6,
+                   y + BOARD_BADGE_Y + BOARD_BADGE_H / 2);
+    drawBusIcon(tft, BOARD_BADGE_X + BOARD_BADGE_W - 18,
+                y + BOARD_BADGE_Y + 10, badgeCol, COL_WHITE);
+  }
+
+  // 2) Zielhaltestelle (DejaVu18 -&gt; kraeftiger &amp; inkl. ä/ö/ü/ß)
+  tft.setTextDatum(lgfx::textdatum::middle_left);
+  tft.setFont(&amp;fonts::DejaVu18);
+  tft.setTextColor(COL_WHITE);
+  drawDestTruncated(tft, d.destination, BOARD_DEST_X, y + BOARD_ROW_H / 2,
+                    BOARD_DEST_W);
+
+  // 3) Minuten rechts: Zahl (12pt Bold) + "min" (9pt Regular)
+  long minutes = static_cast&lt;long&gt;(d.departureEpoch - now) / 60;
+  if (minutes &lt; 0) minutes = 0;
+  if (minutes &gt; MAX_MINUTES_AHEAD) minutes = MAX_MINUTES_AHEAD;
+  uint16_t timeCol = COL_WHITE;
+  if (d.isRealtime) {
+    if      (d.delayMin &gt;= DELAY_RED_MIN)    timeCol = COL_RED;
+    else if (d.delayMin &gt;= DELAY_ORANGE_MIN) timeCol = COL_ORANGE;
+    else if (minutes &lt;= LIVE_SOON_MIN)       timeCol = COL_LIVE_GRN;
+    else                                     timeCol = COL_YELLOW;
+  }
+  tft.setTextColor(timeCol);
+  tft.setTextDatum(lgfx::textdatum::bottom_right);
+  tft.setFont(&amp;fonts::FreeSans9pt7b);
+  tft.drawString("min", tft.width() - 8, y + BOARD_ROW_H / 2 + 11);
+
+  char minBuf[4];
+  snprintf(minBuf, sizeof(minBuf), "%ld", minutes);
+  tft.setFont(&amp;fonts::FreeSansBold12pt7b);
+  const int numRightX = tft.width() - 42;
+  tft.drawString(minBuf, numRightX, y + BOARD_ROW_H / 2 + 12);
+
+  if (d.isRealtime) {
+    drawLiveWaves(tft, numRightX - tft.textWidth(minBuf) - 2,
+                  y + BOARD_ROW_H / 2 - 2, timeCol);
+  }
+  tft.setTextDatum(lgfx::textdatum::top_left);
+}
+
+} // namespace
+
+static bool lastAlertEnabled = true; // Buzzer-Icon nur bei Aenderung neu zeichnen
+
+void renderBoardPage(const AppContext&amp; ctx) {
+  lgfx::LGFXBase&amp; tft = displayPanel();
+  const time_t now = time(nullptr);
+  char clock[6] = "";
+  strftime(clock, sizeof(clock), "%H:%M", localtime(&amp;now));
+
+  // 1) Vollbild + statische Header-Elemente nur beim ersten Betreten
+  if (!boardDrawnOnce) {
+    tft.fillScreen(COL_DFI_BG);
+    tft.fillRect(0, 0, tft.width(), HEADER_H, HEADER_BG);
+    drawWifiIcon(tft, 8, 4, HEADER_BG);
+    boardDrawnOnce = true;
+    lastAlertEnabled = !ctx.alertEnabled; // erzwingt einmaliges Buzzer-Icon
+  }
+
+  // 2) Buzzer-Icon nur neu zeichnen, wenn sich alertEnabled geaendert hat
+  if (ctx.alertEnabled != lastAlertEnabled) {
+    tft.fillRect(26, 2, 18, 18, HEADER_BG);
+    drawBuzzerIcon(tft, 28, 3, HEADER_BG, ctx.alertEnabled ? COL_WHITE : COL_GREY);
+    if (!ctx.alertEnabled) {
+      tft.fillTriangle(28, 16, 31, 16, 41, 4, COL_GREY);
+      tft.fillTriangle(28, 16, 38, 4, 41, 4, COL_GREY);
+    }
+    lastAlertEnabled = ctx.alertEnabled;
+  }
+
+  // Gruenen Fetch-Punkt im Header wieder entfernen
+  tft.fillCircle(FETCH_DOT_X, FETCH_DOT_Y, FETCH_DOT_R, HEADER_BG);
+
+  // 3) Uhrzeit aktualisieren (Hintergrundfarbe -&gt; kein fillRect noetig)
+  tft.setTextSize(2);
+  tft.setTextColor(COL_WHITE, HEADER_BG);
+  tft.setTextDatum(lgfx::textdatum::middle_right);
+  tft.drawString(clock, tft.width() - 8, HEADER_H / 2);
+  tft.setTextSize(1);
+
+  // 4) Abfahrts-Bereich: zeilenweise aktualisieren statt fillScreen
+  const std::vector&lt;Departure&gt;&amp; deps = efaDepartures();
+  if (deps.empty()) {
+    tft.fillRect(0, BOARD_ROW_Y0, tft.width(), tft.height() - BOARD_ROW_Y0, COL_DFI_BG);
+    tft.setTextDatum(lgfx::textdatum::middle_center);
+    tft.setFont(&amp;fonts::DejaVu18);
+    tft.setTextColor(COL_RED);
+    tft.drawString("Keine Abfahrten", tft.width() / 2, tft.height() / 2 + 10);
+    tft.setFont(&amp;fonts::Font0);
+    tft.setTextDatum(lgfx::textdatum::top_left);
     return;
   }
 
-  std::vector&lt;Departure&gt; deps;
-  if (efa.fetchDepartures(deps)) {                       // JSON geladen?
-    Serial.printf("Geladen: %d Abfahrten\n", (int)deps.size());
-    for (const Departure&amp; d : deps) {                    // gefilterte Zeilen
-      Serial.printf("  [%s] Linie %s -&gt; %s (%s)\n",
-                    d.stationCode.c_str(), d.line.c_str(),
-                    d.destination.c_str(), d.platform.c_str());
+  const uint8_t count = deps.size() &gt; MAX_DEPARTURES ? MAX_DEPARTURES : deps.size();
+  tft.setTextDatum(lgfx::textdatum::top_left);
+
+  for (uint8_t i = 0; i &lt; MAX_DEPARTURES; ++i) {
+    const int y = BOARD_ROW_Y0 + i * BOARD_ROW_H;
+    tft.fillRect(0, y, tft.width(), BOARD_ROW_H, COL_DFI_BG);
+    if (i &lt; MAX_DEPARTURES - 1) {
+      tft.drawFastHLine(0, y + BOARD_ROW_H - 1, tft.width(), COL_DFI_DIVIDER);
     }
-  } else {
-    Serial.println("Fehler: " + efa.lastError());
+    if (i &lt; count) drawBoardRow(tft, deps[i], now, y);
   }
-  delay(FETCH_INTERVAL_MS);
+
+  tft.setFont(&amp;fonts::Font0);
+  tft.setTextDatum(lgfx::textdatum::top_left);
+}
+
+void displaySetFetching(bool active) {
+  // Gruener Punkt im Header waehrend des Fetches (nur wenn das Board
+  // ueberhaupt gezeichnet ist)
+  if (!boardDrawnOnce) return;
+
+  lgfx::LGFXBase&amp; tft = displayPanel();
+  if (active) {
+    tft.fillCircle(FETCH_DOT_X, FETCH_DOT_Y, FETCH_DOT_R, COL_GREEN);
+  } else {
+    tft.fillCircle(FETCH_DOT_X, FETCH_DOT_Y, FETCH_DOT_R, HEADER_BG);
+  }
+}</code></pre>
+    </details>
+  </li>
+
+  <li class="build-step">
+    <h3><code>display_manager.cpp</code> ergänzen: die Seiten-Weiche</h3>
+    <p>Zwei Ergänzungen (das war in T05 angekündigt):</p>
+    <pre><code>// oben, neben den anderen Includes:
+#include "display_pages.h" // Seiten-Renderer + Redraw-Marker
+
+// neu, nach displayShowStatus():
+void displayRenderActivePage(const AppContext&amp; ctx) {
+  checklistDrawnOnce = false;
+  if (ctx.currentPage != UiPage::MAIN_BOARD) boardDrawnOnce = false;
+  switch (ctx.currentPage) {
+    case UiPage::MAIN_BOARD:
+    default:
+      renderBoardPage(ctx);
+      break;
+  }
+  // Die Menue-/Info-Faelle (SETTINGS_MENU/PARAM_EDIT/FIRMWARE_INFO/
+  // SOFTWARE_INFO) kommen mit ui_controller + menu_item dazu (T08) -
+  // die Referenz schaltet dort auf renderMenuPage/renderParamEditorPage/
+  // renderFirmwarePage/renderSoftwareInfoPage.
+}</code></pre>
+  </li>
+
+  <li class="build-step">
+    <h3>Test in <code>src/main.cpp</code> - Abfahrten auf dem Display</h3>
+    <pre><code>#include &lt;Arduino.h&gt;
+#include "types.h"
+#include "gpio.h"
+#include "audio.h"
+#include "display_manager.h"
+#include "net_manager.h"
+#include "efa_client.h"
+
+AppContext ctx;   // currentPage steht auf MAIN_BOARD (Default)
+ErrorCode  error = NO_ERR;
+
+bool fetchAndRender() {
+  audioPauseTone();                          // blockierende Phase: Ton aus
+  if (ctx.currentPage == UiPage::MAIN_BOARD) displaySetFetching(true);
+
+  if (efaFetchDepartures()) {
+    error &amp;= ~EFA_ERR;                       // frischer Stand: alten Fehler entwerten
+    displaySetFetching(false);
+    displayApplyBrightness(readLdrRaw(), ctx.brightnessFactor);
+    displayRenderActivePage(ctx);
+    return true;
+  }
+  displaySetFetching(false);
+  error |= EFA_ERR;
+  return false;
+}
+
+void setup() {
+  Serial.begin(115200);
+  gpioInit();
+  timersInit();
+  audioInit();
+  displayInit();
+
+  displayShowStatus("WLAN", "verbinde...");
+  IPAddress ip;
+  if (wifiConnect(WIFI_CONNECT_TIMEOUT_S * 1000, &amp;ip) &amp;&amp; timeSync()) {
+    const String ipStr = ip.toString();
+    displayShowStatus("WLAN", ipStr.c_str());
+  } else {
+    displayShowStatus("WLAN", "fehlgeschlagen");
+  }
+
+  fetchAndRender();  // erster Abruf direkt nach dem Verbinden
+}
+
+void loop() {
+  audioUpdate();
+  displayApplyBrightness(readLdrRaw(), ctx.brightnessFactor);
+
+  if (takeFetchDueFlag()) {  // alle 40 s (Ticker-Flag aus gpio)
+    fetchAndRender();
+  }
+  delay(10);
 }</code></pre>
     <div class="step-tip">
-      <strong>Bestanden, wenn …</strong> „Geladen: n Abfahrten“ erscheint und
-      nur die gefilterten Linien (z. B. Linie 74 Richtung Bernhausen/Degerloch)
-      aufgelistet werden.
+      <strong>Bestanden, wenn …</strong> Startbildschirm → WLAN-Status mit IP →
+      das Abfahrts-Board mit echten Abfahrten erscheint (Uhrzeit oben rechts,
+      grüner Punkt während des Fetches, Minuten in Gelb/Grün/Orange/Rot je
+      nach Echtzeit-Lage), Aktualisierung alle 40 s.
     </div>
     <div class="step-media">
-      <img src="assets/T-06-step-09-abfahrten.jpg"
-           alt="Geladene Abfahrten im Seriell-Monitor"
+      <img src="assets/T-06-step-09-board.jpg"
+           alt="Abfahrts-Board mit echten EFA-Daten"
            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
       <div class="media-placeholder">
         <span class="placeholder-icon">🚏</span>
-        <strong>Bild folgt - „Geladen: n Abfahrten“</strong>
-        <small>docs/assets/T-06-step-09-abfahrten.jpg</small>
+        <strong>Bild folgt - Live-Board mit echten Abfahrten</strong>
+        <small>docs/assets/T-06-step-09-board.jpg</small>
       </div>
     </div>
   </li>
@@ -393,14 +811,15 @@ void loop() {
     <h3>Commit &amp; Tag</h3>
     <p>Den Zwischenstand sichern:</p>
     <pre><code>git add -A
-git commit -m "t06: EFA - secrets, Stopfinder, JSON-Fetch, Filter"
-git tag T06_01
+git commit -m "tutorial: EFA - net_manager, efa_client (Referenz), Abfahrts-Board"
+git tag T05_01
 git push
 git push --tags</code></pre>
     <div class="step-tip">
-      Der Tag <code>T06_01</code> markiert den fertigen Zwischenstand dieses
-      Moduls. Konvention <code>TXX_YY</code>: <code>XX</code> = Modul-Nummer
-      (hier T06), <code>YY</code> = laufende Nummer innerhalb des Moduls.
+      Der Tag <code>T05_01</code> markiert den fertigen Zwischenstand dieses
+      Moduls. Konvention <code>TXX_YY</code>: <code>XX</code> =
+      Schritt-Nummer im Tutorial (hier Schritt 5 → <code>T05_01</code>),
+      <code>YY</code> = laufende Nummer innerhalb des Schritts.
     </div>
     <p>
       Anstelle der Befehle kannst du auch in VS Code über die
@@ -416,11 +835,12 @@ git push --tags</code></pre>
   <ul>
     <li><code>secrets.h</code> ist aus der Vorlage erstellt, WLAN eingetragen, <strong>nicht committet</strong>,</li>
     <li>ArduinoJson ist in <code>platformio.ini</code> ergänzt,</li>
-    <li>das WLAN-Modul <code>net_manager.h/.cpp</code> ist angelegt und verbindet („WLAN verbunden: …“),</li>
-    <li>die Haltestellen-ID ist per PowerShell ermittelt und in <code>config.h</code> eingetragen,</li>
-    <li>die Systemzeit ist per NTP synchronisiert („Systemzeit: …“),</li>
-    <li>JSON wird geladen („Geladen: n Abfahrten“) und gefilterte Zeilen erscheinen,</li>
-    <li>Commit + Tag <code>T06_01</code> sind gesetzt und gepusht.</li>
+    <li><code>net_manager</code> ist angelegt; WLAN verbindet, die NTP-Zeit stimmt,</li>
+    <li>die Haltestellen-IDs sind per PowerShell ermittelt, <code>STATIONS[]</code> ist in <code>config.h</code> gefüllt,</li>
+    <li><code>efa_client</code> ist aus der Referenz übernommen; die Abfahrten erscheinen,</li>
+    <li><code>display_page_board.cpp</code> rendert das Board mit Echtzeit-Färbung,</li>
+    <li>das Board aktualisiert sich alle 40 s (grüner Fetch-Punkt sichtbar),</li>
+    <li>Commit + Tag <code>T05_01</code> sind gesetzt und gepusht.</li>
   </ul>
   <p class="lead">
     Hake das Modul unten als erledigt ab und weiter geht’s mit
