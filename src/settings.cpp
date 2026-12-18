@@ -20,7 +20,7 @@ struct PersistedSettings {
   int16_t  alertOffsetMin;    // 0 .. 60 min
   uint8_t  alertEnabled;      // 0 oder 1
   uint8_t  standbyTimeoutMin; // 1 .. 60 min
-  uint8_t  volume;            // 0 .. 100 %
+  uint8_t  volume;            // 0 .. AUDIO_VOLUME_MAX (aeltere Stände bis 100 werden beim Laden geklemmt)
   uint32_t checksum;
 };
 
@@ -38,6 +38,8 @@ bool isValid(const PersistedSettings& s) {
   if (isnan(s.brightnessFactor) || s.brightnessFactor < 0.0f || s.brightnessFactor > 1.0f) return false;
   if (s.alertOffsetMin < 0 || s.alertOffsetMin > 60) return false;
   if (s.standbyTimeoutMin < 1 || s.standbyTimeoutMin > 60) return false;
+  // Bis 100 tolerant: als v4 gespeicherte Stände durften bis 100 % gehen;
+  // hoehere Werte werden beim Laden auf AUDIO_VOLUME_MAX geklemmt
   if (s.volume > 100) return false;
   if (s.checksum != calcChecksum(s)) return false;
   return true;
@@ -90,7 +92,8 @@ bool settingsInit() {
   }
 
   ctx.brightnessFactor   = stored.brightnessFactor;
-  ctx.volume             = stored.volume;
+  ctx.volume             = stored.volume > AUDIO_VOLUME_MAX ? AUDIO_VOLUME_MAX
+                                                            : stored.volume;
   ctx.alertOffsetMin     = stored.alertOffsetMin;
   ctx.alertEnabled       = (stored.alertEnabled != 0);
   ctx.standbyTimeoutMin  = stored.standbyTimeoutMin;
@@ -109,7 +112,7 @@ void settingsSave(const AppContext& srcCtx) {
   out.alertOffsetMin    = constrain(srcCtx.alertOffsetMin, 0, 60);
   out.alertEnabled      = srcCtx.alertEnabled ? 1 : 0;
   out.standbyTimeoutMin = constrain(srcCtx.standbyTimeoutMin, 1, 60);
-  out.volume            = constrain(srcCtx.volume, 0, 100);
+  out.volume            = constrain(srcCtx.volume, 0, AUDIO_VOLUME_MAX);
   out.checksum          = calcChecksum(out);
 
   // Atomares Schreiben via Temp-Datei schützt vor Datenverlust bei Stromausfall

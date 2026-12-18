@@ -218,7 +218,7 @@ static void adjustCurrentParameter(MenuItem param, AppContext& ctx) {
             break;
 
         case MenuItem::VOLUME:
-            ctx.volume = (ctx.volume >= 100) ? 0 : ctx.volume + 10;
+            ctx.volume = (ctx.volume >= AUDIO_VOLUME_MAX) ? 0 : ctx.volume + 5;
             break;
 
         case MenuItem::STANDBY_TIMEOUT:

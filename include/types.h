@@ -56,6 +56,11 @@ enum SoundId {
   SOUND_START  // Start-Melodie beim ersten IDLE-Betreten (Level 4)
 };
 
+// Buzzer-Lautstaerke in % Duty: ueber ~50 % klingt der Piezo nicht lauter,
+// deshalb deckelt die UI dort (statt Werte anzubieten, die keinen Effekt
+// haben - audio startTone clamp't zusaetzlich)
+constexpr uint8_t AUDIO_VOLUME_MAX = 50;
+
 // =====================================================================
 // UI-SEITEN & BUTTON-GESTEN (Anwendungs-Ebene im IDLE-State)
 // =====================================================================
@@ -97,7 +102,7 @@ struct AppContext {
   bool     refreshRequested  = false;  // SHORT auf Board -> main: FETCH_DISPLAY
 
   float    brightnessFactor  = 1.00f;  // 0.00 .. 1.00 (Schritt +0.10, Wrap)
-  uint8_t  volume            = 50;     // 0 .. 100 % Buzzer-Lautstaerke (Schritt +10)
+  uint8_t  volume            = 50;     // 0 .. AUDIO_VOLUME_MAX Buzzer-Lautstaerke (Schritt +5)
   uint8_t  alertOffsetMin    = 4;      // 0 .. 60 min (Schritt +1, Wrap)
   uint8_t  standbyTimeoutMin = 5;      // 1 .. 60 min Inaktivitaet bis LIGHT_SLEEP
   uint32_t lastInteractionMs = 0;      // fuer UI-/Sleep-Timeouts (nur echte Gesten)

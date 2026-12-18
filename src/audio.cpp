@@ -219,7 +219,7 @@ static void startTone(uint16_t frequency) {
     // Lautstaerke) pro Pin einstellbar; analogWriteFreq waere global und
     // wuerde das Backlight-PWM (PIN_BL) mitverstellen. Lautstaerke = Duty
     // aus ctx.volume (0..100 %, Menue-Parameter).
-    const int vol = constrain(static_cast<int>(ctx.volume), 0, 50);
+    const int vol = constrain(static_cast<int>(ctx.volume), 0, AUDIO_VOLUME_MAX);
     if (vol == 0) {
         stopTone();
         return;
