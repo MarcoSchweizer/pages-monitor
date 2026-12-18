@@ -84,6 +84,19 @@ body {
   position: relative;
 }
 
+/* Hover-Bridge: ueberbrueckt den 8px-Abstand zwischen Trigger und Menue,
+   damit das Menue beim Ueberqueren der Luecke nicht sofort schliesst.
+   Breite = Menue-Breite (240px), damit der Cursor auch diagonal zum
+   linken Menue-Rand laufen kann, ohne den Hover-Bereich zu verlassen. */
+.dropdown::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 100%;
+  width: 240px;
+  height: 8px;
+}
+
 .dropdown-menu {
   display: none;
   position: absolute;

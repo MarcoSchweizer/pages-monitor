@@ -1,10 +1,12 @@
 <h2>Display zum Laufen bringen (LovyanGFX)</h2>
 <p class="lead">
   Jetzt bekommt das Kit ein Gesicht: Du bindest LovyanGFX ein, baust das
-  echte <code>display_manager</code>-Modul (Panel-Init, Backlight-Dimming,
-  Boot-Checkliste, Fehlerbild), zeichnest die vektorbasierten Symbole aus
-  <code>display_figures</code> und siehst zum Schluss ein statisches
-  Mini-Board auf dem 1,9″-Panel. Auch dieses Modul bleibt 1:1 in der Firmware.
+  echte <code>display_manager</code>-Modul als Fassade - zuerst den Header
+  (Bauplan), dann die Implementierung in vier Baukästen mit je einem
+  Sofort-Test. Danach zeichnest du die vektorbasierten Symbole
+  (<code>display_figures</code> - mit Brainstorming) und siehst zum Schluss
+  ein statisches Mini-Board und eine Vorschau der Einstellungen-Seite auf
+  dem 1,9″-Panel. Auch dieses Modul bleibt 1:1 in der Firmware.
 </p>
 
 <div class="two-col-cards">
@@ -22,12 +24,25 @@
     <ul>
       <li><code>platformio.ini</code> - LovyanGFX einbinden</li>
       <li><code>include/config.h</code> - Display-Pins &amp; Panel-Geometrie</li>
-      <li><code>include/types.h</code> - Teil 2: Fehler-Bitmaske + Checkliste</li>
-      <li><code>display_manager.h/.cpp</code> - Display-Fassade</li>
+      <li><code>include/types.h</code> - Teil 2: Fehler-Bitmaske, Checkliste + <code>AppContext</code> (brightnessFactor)</li>
+      <li><code>display_manager.h/.cpp</code> - Display-Fassade (Header + 4 Baukästen)</li>
       <li><code>display_figures.h/.cpp</code> - vektorbasierte Symbole</li>
       <li><code>src/main.cpp</code> - Checkliste, Dimmen, Mini-Board</li>
     </ul>
   </div>
+</div>
+
+<div class="info-box">
+  <h3>Bauplan dieser Etappe</h3>
+  <ul class="check-list">
+    <li><strong>Schritt 1-3:</strong> Fundament - LovyanGFX einbinden, Display-Pins in <code>config.h</code>, Typen in <code>types.h</code></li>
+    <li><strong>Schritt 4:</strong> Der Bauplan: <code>display_manager.h</code> als eigener Task - Palette + Schnittstelle, Funktion für Funktion</li>
+    <li><strong>Schritt 5-8:</strong> <code>display_manager.cpp</code> in vier Baukästen - Panel &amp; Splash &rarr; Backlight/Dimmen &rarr; Checkliste &rarr; Status/Fehlerbild. Nach jedem Baukasten ein Test im Monitor bzw. auf dem Panel.</li>
+    <li><strong>Schritt 9:</strong> Vergleichsstand: komplettes <code>display_manager.cpp</code></li>
+    <li><strong>Schritt 10:</strong> Symbole <code>display_figures</code> - erst Brainstorming, dann ein Icon selbst, Rest aus der Referenz</li>
+    <li><strong>Schritt 11-13:</strong> Gesamttest-main + zwei Boni (statisches Mini-Board, statische Einstellungen-Seite als Vorschau auf Schritt 7)</li>
+    <li><strong>Schritt 14:</strong> Commit &amp; Tag</li>
+  </ul>
 </div>
 
 <hr class="divider" />
@@ -36,9 +51,18 @@
 
 <ol class="build-steps">
 
+  <!-- ================= 4.1 LovyanGFX ================= -->
   <li class="build-step">
     <h3>LovyanGFX in <code>platformio.ini</code> einbinden</h3>
-    <p>Die Bibliothek zu <code>lib_deps</code> hinzufügen:</p>
+    <p>
+      <strong>Rahmen.</strong> Für den ST7789 nutzen wir LovyanGFX - dieselbe
+      Bibliothek wie die Referenz-Firmware. Sie bringt den SPI-Treiber,
+      Fonts und Zeichnen-Primitive mit.
+    </p>
+    <p>
+      <strong>Aufgabe.</strong> Ergänze die Bibliothek in
+      <code>platformio.ini</code> unter <code>lib_deps</code>:
+    </p>
     <pre><code>[env:esp8266]
 platform = espressif8266
 board = nodemcuv2
@@ -52,13 +76,24 @@ lib_deps =
       Fonts, Sprites und Software-Dimming - die Referenz-Firmware nutzt
       dieselbe Bibliothek.
     </div>
+    <div class="step-tip">
+      <strong>Check:</strong> <code>pio run</code> lädt die Bibliothek beim
+      ersten Mal herunter und baut weiterhin durch.
+    </div>
   </li>
 
+  <!-- ================= 4.2 config.h ================= -->
   <li class="build-step">
     <h3>Display-Abschnitt in <code>config.h</code> ergänzen</h3>
     <p>
-      CS/DC/BL kennst du aus T03 - hier kommen SPI, Reset und die
-      Panel-Geometrie dazu (Werte wie in der Referenz):
+      <strong>Rahmen.</strong> CS/DC/BL kennst du aus T03 - hier kommen SPI,
+      Reset und die Panel-Geometrie dazu. Alle Hardware-Werte landen in
+      <code>config.h</code>, damit im Modul-Code keine Magic Numbers stehen.
+    </p>
+    <p>
+      <strong>Aufgabe.</strong> Trage zunächst selbst die fünf fehlenden
+      GPIO-Nummern ein (<code>__</code>-Platzhalter), bevor du die Lösung
+      aufklappst - die Werte stehen im Verdrahtungsplan aus T01:
     </p>
     <pre><code>// ===== Display (ST7789 170x320, SPI) =====
 // SPI-Bus (HW-SPI, fest)
@@ -96,13 +131,24 @@ constexpr int TFT_ROTATION   = 1; // Querformat</code></pre>
         <tr><td><code>PIN_BL</code></td><td><code>5</code></td><td><code>D1</code> - PWM-fähig (echtes Dimmen per <code>analogWrite</code>)</td></tr>
       </table>
     </details>
+    <div class="step-tip">
+      <strong>Check:</strong> <code>pio run</code> läuft weiterhin durch - der
+      Abschnitt wird erst ab Baukasten 1 benutzt.
+    </div>
   </li>
 
+  <!-- ================= 4.3 types.h ================= -->
   <li class="build-step">
     <h3><code>types.h</code> ergänzen (Teil 2): Fehler-Bitmaske &amp; Checkliste</h3>
     <p>
-      Das Display zeigt Fehler als Bitmaske und die Boot-Prüfung als
-      Checkliste - die zugehörigen Typen leben in <code>types.h</code>:
+      <strong>Rahmen.</strong> Das Display zeigt Fehler als Bitmaske und die
+      Boot-Prüfung als Checkliste - die zugehörigen Typen leben in
+      <code>types.h</code>.
+    </p>
+    <p>
+      <strong>Aufgabe.</strong> Ergänze in <code>include/types.h</code> die
+      <code>ErrorCode</code>-Bitmaske, den <code>CheckState</code> und
+      <code>CheckItem</code>:
     </p>
     <pre><code>// =====================================================================
 // BITMASKEN FÜR SYSTEMFEHLER (mehrere Fehler gleichzeitig kombinierbar)
@@ -139,16 +185,49 @@ struct CheckItem {
       Die Bitmaske ermöglicht <strong>mehrere Fehler gleichzeitig</strong>:
       <code>error |= WIFI_ERR</code> setzt ein Bit,
       <code>error &amp;= ~WIFI_ERR</code> entwertet es wieder - das Fehlerbild
-      (unten) zeigt pro gesetztem Bit eine Zeile.
+      (Baukasten 4) zeigt pro gesetztem Bit eine Zeile.
+    </div>
+    <p>
+      Und der <code>AppContext</code> aus Teil 1c wächst: Das Dimmen in
+      Baukasten 2 braucht den Nutzer-Faktor, mit dem du die Helligkeit später
+      im Menü verstellst (Schrittweite +0,10). Ersetze die struct-Definition
+      (und ihren Wachstums-Kommentar) in <code>types.h</code> durch:
+    </p>
+    <pre><code>// =====================================================================
+// LAUFZEIT-KONTEXT (der eine shared State zwischen den Modulen)
+// =====================================================================
+struct AppContext {
+  uint8_t volume = 50;              // 0 .. AUDIO_VOLUME_MAX (Schritt +5)
+  float   brightnessFactor = 1.00f; // 0.00 .. 1.00 (Schritt +0.10 im Menue)
+};
+
+// Dieses Struct waechst weiter: currentPage &amp; alertEnabled kommen mit
+// dem UI (Schritt 5).</code></pre>
+    <div class="step-tip">
+      <strong>Warum schon hier?</strong> <code>displayApplyBrightness(readLdrRaw(),
+      ctx.brightnessFactor)</code> im Test von Baukasten 2 liest den Faktor
+      aus dem Kontext - so bleibt die Helligkeits-Einstellung an einem Ort,
+      sobald sie im Menü verstellbar wird (Schritt 7).
+    </div>
+    <div class="step-tip">
+      <strong>Check:</strong> <code>pio run</code> läuft durch. Die Typen
+      werden ab Baukasten 1 benutzt.
     </div>
   </li>
 
+  <!-- ================= 4.4 Header ================= -->
   <li class="build-step">
-    <h3>Display-Modul: <code>include/display_manager.h</code></h3>
+    <h3>Der Bauplan: <code>include/display_manager.h</code></h3>
     <p>
-      Die Palette (alle <code>COL_*</code>-Farben) und die Modul-Schnittstelle
-      - <code>main.cpp</code> ruft später nur noch diese Funktionen auf, ohne
-      etwas von LovyanGFX zu wissen:
+      <strong>Rahmen.</strong> Das Display-Modul ist eine <em>Fassade</em>:
+      <code>main.cpp</code> ruft später nur die Funktionen aus diesem Header
+      auf - ohne etwas von LovyanGFX, SPI oder Panel-Geometrie zu wissen.
+      Genau deshalb entwerfen wir den Header zuerst.
+    </p>
+    <p>
+      <strong>Aufgabe.</strong> Lege <code>include/display_manager.h</code> an
+      - das ist die vollständige Datei (schreib sie ab, lies die
+      Funktions-Tabelle darunter):
     </p>
     <pre><code>// display_manager.h
 #pragma once
@@ -192,16 +271,651 @@ void displayRenderChecklist(const char* title, const CheckItem* items,
 void displaySetFetching(bool active);                  // Fetch-Punkt im Header
 
 lgfx::LGFXBase&amp; displayPanel();                        // Zeichenfläche für display_figures</code></pre>
+    <p>Was die einzelnen Funktionen später tun - und wann wir sie bauen:</p>
+    <table class="clean-table">
+      <tr><th>Funktion</th><th>Aufgabe</th><th>Baukasten</th></tr>
+      <tr><td><code>displayInit()</code></td><td>SPI/Panel hochfahren, Rotation, Splash &bdquo;catch-it&ldquo;</td><td>1</td></tr>
+      <tr><td><code>displaySetPower()</code></td><td>Backlight komplett aus/ein (Standby in Schritt 7)</td><td>2</td></tr>
+      <tr><td><code>displayApplyBrightness()</code></td><td>LDR-Wert + Nutzer-Faktor &rarr; PWM-Duty (Dimmen)</td><td>2</td></tr>
+      <tr><td><code>displayRenderChecklist()</code></td><td>Boot-Checkliste mit Teil-Redraw (kein Flackern)</td><td>3</td></tr>
+      <tr><td><code>displayShowStatus()</code></td><td>Lade-/Statusbild (Titel + Info-Zeile)</td><td>4</td></tr>
+      <tr><td><code>displayShowError()</code></td><td>Fehlerbild: eine Zeile pro gesetztem ErrorFlag</td><td>4</td></tr>
+      <tr><td><code>displayRenderActivePage()</code></td><td>Seiten-Weiche: Board/Menü/… (kommt mit T06)</td><td>Schritt 5</td></tr>
+      <tr><td><code>displaySetFetching()</code></td><td>Fetch-Punkt im Board-Header (kommt mit T06)</td><td>Schritt 5</td></tr>
+      <tr><td><code>displayPanel()</code></td><td>Zeichenfläche für <code>display_figures</code> &amp; Boni</td><td>direkt</td></tr>
+    </table>
+    <details class="spoiler">
+      <summary>💡 Hinweis</summary>
+      <p>
+        <strong>Warum <code>constexpr uint16_t</code> für die Farben?</strong>
+        Das Panel versteht Farben im RGB565-Format (16 Bit: 5 Rot, 6 Grün,
+        5 Blau). <code>0xF800</code> ist z. B. volles Rot. Eigenen Farben
+        erzeugst du mit <code>lgfx::color565(r, g, b)</code>.
+      </p>
+      <p>
+        <strong>Warum gibt <code>displayPanel()</code> eine Referenz
+        zurück?</strong> Damit <code>display_figures</code> und die Bonus-Seiten
+        auf dieselbe Zeichenfläche zeichnen können, ohne das Panel-Objekt
+        exportieren zu müssen - die Fassade bleibt die einzige
+        Schnittstelle.
+      </p>
+    </details>
+    <div class="step-tip">
+      <strong>Check:</strong> <code>pio run</code> läuft durch - der Header
+      wird noch von niemandem eingebunden, das ist okay.
+    </div>
   </li>
 
+  <!-- ================= 4.5 Baukasten 1 ================= -->
   <li class="build-step">
-    <h3><code>src/display_manager.cpp</code> - Panel, Backlight, Checkliste, Fehlerbild</h3>
+    <h3>Baukasten 1: Skelett + Panel + <code>displayInit()</code></h3>
     <p>
-      Die Implementierung - Panel-Klasse (alle Werte aus <code>config.h</code>),
-      Backlight-Rampe, Checkliste mit Teil-Redraw und Fehlerbild:
+      <strong>Rahmen.</strong> Jetzt kommt die Implementierung. Wir legen
+      <code>src/display_manager.cpp</code> als <strong>Skelett</strong> an:
+      alle Includes, die Panel-Klasse, die Zustandsvariablen und alle
+      Funktionen - erst mal leer. Dann füllen wir Baukasten für Baukasten.
+    </p>
+    <p>
+      <strong>Aufgabe.</strong> Lege die Datei mit diesem Skelett an (die
+      Panel-Klasse ist schon vollständig - sie braucht nur die Werte aus
+      <code>config.h</code>; die TODOs markieren, was du gleich füllst):
+    </p>
+    <pre><code>#include &lt;Arduino.h&gt;
+#define LGFX_USE_V1
+#include &lt;LovyanGFX.hpp&gt;
+#include "config.h"
+#include "display_manager.h"
+#include "display_figures.h"
+
+// =====================================================================
+// Display Manager (ST7789 170x320 via LovyanGFX) - Fassade des Moduls:
+// Panel-Init, Backlight/Dimmen, Boot-Checkliste, Fehlerbild. Die
+// Seiten-Renderer (Abfahrts-Board, Menü) folgen in Schritt 5.
+// =====================================================================
+
+// Panel-Konfiguration (ST7789 170x320) - Werte aus config.h
+class LGFX : public lgfx::LGFX_Device {
+  lgfx::Panel_ST7789 _panel;
+  lgfx::Bus_SPI      _bus;
+public:
+  LGFX() {
+    auto b = _bus.config();      // SPI-Bus
+    b.pin_sclk   = PIN_SCK;
+    b.pin_mosi   = PIN_MOSI;
+    b.pin_miso   = PIN_MISO;
+    b.pin_dc     = PIN_DC;
+    b.freq_write = TFT_SPI_FREQ;
+    _bus.config(b);
+    _panel.setBus(&amp;_bus);
+
+    auto p = _panel.config();    // Panel
+    p.pin_cs        = PIN_CS;
+    p.pin_rst       = PIN_RST;
+    p.memory_width  = TFT_MEM_WIDTH;
+    p.memory_height = TFT_MEM_HEIGHT;
+    p.panel_width   = TFT_WIDTH;
+    p.panel_height  = TFT_HEIGHT;
+    p.offset_x      = TFT_OFFSET_X;
+    p.offset_y      = TFT_OFFSET_Y;
+    p.invert        = TFT_INVERT;
+    p.rgb_order     = TFT_RGB_ORDER;
+    _panel.config(p);
+    setPanel(&amp;_panel);
+  }
+};
+LGFX tft;
+
+// Redraw-Marker der Seiten (Schritt 5; Definitionen stehen schon hier)
+bool    boardDrawnOnce = false;
+bool    menuDrawnOnce  = false;
+uint8_t lastScrollOff  = 0;
+uint8_t lastSelected   = 255;
+bool    fwDrawnOnce    = false;
+uint8_t lastFwCursor   = 255;
+
+// Checklisten-Zustand (Teil-Redraw der Boot-Pruefzeilen, Baukasten 3)
+static bool       checklistDrawnOnce  = false;
+static uint8_t    lastChecklistActive = 255;
+static uint8_t    lastChecklistCount  = 0;
+static CheckState lastChecklistStates[8]; // reicht fuer bis zu 8 Boot-Checks
+
+bool displayInit() {
+  // TODO(1a): Duty-Skala fixieren + Backlight an (Splash soll hell sein)
+  // TODO(1b): Panel initialisieren (tft.init(), GPIO12 freigeben, Rotation)
+  // TODO(1c): Startbildschirm "catch-it" zeichnen
+  return true;
+}
+
+// =====================================================================
+// Backlight &amp; Dimmen (PIN_BL/GPIO5: PWM via analogWrite)  [Baukasten 2]
+// =====================================================================
+static bool blPower    = true;       // displaySetPower-Zustand
+static int  wantedDuty = BL_PWM_MAX; // Ziel-Duty aus displayApplyBrightness
+
+static void blApply() {
+  // TODO(2a): gewuenschten Duty auf PIN_BL schreiben (0 wenn blPower aus)
+}
+
+void displaySetPower(bool powerOn) {
+  // TODO(2b): Zustand merken + anwenden (nur bei Aenderung)
+}
+
+void displayApplyBrightness(int ldrRaw, float factor) {
+  // TODO(2c): Rampe DARK..LIGHT -> Duty, mit factor skalieren,
+  //           nur bei Aenderung schreiben
+}
+
+// =====================================================================
+// Statusbilder  [Baukasten 4]
+// =====================================================================
+
+void displayShowStatus(const char* title, const char* sub) {
+  // TODO(4a): schwarzes Vollbild, Titel + optionale Info-Zeile mittig
+}
+
+// =====================================================================
+// Checklisten-Glyphen (Haken / X / Spinner / offener Kreis)  [Baukasten 3]
+// =====================================================================
+static void drawCheckGlyph(lgfx::LGFXBase&amp; g, int cx, int cy, CheckState state) {
+  // TODO(3a): PASS = gruenes Haken, FAIL = rotes X,
+  //           RUNNING = 4 CYAN-Bogen, PENDING = blauer Kreis
+}
+
+static void drawChecklistRow(const CheckItem&amp; item, uint8_t i, bool active) {
+  // TODO(3b): Zeile loeschen, Glyph + Label zeichnen (aktiv = COL_HIGHLIGHT)
+}
+
+void displayRenderChecklist(const char* title, const CheckItem* items,
+                            uint8_t count, uint8_t activeIndex) {
+  // TODO(3c): erstes Mal Vollbild, danach nur geaenderte Zeilen
+}
+
+void displayShowError(ErrorCode error) {
+  // TODO(4b): eine Zeile pro gesetztem Flag, Hinweis "Press button to restart"
+}
+
+lgfx::LGFXBase&amp; displayPanel() { return tft; }</code></pre>
+    <p>
+      <strong>Dein erster Füll-Auftrag:</strong> <code>displayInit()</code>
+      (die TODOs 1a&ndash;1c). Sie soll die Duty-Skala fixieren, das Backlight
+      anmachen, das Panel initialisieren und den Splash zeigen.
     </p>
     <details class="spoiler">
+      <summary>💡 Hinweis</summary>
+      <p>
+        <strong>Zu 1a:</strong> <code>analogWriteRange(BL_PWM_MAX)</code>
+        fixiert die Duty-Skala (der Arduino-Core-Default ist plattformabhängig)
+        und <code>analogWrite(PIN_BL, BL_PWM_MAX)</code> setzt das Backlight
+        auf voll - der Splash soll ja hell sein.
+      </p>
+      <p>
+        <strong>Zu 1b:</strong> <code>tft.init()</code> fährt SPI + Panel hoch.
+        Danach gibst du GPIO12 wieder als normalen GPIO frei (es ist der
+        HW-MISO, den wir nicht benutzen - <code>pinMode(PIN_GPIO12_FREE,
+        OUTPUT)</code>) und setzt die Rotation aus <code>config.h</code>.
+      </p>
+      <p>
+        <strong>Zu 1c:</strong> Schwarzes Vollbild, weiße Schrift, Textgröße 2,
+        Ausrichtung <code>middle_center</code>, dann
+        <code>drawString("catch-it", tft.width() / 2, tft.height() / 2)</code>.
+        Vergiss nicht, am Ende <code>checklistDrawnOnce = false;</code> zu
+        setzen (Baukasten 3 nutzt den Marker).
+      </p>
+    </details>
+    <details class="spoiler">
       <summary>🔍 Lösung</summary>
+<pre><code>bool displayInit() {
+  analogWriteRange(BL_PWM_MAX);       // Duty-Skala fixieren (core-abhaengiger Default)
+  analogWrite(PIN_BL, BL_PWM_MAX);    // Backlight an (Splash hell)
+
+  tft.init();
+  pinMode(PIN_GPIO12_FREE, OUTPUT);   // GPIO12 nach SPI-Init freigeben (HW-MISO)
+  tft.setRotation(TFT_ROTATION);
+
+  // Startbildschirm (wird vom ersten Render ueberschrieben)
+  tft.fillScreen(COL_BLACK);
+  tft.setTextColor(COL_WHITE);
+  tft.setTextDatum(lgfx::textdatum::middle_center);
+  tft.setTextSize(2);
+  tft.drawString("catch-it", tft.width() / 2, tft.height() / 2);
+
+  checklistDrawnOnce = false;
+  return true;
+}</code></pre>
+    </details>
+    <p><strong>Sofort-Test</strong> - neues <code>src/main.cpp</code>:</p>
+    <pre><code>#include &lt;Arduino.h&gt;
+#include "display_manager.h"
+
+void setup() {
+  Serial.begin(115200);
+  displayInit();
+}
+
+void loop() { delay(100); }</code></pre>
+    <div class="step-tip">
+      <strong>Check:</strong> Auf dem Panel erscheint
+      &bdquo;catch-it&ldquo; mittig, hell. Wenn das Display schwarz bleibt:
+      Verdrahtung prüfen (CS/DC/BL) und ob <code>PIN_BL</code> wirklich auf
+      D1 liegt.
+    </div>
+  </li>
+
+  <!-- ================= 4.6 Baukasten 2 ================= -->
+  <li class="build-step">
+    <h3>Baukasten 2: Backlight &amp; Dimmen</h3>
+    <p>
+      <strong>Rahmen.</strong> Das Backlight hängt an <code>PIN_BL</code>
+      (GPIO5, PWM-fähig) - deshalb können wir <em>stufenlos</em> dimmen statt
+      nur an/aus. Die Helligkeit folgt dem LDR: dunkle Umgebung &rarr; dunkles
+      Display. Damit es an der Schwelle nicht flackert, dimmen wir über eine
+      <em>Rampe</em> zwischen zwei Schwellen statt mit einer harten Kante.
+    </p>
+    <p>
+      <strong>Aufgabe.</strong> Fülle im Skelett die TODOs 2a&ndash;2c:
+      <code>blApply()</code> schreibt den Ziel-Duty auf den Pin,
+      <code>displaySetPower()</code> merkt sich an/aus (für den Standby in
+      Schritt 7), und <code>displayApplyBrightness()</code> rechnet LDR-Wert +
+      Nutzer-Faktor in den Duty um.
+    </p>
+    <details class="spoiler">
+      <summary>💡 Hinweis zu 2a + 2b</summary>
+      <p>
+        <code>blApply()</code> ist der einzige Ort, der
+        <code>analogWrite(PIN_BL, &hellip;)</code> aufruft: Duty =
+        <code>wantedDuty</code>, außer <code>blPower</code> ist
+        <code>false</code> - dann 0.
+      </p>
+      <p>
+        <code>displaySetPower()</code> hat einen <em>Guard</em>: Wenn sich der
+        Zustand nicht ändert, sofort zurückkehren (<code>return</code>).
+        Sonst wird jede Loop-Iteration neu geschrieben - unnötig.
+      </p>
+    </details>
+    <details class="spoiler">
+      <summary>🔍 Lösung 2a + 2b</summary>
+<pre><code>static void blApply() { analogWrite(PIN_BL, blPower ? wantedDuty : 0); }
+
+void displaySetPower(bool powerOn) {
+  if (blPower == powerOn) return;
+  blPower = powerOn;
+  blApply();
+}</code></pre>
+    </details>
+    <details class="spoiler">
+      <summary>💡 Hinweis zu 2c (die Rampe)</summary>
+      <p>
+        Drei Bereiche: <code>ldrRaw &gt;= LDR_LIGHT_THRESHOLD</code> &rarr;
+        voll (<code>BL_PWM_MAX</code>); <code>ldrRaw &lt;=
+        LDR_DARK_THRESHOLD</code> &rarr; aus (0); dazwischen linear
+        hochskalieren:
+        <code>(ldrRaw - LDR_DARK_THRESHOLD) * BL_PWM_MAX /
+        (LDR_LIGHT_THRESHOLD - LDR_DARK_THRESHOLD)</code>.
+      </p>
+      <p>
+        Danach das Ergebnis mit <code>factor</code> multiplizieren (Typ:
+        <code>static_cast&lt;int&gt;</code>) - und nur schreiben, wenn der
+        Duty sich gegenüber <code>wantedDuty</code> geändert hat.
+      </p>
+    </details>
+    <details class="spoiler">
+      <summary>🔍 Lösung 2c</summary>
+<pre><code>void displayApplyBrightness(int ldrRaw, float factor) {
+  // Sanfte Rampe: unter DARK aus, oberhalb LIGHT voll, dazwischen linear.
+  // Der Nutzer-Faktor skaliert das Ergebnis (0.0 = aus, 1.0 = volle Rampe).
+  int duty = 0;
+  if (ldrRaw &gt;= LDR_LIGHT_THRESHOLD) {
+    duty = BL_PWM_MAX;
+  } else if (ldrRaw &gt; LDR_DARK_THRESHOLD) {
+    duty = (ldrRaw - LDR_DARK_THRESHOLD) * BL_PWM_MAX /
+           (LDR_LIGHT_THRESHOLD - LDR_DARK_THRESHOLD);
+  }
+  duty = static_cast&lt;int&gt;(duty * factor);
+
+  if (duty != wantedDuty) {  // nur bei Aenderung schreiben (jede Loop-Iteration)
+    wantedDuty = duty;
+    blApply();
+  }
+}</code></pre>
+    </details>
+    <p><strong>Sofort-Test</strong> - <code>src/main.cpp</code> erweitern:</p>
+    <pre><code>#include &lt;Arduino.h&gt;
+#include "types.h"
+#include "gpio.h"
+#include "display_manager.h"
+
+AppContext ctx;   // brightnessFactor steuert das Dimmen mit
+
+void setup() {
+  Serial.begin(115200);
+  gpioInit();
+  displayInit();
+}
+
+void loop() {
+  // LDR-Wert + Nutzer-Faktor -&gt; PWM-Duty (Hand auf den LDR halten)
+  displayApplyBrightness(readLdrRaw(), ctx.brightnessFactor);
+  delay(20);
+}</code></pre>
+    <div class="step-tip">
+      <strong>Check:</strong> Hand auf den LDR &rarr; das Display dunkelt
+      ab; Licht drauf &rarr; hell. Probiere auch
+      <code>ctx.brightnessFactor = 0.5f;</code> im <code>setup()</code> - die
+      Helligkeit halbiert sich (der Nutzer-Faktor aus Schritt 7).
+    </div>
+  </li>
+
+  <!-- ================= 4.7 Baukasten 3 ================= -->
+  <li class="build-step">
+    <h3>Baukasten 3: Boot-Checkliste mit Teil-Redraw</h3>
+    <p>
+      <strong>Rahmen.</strong> Die Boot-Prüfung zeigt später jede
+      Hardware-Prüfung als Zeile mit Symbol: offener Kreis (offen),
+      gestrichelter Kreis (läuft), Haken (bestanden), X (Fehler). Damit das
+      nicht flackert, zeichnet die Funktion beim <em>ersten</em> Aufruf das
+      komplette Bild - und danach nur noch Zeilen, die sich geändert haben
+      (<em>Teil-Redraw</em>).
+    </p>
+    <p>
+      <strong>Aufgabe.</strong> Fülle die TODOs 3a&ndash;3c:
+      <code>drawCheckGlyph()</code> (die vier Symbole),
+      <code>drawChecklistRow()</code> (eine Zeile) und
+      <code>displayRenderChecklist()</code> (das Teil-Redraw-Handling).
+    </p>
+    <details class="spoiler">
+      <summary>💡 Hinweis zu 3a + 3b (die Zeichen-Helfer)</summary>
+      <p>
+        <strong>Zu 3a</strong> - ein <code>switch</code> über
+        <code>state</code>: PASS = gefüllter grüner Kreis + zwei weiße
+        Linienpaare als Haken; FAIL = roter Kreis + zwei X-Linienpaare;
+        RUNNING = vier CYAN-Bögen via <code>drawArc(cx, cy, 6, 5, a + 10,
+        a + 70, &hellip;)</code> mit <code>a</code> in 90°-Schritten;
+        PENDING = nur blauer Kreis.
+      </p>
+      <p>
+        <strong>Zu 3b:</strong> Zeile liegt bei
+        <code>y = 26 + i * 20</code>. Erst <code>fillRect</code> mit
+        Hintergrund (<code>COL_HIGHLIGHT</code> wenn aktiv, sonst
+        <code>COL_BLACK</code>), dann Glyph bei
+        <code>(16, y + 10)</code>, dann Label bei <code>(30, y + 2)</code>
+        in Textgröße 2 mit <code>setTextColor(COL_WHITE, bg)</code>.
+      </p>
+    </details>
+    <details class="spoiler">
+      <summary>🔍 Lösung 3a + 3b</summary>
+<pre><code>static void drawCheckGlyph(lgfx::LGFXBase&amp; g, int cx, int cy, CheckState state) {
+  switch (state) {
+    case CheckState::PASS:
+      g.fillCircle(cx, cy, 6, COL_GREEN);
+      g.drawLine(cx - 3, cy,     cx - 1, cy + 3, COL_WHITE);  // Haken
+      g.drawLine(cx - 1, cy + 3, cx + 4, cy - 3, COL_WHITE);
+      g.drawLine(cx - 3, cy + 1, cx - 1, cy + 4, COL_WHITE);
+      g.drawLine(cx - 1, cy + 4, cx + 4, cy - 2, COL_WHITE);
+      break;
+    case CheckState::FAIL:
+      g.fillCircle(cx, cy, 6, COL_RED);
+      g.drawLine(cx - 3, cy - 3, cx + 3, cy + 3, COL_WHITE);  // X
+      g.drawLine(cx - 3, cy + 3, cx + 3, cy - 3, COL_WHITE);
+      g.drawLine(cx - 4, cy - 3, cx + 2, cy + 3, COL_WHITE);
+      g.drawLine(cx - 4, cy + 3, cx + 2, cy - 3, COL_WHITE);
+      break;
+    case CheckState::RUNNING:
+      for (int a = 0; a &lt; 360; a += 90) {                     // 4 Bogen mit Luecken
+        g.drawArc(cx, cy, 6, 5, a + 10, a + 70, COL_CYAN);
+      }
+      break;
+    case CheckState::PENDING:
+    default:
+      g.drawCircle(cx, cy, 6, COL_BLUE);
+      break;
+  }
+}
+
+static void drawChecklistRow(const CheckItem&amp; item, uint8_t i, bool active) {
+  const int y  = 26 + i * 20;
+  const uint16_t bg = active ? COL_HIGHLIGHT : COL_BLACK;
+
+  tft.fillRect(0, y, tft.width(), 20, bg);
+  drawCheckGlyph(tft, 16, y + 10, item.state);
+
+  tft.setTextSize(2);
+  tft.setTextDatum(lgfx::textdatum::top_left);
+  tft.setTextColor(COL_WHITE, bg);
+  tft.drawString(item.label, 30, y + 2);
+}</code></pre>
+    </details>
+    <details class="spoiler">
+      <summary>💡 Hinweis zu 3c (das Teil-Redraw-Handling)</summary>
+      <p>
+        Der Marker <code>checklistDrawnOnce</code> entscheidet: Beim ersten
+        Aufruf (oder wenn <code>count != lastChecklistCount</code>) erst
+        <code>fillScreen</code>, dann Header-Balken
+        (<code>HEADER_H</code> hoch, <code>HEADER_BG</code>) mit Titel, dann
+        <em>alle</em> Zeilen zeichnen, Marker setzen, fertig.
+      </p>
+      <p>
+        Danach: Schleife über alle Zeilen - nur wenn sich
+        <code>items[i].state</code> gegenüber <code>lastChecklistStates[i]</code>
+        geändert hat oder die aktive Markierung gewandert ist, die Zeile neu
+        zeichnen. Am Ende <code>lastChecklistActive</code> aktualisieren.
+      </p>
+    </details>
+    <details class="spoiler">
+      <summary>🔍 Lösung 3c</summary>
+<pre><code>void displayRenderChecklist(const char* title, const CheckItem* items,
+                            uint8_t count, uint8_t activeIndex) {
+  if (!checklistDrawnOnce || count != lastChecklistCount) {
+    tft.fillScreen(COL_BLACK);
+
+    // Header-Zeile: erst Hintergrund, dann Text
+    tft.fillRect(0, 0, tft.width(), HEADER_H, HEADER_BG);
+    tft.setTextSize(2);
+    tft.setTextDatum(lgfx::textdatum::middle_left);
+    tft.setTextColor(COL_WHITE, HEADER_BG);
+    tft.drawString(title, 8, HEADER_H / 2);
+
+    // Alle Zeilen sofort zeichnen (inkl. PENDING)
+    for (uint8_t i = 0; i &lt; count; ++i) {
+      drawChecklistRow(items[i], i, i == activeIndex);
+      if (i &lt; 8) lastChecklistStates[i] = items[i].state;
+    }
+
+    checklistDrawnOnce  = true;
+    lastChecklistCount  = count;
+    lastChecklistActive = activeIndex;
+    return;
+  }
+
+  // Danach nur noch geaenderte Zeilen (Icon / Hintergrundmarkierung) updaten
+  for (uint8_t i = 0; i &lt; count; ++i) {
+    const bool stateChanged  = (i &lt; 8 &amp;&amp; items[i].state != lastChecklistStates[i]);
+    const bool activeChanged = ((i == activeIndex) != (i == lastChecklistActive));
+    if (stateChanged || activeChanged) {
+      drawChecklistRow(items[i], i, i == activeIndex);
+      if (i &lt; 8) lastChecklistStates[i] = items[i].state;
+    }
+  }
+  lastChecklistActive = activeIndex;
+}</code></pre>
+    </details>
+    <p>
+      <strong>Sofort-Test</strong> - im <code>setup()</code> nach
+      <code>displayInit()</code> (das Array gehört an den Dateianfang):
+    </p>
+    <pre><code>CheckItem checks[6] = {
+  { "Display", CheckState::PENDING },
+  { "GPIO",    CheckState::PENDING },
+  { "Audio",   CheckState::PENDING },
+  { "LDR",     CheckState::PENDING },
+  { "Dimmen",  CheckState::PENDING },
+  { "Fertig",  CheckState::PENDING },
+};
+
+// in setup() nach displayInit():
+displayRenderChecklist("catch-it", checks, 6, 0);
+for (uint8_t i = 0; i &lt; 6; ++i) {
+  checks[i].state = CheckState::RUNNING;
+  displayRenderChecklist("catch-it", checks, 6, i);
+  delay(400);
+  checks[i].state = CheckState::PASS;
+  displayRenderChecklist("catch-it", checks, 6, i);
+  delay(200);
+}</code></pre>
+    <div class="step-tip">
+      <strong>Check:</strong> Die Zeilen laufen nacheinander durch - Spinner
+      wird Haken, die aktive Zeile ist dunkel markiert. Achte genau hin: es
+      <em>flackert nicht</em>, weil nur geänderte Zeilen neu gezeichnet
+      werden. (Das echte <code>boot_check</code> macht das später mit
+      Hardware-Prüfungen statt <code>delay</code>.)
+    </div>
+    <div class="step-media">
+      <img src="assets/T-05-step-05-checkliste.jpg"
+           alt="Boot-Checkliste auf dem Display"
+           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+      <div class="media-placeholder">
+        <span class="placeholder-icon">✅</span>
+        <strong>Bild folgt - Boot-Checkliste auf dem Panel</strong>
+        <small>docs/assets/T-05-step-05-checkliste.jpg</small>
+      </div>
+    </div>
+  </li>
+
+  <!-- ================= 4.8 Baukasten 4 ================= -->
+  <li class="build-step">
+    <h3>Baukasten 4: Status- &amp; Fehlerbild</h3>
+    <p>
+      <strong>Rahmen.</strong> Zwei Vollbilder fehlen noch: das
+      Lade-/Statusbild (Titel + optionale Info-Zeile, z. B. beim
+      WLAN-Verbinden in T06) und das Fehlerbild (eine Zeile pro gesetztem
+      Bit in der <code>ErrorCode</code>-Maske).
+    </p>
+    <p>
+      <strong>Aufgabe.</strong> Fülle die TODOs 4a und 4b:
+      <code>displayShowStatus()</code> und <code>displayShowError()</code>.
+    </p>
+    <details class="spoiler">
+      <summary>💡 Hinweis zu 4a</summary>
+      <p>
+        Erst die vier Redraw-Marker der Seiten auf <code>false</code>
+        setzen (<code>checklistDrawnOnce</code>, <code>boardDrawnOnce</code>,
+        <code>menuDrawnOnce</code>, <code>fwDrawnOnce</code>) - das
+        Statusbild überschreibt ja alles, die Seiten müssen beim nächsten
+        Aufruf komplett neu zeichnen. Dann Vollbild schwarz, Textgröße 2,
+        <code>middle_center</code>: Titel bei <code>(Breite/2, Höhe/2 - 16)</code>,
+        Sub-Zeile bei <code>+ 16</code> - aber nur wenn <code>sub</code>
+        nicht leer ist (<code>sub &amp;&amp; sub[0]</code>).
+      </p>
+    </details>
+    <details class="spoiler">
+      <summary>🔍 Lösung 4a</summary>
+<pre><code>void displayShowStatus(const char* title, const char* sub) {
+  checklistDrawnOnce = false;
+  boardDrawnOnce     = false;
+  menuDrawnOnce      = false;
+  fwDrawnOnce        = false;
+  // Lade-/Statusbild: Titel oben, optionale Info-Zeile darunter
+  tft.fillScreen(COL_BLACK);
+  tft.setTextColor(COL_WHITE);
+  tft.setTextSize(2);
+  tft.setTextDatum(lgfx::textdatum::middle_center);
+  tft.drawString(title, tft.width() / 2, tft.height() / 2 - 16);
+  if (sub &amp;&amp; sub[0]) {
+    tft.drawString(sub, tft.width() / 2, tft.height() / 2 + 16);
+  }
+}</code></pre>
+    </details>
+    <details class="spoiler">
+      <summary>💡 Hinweis zu 4b</summary>
+      <p>
+        Der Aufrufer ruft <code>displayShowError()</code> bei jedem
+        Loop-Durchlauf auf - deshalb der <code>static ErrorCode
+        lastShown = 0xFFFF;</code>-Trick: Bei unveränderter Maske sofort
+        <code>return</code>, nur bei Änderung neu zeichnen (0xFFFF ist nie
+        eine gültige Maske, zwingt also zum ersten Zeichnen).
+      </p>
+      <p>
+        Für die Zeilen: eine kleine Tabelle
+        <code>{ flag, "Text" }</code> (GPIO/WLAN/Time/OTA/EFA/Audio/Display/System),
+        dann pro gesetztem Flag eine Zeile mit rotem X-Glyph
+        (<code>drawCheckGlyph(&hellip;, CheckState::FAIL)</code>) + Text.
+        Unten klein: <code>"Press button to restart"</code>.
+      </p>
+    </details>
+    <details class="spoiler">
+      <summary>🔍 Lösung 4b</summary>
+<pre><code>void displayShowError(ErrorCode error) {
+  // Zeichnet nur bei geaenderter Fehlermaske neu (SYS_ERROR ruft jede
+  // Loop-Iteration auf); aeussert sich als "steht das Fehlerbild"
+  static ErrorCode lastShown = 0xFFFF;
+  if (error == lastShown) return;
+  lastShown = error;
+
+  struct FlagText {
+    ErrorCode   flag;
+    const char* text;
+  };
+  static const FlagText FLAGS[] = {
+    { GPIO_ERR,    "GPIO"    },
+    { DISPLAY_ERR, "Display" },
+    { WIFI_ERR,    "WLAN"    },
+    { TIME_ERR,    "Time"    },
+    { OTA_ERR,     "OTA"     },
+    { EFA_ERR,     "EFA"     },
+    { AUDIO_ERR,   "Audio"   },
+    { SYS_ERR,     "System"  },
+  };
+
+  tft.fillScreen(COL_BLACK);
+  tft.setTextColor(COL_WHITE);
+  tft.setTextSize(2);
+  tft.setTextDatum(lgfx::textdatum::top_left);
+  tft.drawString("System Error", 8, 4);
+
+  // Eine Zeile pro gesetztem Flag, rotes X wie in der Boot-Checkliste
+  int y = 30;
+  for (auto&amp; f : FLAGS) {
+    if (!(error &amp; f.flag)) continue;
+    if (y + 22 &gt; tft.height() - 16) break;  // Platz fuer Hinweiszeile
+    drawCheckGlyph(tft, 16, y + 11, CheckState::FAIL);
+    tft.drawString(f.text, 30, y + 3);
+    y += 22;
+  }
+
+  tft.setTextSize(1);
+  tft.drawString("Press button to restart", 8, tft.height() - 12);
+}</code></pre>
+    </details>
+    <p>
+      <strong>Sofort-Test (Wegwerf):</strong> Im <code>setup()</code> nach
+      der Checkliste:
+    </p>
+    <pre><code>displayShowStatus("Display", "LovyanGFX OK");
+
+// Fehlerbild testen - danach wieder auskommentieren:
+// displayShowError(GPIO_ERR | WIFI_ERR);</code></pre>
+    <div class="step-tip">
+      <strong>Check:</strong> Statusbild erscheint nach der Checkliste. Mit
+      der auskommentierten Zeile siehst du das Fehlerbild mit zwei roten
+      X-Zeilen (GPIO + WLAN) - genau so meldet später der Zustandsautomat
+      echte Fehler.
+    </div>
+  </li>
+
+  <!-- ================= 4.9 Vergleichsstand ================= -->
+  <li class="build-step">
+    <h3>Vergleichsstand: <code>display_manager.cpp</code> komplett</h3>
+    <p>
+      <strong>Rahmen.</strong> Alle vier Baukästen sind drin. Vergleich
+      deine Datei mit dem Stand unten - er entspricht exakt der
+      Referenz-Firmware, <em>bis auf zwei Dinge</em>, die in Schritt 5
+      (T06) dazukommen: oben das <code>#include
+      "display_pages.h"</code> und die Funktion
+      <code>displayRenderActivePage()</code> (die Seiten-Weiche).
+      <code>displaySetFetching()</code> kommt ebenfalls mit T06 (sie lebt im
+      Board-Renderer).
+    </p>
+    <details class="spoiler">
+      <summary>🔍 Vergleichsstand (komplette Datei)</summary>
 <pre><code>#include &lt;Arduino.h&gt;
 #define LGFX_USE_V1
 #include &lt;LovyanGFX.hpp&gt;
@@ -262,7 +976,7 @@ static uint8_t    lastChecklistCount  = 0;
 static CheckState lastChecklistStates[8]; // reicht fuer bis zu 8 Boot-Checks
 
 bool displayInit() {
-  analogWriteRange(BL_PWM_MAX);       // Duty-Skala fixieren
+  analogWriteRange(BL_PWM_MAX);       // Duty-Skala fixieren (core-abhaengiger Default)
   analogWrite(PIN_BL, BL_PWM_MAX);    // Backlight an (Splash hell)
 
   tft.init();
@@ -469,12 +1183,49 @@ lgfx::LGFXBase&amp; displayPanel() { return tft; }</code></pre>
     </div>
   </li>
 
+  <!-- ================= 4.10 display_figures ================= -->
   <li class="build-step">
-    <h3>Symbole: <code>display_figures.h</code> / <code>.cpp</code></h3>
+    <h3>Symbole: <code>display_figures</code> - erst Denken, dann Zeichnen</h3>
     <p>
-      Vektorbasierte Symbole (keine Bitmaps). Die Funktionen zeichnen auf eine
-      übergebene Zeichenfläche (<code>lgfx::LGFXBase&amp;</code>) - so
-      funktionieren sie auf dem Panel und später in den Seiten-Renderern.
+      <strong>Rahmen.</strong> Das Kit braucht eine Handvoll Symbole - als
+      <em>Vektoren</em> statt Bitmaps: Sie skalieren sauber, brauchen keinen
+      Bild-Konverter und lassen sich direkt im Code anpassen. Die Funktionen
+      zeichnen auf eine übergebene Zeichenfläche
+      (<code>lgfx::LGFXBase&amp;</code>) - so funktionieren sie auf dem Panel
+      und später in den Seiten-Renderern.
+    </p>
+    <p>
+      <strong>Brainstorming-Aufgabe (vor dem Code):</strong> Überlege erst,
+      <em>bevor</em> du die Lösung aufklappst:
+    </p>
+    <ul>
+      <li>Welche Symbole braucht das Kit? (Tipp: Denk an Board-Header, Menü, Firmware-Seite)</li>
+      <li>Welche LovyanGFX-Primitive stehen dir zur Verfügung? (<code>fillRect</code>, <code>fillRoundRect</code>, <code>fillCircle</code>, <code>fillTriangle</code>, <code>fillArc</code>, <code>fillEllipse</code>, <code>drawLine</code>)</li>
+      <li>Wofür braucht ein Icon eine <code>bgCol</code>-Parameter, obwohl es &bdquo;nur&ldquo; zeichnet? (Tipp: Fenster, Räder, Bohrungen)</li>
+    </ul>
+    <details class="spoiler">
+      <summary>💡 Hinweis zum Brainstorming</summary>
+      <p>
+        Das Icon-Set der Referenz: <strong>Bus</strong> und <strong>Bahn</strong>
+        (Linien-Badge im Board), <strong>Zahnrad</strong> (Einstellungen),
+        <strong>WLAN</strong> (Verbindungsstatus im Header),
+        <strong>Lautsprecher mit Wellen</strong> (Alarm an/aus),
+        <strong>Zurück-Pfeil</strong> und <strong>Untermenü-Pfeil</strong>
+        (Menü-Navigation) - plus ein Easter-Egg auf der Firmware-Seite.
+      </p>
+      <p>
+        Die <code>bgCol</code> brauchst du, um <em>Aussparungen</em> zu
+        zeichnen: Ein Bus-Fenster ist keine schwarze Fläche, sondern ein
+        Loch in der Karosserie - also malst du es in der Hintergrundfarbe
+        des Platzes, auf dem das Icon steht. Deshalb übergeben alle
+        Icon-Funktionen <code>bgCol</code> explizit.
+      </p>
+    </details>
+    <p>
+      <strong>Zeichnen-Aufgabe.</strong> Schreibe
+      <code>src/display_figures.cpp</code> und fülle <strong>zuerst nur
+      <code>drawBusIcon()</code></strong> selbst (13&times;14 px, weiß auf
+      beliebigem Grund). Der Header ist vorgegeben:
     </p>
     <p><code>include/display_figures.h</code>:</p>
     <pre><code>// display_figures.h
@@ -493,9 +1244,43 @@ void drawBuzzerIcon(lgfx::LGFXBase&amp; g, int x, int y, uint16_t bgCol, uint16_
 void drawFirmwareIcon(lgfx::LGFXBase&amp; g, int x, int y, uint16_t bgCol, uint16_t fgCol = COL_WHITE);
 void drawBackArrowIcon(lgfx::LGFXBase&amp; g, int x, int y, uint16_t bgCol, uint16_t fgCol = COL_WHITE);
 void drawSubmenuArrowIcon(lgfx::LGFXBase&amp; g, int x, int y, uint16_t fgCol);</code></pre>
-    <p><code>src/display_figures.cpp</code>:</p>
     <details class="spoiler">
-      <summary>🔍 Lösung</summary>
+      <summary>💡 Hinweis zur Bus-Geometrie</summary>
+      <p>
+        Vier Formen reichen: Karosserie als <code>fillRoundRect(x, y, 13,
+        14, 2, fgCol)</code>, Fenster als <code>fillRect(x + 2, y + 3, 9,
+        5, bgCol)</code>, zwei Räder als kleine Kreise
+        (<code>fillCircle(x + 3, &hellip;, 1, bgCol)</code> und
+        <code>(x + 9, &hellip;)</code>). Überleg dir: Wo liegen Fenster und
+        Räder relativ zur Karosserie? Skizziere es auf Papier im
+        13&times;14-Raster.
+      </p>
+    </details>
+    <details class="spoiler">
+      <summary>🔍 Lösung drawBusIcon</summary>
+<pre><code>#include "display_figures.h"
+#include "display_manager.h" // COL_* Display-Palette
+
+void drawBusIcon(lgfx::LGFXBase&amp; g, int x, int y, uint16_t bgCol, uint16_t fgCol) {
+  g.fillRoundRect(x, y, 13, 14, 2, fgCol);  // Bus-Karosserie
+  g.fillRect(x + 2, y + 3, 9, 5, bgCol);    // Fenster
+  g.fillCircle(x + 3, y + 11, 1, bgCol);    // Räder
+  g.fillCircle(x + 9, y + 11, 1, bgCol);
+}</code></pre>
+      <p>
+        Fast identisch funktioniert die Bahn (<code>drawTrainIcon</code>):
+        Wagenkasten 15&times;10, Fensterband, zwei größere Räder. Vergleiche
+        unten im Referenz-Stand.
+      </p>
+    </details>
+    <p>
+      <strong>Rest aus der Referenz.</strong> Die übrigen Symbole sind
+      Handwerk (Koordinaten auszählen) - die tippst du 1:1 aus der Referenz,
+      wie beim EFA-Client in T06. Achte auf die Kommentare: Sie erklären,
+      welche Form welche Rolle spielt.
+    </p>
+    <details class="spoiler">
+      <summary>🔍 Vergleichsstand: komplettes <code>src/display_figures.cpp</code></summary>
 <pre><code>#include "display_figures.h"
 #include "display_manager.h" // COL_* Display-Palette
 
@@ -569,11 +1354,56 @@ void drawSubmenuArrowIcon(lgfx::LGFXBase&amp; g, int x, int y, uint16_t fgCol) {
   g.fillTriangle(x, y, x, y + 10, x + 8, y + 5, fgCol);
 }</code></pre>
     </details>
+    <p>
+      <strong>Sofort-Test (Wegwerf)</strong> - im <code>setup()</code> nach
+      <code>displayInit()</code> alle Icons in einer Reihe zeichnen:
+    </p>
+    <pre><code>lgfx::LGFXBase&amp; g = displayPanel();
+g.fillScreen(COL_BLACK);
+drawBusIcon(g, 10, 20, COL_BLACK);
+drawTrainIcon(g, 40, 20, COL_BLACK);
+drawSettingsIcon(g, 70, 20, COL_BLACK);
+drawWifiIcon(g, 100, 20, COL_BLACK);
+drawBuzzerIcon(g, 130, 20, COL_BLACK);
+drawBackArrowIcon(g, 10, 60, COL_BLACK);
+drawSubmenuArrowIcon(g, 40, 60, COL_WHITE);
+drawFirmwareIcon(g, 70, 60, COL_BLACK);</code></pre>
+    <div class="step-tip">
+      <strong>Check:</strong> Alle acht Symbole sind sichtbar. Bus/Bahn mit
+      dunklen Fenstern und Rädern (Aussparungen!), das Zahnrad mit Bohrung.
+      Danach den Wegwerf-Block wieder löschen.
+    </div>
   </li>
 
+  <!-- ================= 4.11 Gesamttest ================= -->
   <li class="build-step">
-    <h3>Test in <code>src/main.cpp</code> - Checkliste, Status &amp; Dimmen</h3>
-    <pre><code>#include &lt;Arduino.h&gt;
+    <h3>Gesamttest in <code>src/main.cpp</code> - Checkliste, Status &amp; Dimmen</h3>
+    <p>
+      <strong>Rahmen.</strong> Jetzt alles zusammen: Boot-Checkliste,
+      Statusbild und das Dimmen im Loop. Das ist genau das Verhalten, das
+      später das echte <code>boot_check</code>-Modul orchestriert - hier
+      sehen wir es in Ruhe.
+    </p>
+    <p>
+      <strong>Aufgabe.</strong> Baue das Test-main: Im <code>setup()</code>
+      GPIO + Display initialisieren, dann die Checkliste Zeile für Zeile
+      abhaken, am Ende das Statusbild zeigen. Im <code>loop()</code> das
+      Dimmen.
+    </p>
+    <details class="spoiler">
+      <summary>💡 Hinweis</summary>
+      <p>
+        Die Checkliste läuft so: <code>displayRenderChecklist</code> einmal
+        mit aktivem Index 0 aufrufen (zeichnet alles inkl. PENDING), dann
+        für jede Zeile <code>RUNNING</code> setzen, rendern, kurz warten,
+        <code>PASS</code> setzen, rendern. Das Loop-Dimmen brauchst du nur
+        als <code>displayApplyBrightness(readLdrRaw(),
+        ctx.brightnessFactor)</code> mit kleinem <code>delay</code>.
+      </p>
+    </details>
+    <details class="spoiler">
+      <summary>🔍 Lösung (komplettes Test-main)</summary>
+<pre><code>#include &lt;Arduino.h&gt;
 #include "types.h"
 #include "gpio.h"
 #include "display_manager.h"
@@ -615,33 +1445,47 @@ void loop() {
   displayApplyBrightness(readLdrRaw(), ctx.brightnessFactor);
   delay(20);
 }</code></pre>
+    </details>
     <div class="step-tip">
       <strong>Bestanden, wenn …</strong> die Checkliste Zeile für Zeile
       durchläuft (ohne Flackern - Teil-Redraw!), dann der Status
       &bdquo;Display - LovyanGFX OK&ldquo; erscheint und das Backlight beim
       Abdecken des LDR dunkelt.
     </div>
-    <div class="step-media">
-      <img src="assets/T-05-step-05-checkliste.jpg"
-           alt="Boot-Checkliste auf dem Display"
-           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
-      <div class="media-placeholder">
-        <span class="placeholder-icon">✅</span>
-        <strong>Bild folgt - Boot-Checkliste auf dem Panel</strong>
-        <small>docs/assets/T-05-step-05-checkliste.jpg</small>
-      </div>
-    </div>
   </li>
 
+  <!-- ================= 4.12 Bonus Mini-Board ================= -->
   <li class="build-step">
-    <h3>Bonus: statisches Mini-Board (Zeichenfläche + Symbole)</h3>
+    <h3>Bonus 1: statisches Mini-Board (Zeichenfläche + Symbole)</h3>
     <p>
-      Ein Vorgeschmack auf das Abfahrts-Board in Schritt 5 - diesmal selbst
-      gezeichnet, direkt über <code>displayPanel()</code> (in
-      <code>setup()</code> nach <code>displayInit()</code>, statt
-      <code>displayShowStatus</code>):
+      <strong>Rahmen.</strong> Ein Vorgeschmack auf das Abfahrts-Board in
+      Schritt 5 - diesmal selbst gezeichnet, direkt über
+      <code>displayPanel()</code>. Du übst hier genau die Zeichen-Primitiven,
+      mit denen später der echte Board-Renderer arbeitet.
     </p>
-    <pre><code>lgfx::LGFXBase&amp; g = displayPanel();
+    <p>
+      <strong>Aufgabe.</strong> Zeichne im <code>setup()</code> (nach
+      <code>displayInit()</code>, statt <code>displayShowStatus</code>): einen
+      DFI-Hintergrund, eine Kopfzeile mit WLAN-Icon, und zwei Zeilen aus je
+      Linien-Badge + Zieltext + Fahrzeug-Icon. Erst selbst probieren, dann
+      vergleichen:
+    </p>
+    <details class="spoiler">
+      <summary>💡 Hinweis</summary>
+      <p>
+        Struktur: <code>fillScreen(COL_DFI_BG)</code>, Kopfzeile
+        <code>fillRect(0, 0, &hellip;, HEADER_H, HEADER_BG)</code> +
+        <code>drawWifiIcon(g, 8, 4, HEADER_BG)</code>. Die zwei Zeilen liegen
+        bei <code>y = 40 + i * 60</code>; der Badge ist ein
+        <code>fillRoundRect(8, y, 40, 24, 6, badge)</code> - Badge-Farbe je
+        nach Fahrzeug: <code>COL_S2_RED</code> für die Bahn,
+        <code>COL_BUS_BLUE</code> für den Bus. Zieltext mit
+        <code>middle_left</code> bei x=56, Icon bei x=150.
+      </p>
+    </details>
+    <details class="spoiler">
+      <summary>🔍 Lösung</summary>
+<pre><code>lgfx::LGFXBase&amp; g = displayPanel();
 g.fillScreen(COL_DFI_BG);
 g.fillRect(0, 0, g.width(), HEADER_H, HEADER_BG);
 drawWifiIcon(g, 8, 4, HEADER_BG);
@@ -661,6 +1505,7 @@ for (int i = 0; i &lt; 2; ++i) {
   if (rows[i].isTrain) drawTrainIcon(g, 150, y + 5, badge);
   else                 drawBusIcon(g, 150, y + 5, badge);
 }</code></pre>
+    </details>
     <div class="step-tip">
       Genau so ein Badge + Ziel + Minuten-Bild rendert ab Schritt 5 das echte
       Seiten-Modul <code>display_page_board.cpp</code> - dann mit echten
@@ -678,9 +1523,90 @@ for (int i = 0; i &lt; 2; ++i) {
     </div>
   </li>
 
+  <!-- ================= 4.13 Bonus Einstellungen-Seite ================= -->
+  <li class="build-step">
+    <h3>Bonus 2: statische Einstellungen-Seite (Vorschau auf Schritt 7)</h3>
+    <p>
+      <strong>Rahmen.</strong> In Schritt 7 bauen wir das echte
+      Einstellungen-Menü (mit <code>MenuItem</code>, Cursor und
+      Scroll-Scrollbar). Hier zeichnest du eine <em>statische</em> Vorschau
+      davon - mit Fake-Werten, aber schon im exakten Layout der echten Seite.
+      So erkennst du in Schritt 7 sofort: Das ist die Seite, die ich schon
+      einmal gebaut habe.
+    </p>
+    <p>
+      <strong>Aufgabe.</strong> Zeichne im <code>setup()</code> (statt des
+      Mini-Boards): Kopfzeile mit Zahnrad + Titel &bdquo;Einstellungen&ldquo;
+      (zentriert!), Trennlinie, dann vier Zeilen mit Label links und Wert
+      rechts - die erste Zeile gelb markiert (das ist später der Cursor).
+      Die Werte bewusst wie deine aktuellen <code>AppContext</code>-Defaults:
+      Lautstärke 50&nbsp;%, Helligkeit 1.00.
+    </p>
+    <details class="spoiler">
+      <summary>💡 Hinweis</summary>
+      <p>
+        <strong>Zentrieren:</strong> Bei Textgröße 3 die Titelbreite mit
+        <code>g.textWidth("Einstellungen")</code> messen und
+        <code>startX = (g.width() - (22 + 10 + titleW)) / 2</code> rechnen
+        (22 px Icon, 10 px Abstand) - Icon und Text daneben zeichnen.
+      </p>
+      <p>
+        <strong>Zeilen:</strong> <code>y = 46 + i * 29</code>, Höhe 28 px,
+        Label <code>middle_left</code> bei x=10, Wert
+        <code>middle_right</code> bei <code>g.width() - 14</code>. Gelb
+        (<code>COL_YELLOW</code>) für die markierte Zeile. Am Ende
+        <code>drawBackArrowIcon</code> in die letzte Zeile rechts.
+      </p>
+    </details>
+    <details class="spoiler">
+      <summary>🔍 Lösung</summary>
+<pre><code>// Vorschau auf Schritt 7: so sieht die Einstellungen-Seite spaeter aus
+// (statisch mit Fake-Werten - der echte Renderer kommt mit dem Menue-Modul)
+lgfx::LGFXBase&amp; g = displayPanel();
+g.fillScreen(COL_BLACK);
+
+// Kopfzeile: grosses Zahnrad LINKS neben "Einstellungen" (Size 3)
+g.setTextSize(3);
+const int titleW = g.textWidth("Einstellungen");
+const int startX = (g.width() - (22 + 10 + titleW)) / 2;
+drawSettingsIcon(g, startX, 9, COL_BLACK, COL_WHITE);
+g.setTextColor(COL_WHITE);
+g.setTextDatum(lgfx::textdatum::middle_left);
+g.drawString("Einstellungen", startX + 32, 20);
+g.drawFastHLine(8, 39, g.width() - 16, COL_GREY);
+
+// Vier Fake-Zeilen (im echten Menue: MenuItem-Tabelle)
+const char* labels[4] = { "Lautstaerke", "Helligkeit", "Alarm", "Zurueck" };
+const char* values[4] = { "50 %",        "1.00",       "An",    nullptr };
+
+for (int i = 0; i &lt; 4; ++i) {
+  const int y = 46 + i * 29;
+  g.fillRect(0, y, g.width() - 8, 28, COL_BLACK);
+  g.setTextSize(2);
+  g.setTextColor(i == 0 ? COL_YELLOW : COL_WHITE);  // Cursor auf Zeile 0
+  g.setTextDatum(lgfx::textdatum::middle_left);
+  g.drawString(labels[i], 10, y + 14);
+  if (values[i]) {
+    g.setTextDatum(lgfx::textdatum::middle_right);
+    g.drawString(values[i], g.width() - 14, y + 14);
+  }
+}
+g.setTextDatum(lgfx::textdatum::top_left);
+
+// Zurueck-Pfeil rechts in der letzten Zeile
+drawBackArrowIcon(g, g.width() - 28, 46 + 3 * 29 + 9, COL_BLACK, COL_WHITE);</code></pre>
+    </details>
+    <div class="step-tip">
+      <strong>Check:</strong> Zahnrad + Titel sitzen mittig, vier Zeilen mit
+      Werten rechts, erste Zeile gelb. In Schritt 7 ersetzt du die Fake-Zeilen
+      durch die <code>MenuItem</code>-Tabelle - das Layout bleibt exakt so.
+    </div>
+  </li>
+
+  <!-- ================= 4.14 Commit ================= -->
   <li class="build-step">
     <h3>Commit &amp; Tag</h3>
-    <p>Den Zwischenstand sichern:</p>
+    <p><strong>Rahmen.</strong> Den Zwischenstand sichern:</p>
     <pre><code>git add -A
 git commit -m "tutorial: Display - display_manager (Panel/Dimmen/Checkliste), display_figures"
 git tag T04_01
@@ -706,11 +1632,13 @@ git push --tags</code></pre>
   <ul>
     <li>LovyanGFX ist in <code>platformio.ini</code> eingebunden,</li>
     <li>der Display-Abschnitt in <code>config.h</code> ist ergänzt (Pins selbst eingetragen),</li>
-    <li><code>types.h</code> (Teil 2): <code>ErrorCode</code>-Bitmaske + Checklisten-Typen,</li>
-    <li><code>display_manager.h/.cpp</code> kompiliert; der Startbildschirm ist sichtbar,</li>
-    <li>die Checkliste läuft Zeile für Zeile durch (Teil-Redraw, kein Flackern),</li>
+    <li><code>types.h</code> (Teil 2): <code>ErrorCode</code>-Bitmaske, Checklisten-Typen und <code>AppContext.brightnessFactor</code>,</li>
+    <li><code>display_manager.h</code> (Bauplan) und <code>display_manager.cpp</code> in vier Baukästen gebaut - jeder mit Sofort-Test bestanden,</li>
+    <li>der Splash &bdquo;catch-it&ldquo; erscheint, die Checkliste läuft Zeile für Zeile durch (Teil-Redraw, kein Flackern),</li>
     <li>Dimmen: LDR abdecken → Backlight dunkelt ab (<code>displayApplyBrightness</code>),</li>
+    <li>die Icons aus <code>display_figures</code> sind sichtbar (Bus mit Aussparungen),</li>
     <li>das Mini-Board mit Badge + Symbol ist sichtbar,</li>
+    <li>die statische Einstellungen-Seite zeigt Zahnrad, Titel, vier Zeilen + gelben Cursor,</li>
     <li>Commit + Tag <code>T04_01</code> sind gesetzt und gepusht.</li>
   </ul>
   <p class="lead">
