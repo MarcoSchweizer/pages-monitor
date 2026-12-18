@@ -1,7 +1,6 @@
 #include "efa_client.h"
 #include "config.h"
 #include "net_manager.h" // isTimeSynced, TIME_VALID_THRESHOLD
-#include "ui_controller.h"
 
 #include <ArduinoJson.h>
 #include <ESP8266HTTPClient.h>
