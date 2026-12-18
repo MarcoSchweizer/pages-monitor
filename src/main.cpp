@@ -2,6 +2,7 @@
 #include "types.h"
 #include "gpio.h"
 #include "audio.h"
+#include "alarm.h"
 #include "display_manager.h"
 #include "net_manager.h"
 #include "ota_manager.h"
@@ -34,8 +35,10 @@ void loop() {
   // Audio-Service in JEDEM State (nicht-blockierend): der Boot-Beep endet so
   // nach 80 ms auch waehrend INIT/CHECK_OTA, und Tone stocken nirgends. In
   // blockierenden Calls (Fetch/OTA) laeuft es bewusst nicht - davor pausiert
-  // audioPauseTone() den Ton.
+  // audioPauseTone() den Ton. alarmUpdate beendet den Alarm, sobald die
+  // Abfahrt erreicht ist - ebenfalls in jedem State.
   audioUpdate();
+  alarmUpdate(ctx);
 
   switch (state) {
     case SystemState::INIT:
@@ -90,7 +93,7 @@ void loop() {
         if (handleUiInput(gesture, ctx)) renderActivePage(ctx); // nur bei Änderung
       }
       if (checkUiTimeout(ctx)) renderActivePage(ctx); // Auto-Rueckkehr sichtbar machen
-      audioCheckAlarm(ctx); // Countdown-Übergänge auch zwischen den Fetches
+      alarmCheck(ctx); // Countdown-Übergänge auch zwischen den Fetches
       displayApplyBrightness(readLdrRaw(), ctx.brightnessFactor);
 
       // 2. Hintergrund-Tasks (OTA, EFA, Sleep) nur starten, wenn UI frei ist

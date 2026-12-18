@@ -2,6 +2,7 @@
 #include "display_manager.h"
 #include "gpio.h"
 #include "audio.h"
+#include "alarm.h" // alarmSnooze - Alarm-Dismiss gehoert dem alarm-Modul
 #include "menu_item.h"
 #include "settings.h" // settingsSave - Einstellungen überleben den Reboot
 
@@ -85,7 +86,7 @@ static bool handleMainBoardInput(ButtonGesture gesture, AppContext& ctx) {
     switch (gesture) {
         case ButtonGesture::SHORT_PRESS:
             if (ctx.buzzerRinging) {
-                audioSnooze();                       // Alarm dieser Abfahrt beenden
+                alarmSnooze(ctx);                    // Alarm dieser Abfahrt beenden
             } else {
                 ctx.refreshRequested = true;         // main geht in FETCH_DISPLAY
             }
@@ -94,7 +95,7 @@ static bool handleMainBoardInput(ButtonGesture gesture, AppContext& ctx) {
         case ButtonGesture::DOUBLE_PRESS:
             // Alarm AUS beendet auch den laufenden Klingelton sofort - sonst
             // klingelt es weiter und das Deaktivieren wirkt unzuverlaessig
-            if (ctx.buzzerRinging) audioSnooze();
+            if (ctx.buzzerRinging) alarmSnooze(ctx);
             ctx.alertEnabled = !ctx.alertEnabled;
             settingsSave(ctx);                   // Einstellung persistieren
             return true;

@@ -6,10 +6,12 @@
 // Audio Feedback Module (Piezo Buzzer)
 //
 // Responsibilities:
-// - Startup alert (brief beep)
-// - Alarm tones when active
+// - Tone output: beeps, melodies, alarm pattern (pure sound generation)
 // - User interaction feedback (button presses)
-// - Snooze functionality for alarms
+// - Non-blocking playback state machine (audioUpdate)
+//
+// Die Alarm-Policy (wann der Alarm klingelt, Snooze-Fenster) liegt im
+// alarm-Modul (alarm.h) - dieses Modul kennt nur Toene.
 // =====================================================================
 
 /**
@@ -23,30 +25,12 @@
 bool audioInit();
 
 /**
- * Check if an alarm should sound based on current departures
- * - Targets the soonest departure within alertOffsetMin minutes
- * - Fires once per departure (alarmEpoch marker); the pattern loops
- *   until audioSnooze() or the departure time is reached
- * - Updates ctx.buzzerRinging (via the global from main.cpp)
- *
- * @param settings Application context for alert settings
- */
-void audioCheckAlarm(const AppContext& settings);
-
-/**
- * Stop the alarm for the current departure (dismiss)
- * - Stops tone and melody loop
- * - Marks the departure as alarmed (no re-trigger)
- * - Sets ctx.buzzerSnoozed
- */
-void audioSnooze();
-
-/**
  * Update audio state machine
  * - Handles tone completion
- * - Advances through alarm melody
+ * - Advances through melodies (one-shot ends itself, alarm pattern
+ *   loops until audioStop())
  * - Returns when audio is idle
- * - Updates ctx.buzzerRinging
+ * - Must be called every loop iteration
  */
 void audioUpdate();
 
@@ -56,6 +40,12 @@ void audioUpdate();
  *   the melody resumes and pending beeps expire at the next audioUpdate()
  */
 void audioPauseTone();
+
+/**
+ * Stop everything: tone, melody and pending beep
+ * - Used by the alarm module when the alarm ends (snooze/departure)
+ */
+void audioStop();
 
 /**
  * Generate a beep for user feedback
@@ -80,8 +70,8 @@ void audioPlayMelody(const uint16_t pattern[][2], size_t length);
 /**
  * Play a named sound from the SoundId vocabulary (types.h)
  * - Maps: SOUND_CLICK (kurz), SOUND_LONG_ACK (lang), SOUND_ALARM
- *   (Alarm-Muster, loopt solange ctx.buzzerRinging), SOUND_START
- *   (Dreiklang-Fanfare beim ersten IDLE)
+ *   (Alarm-Muster, loopt bis audioStop() - Steuerung durch das
+ *   alarm-Modul), SOUND_START (Dreiklang-Fanfare beim ersten IDLE)
  *
  * @param id Sound to play
  */
