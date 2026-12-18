@@ -152,67 +152,14 @@ bool fetchStation(const StationConfig& station, time_t now,
   filter["stopEvents"][0]["transportation"]["destination"]["name"] = true;
   filter["stopEvents"][0]["location"]["properties"]["platformName"] = true;
 
-  // Chunk-basiertes Lesen über readBytes(): zieht BearSSL-Records auch dann
-  // sauber leer, wenn client.connected() bereits auf 0 gewechselt ist.
-  String body;
-  if (want > 0) {
-    body.reserve(want + 1);
-  } else {
-    body.reserve(4096);
-  }
-
   WiFiClient* stream = http.getStreamPtr();
-  stream->setTimeout(50); // Kurz statt 1500 ms: blockiert den Taster kaum
-
-  uint8_t buf[512];
-  const uint32_t deadline = millis() + 15000UL;
-  uint32_t lastDataAt = millis();
-
-  while (millis() < deadline) {
-    // Taster während des Downloads aktiv abfragen & entprellen
-    const ButtonGesture g = pollButtonGesture();
-    if (g != ButtonGesture::NONE) {
-      pendingGesture = g; // für SystemState::IDLE zwischenspeichern
-    }
-
-    if (want > 0 && (int)body.length() >= want) break;
-
-    size_t toRead = sizeof(buf);
-    if (want > 0) {
-      const size_t remaining = static_cast<size_t>(want - body.length());
-      if (remaining < toRead) toRead = remaining;
-    }
-
-    // readBytes() ruft intern client.read() auf und entschlüsselt damit auch
-    // verbleibende TLS-Records, selbst wenn stream->available() kurz 0 meldet.
-    const size_t n = stream->readBytes(buf, toRead);
-    if (n > 0) {
-      body.concat(reinterpret_cast<const char*>(buf), n);
-      lastDataAt = millis();
-    } else {
-      // Wenn keine Bytes mehr kommen und Socket getrennt + >1.5s Stille -> fertig
-      if (!client.connected() && (millis() - lastDataAt) > 1500UL) break;
-      yield();
-    }
-  }
-
-  http.end();
-
-  if (body.length() == 0) {
-    lastError = "Leere Antwort";
-    return false;
-  }
-  if (want > 0 && (int)body.length() < want) {
-    lastError = "Unvollstaendig (" + String(body.length()) + "/" + String(want) + ")";
-    return false;
-  }
+  stream->setTimeout(3000);
 
   JsonDocument doc;
   const DeserializationError err =
-      deserializeJson(doc, body, DeserializationOption::Filter(filter));
+      deserializeJson(doc, *stream, DeserializationOption::Filter(filter));
 
-  // body sofort freigeben, bevor wir den Vektor befüllen
-  body = String();
+  http.end();
 
   if (err) {
     lastError = String("JSON: ") + err.c_str();
