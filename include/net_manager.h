@@ -22,7 +22,7 @@
  * @param outIp Optional: receives the assigned IP on success
  * @return true if connection succeeded
  */
-bool wifiConnect(unsigned long timeoutMs = 15000, IPAddress* outIp = nullptr);
+bool wifiConnect(unsigned long timeoutMs, IPAddress* outIp = nullptr);
 
 /**
  * Check WiFi connection status
