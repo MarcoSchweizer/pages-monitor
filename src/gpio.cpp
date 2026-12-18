@@ -26,7 +26,7 @@ static uint32_t btnRawChangeMs = 0;
 
 static void IRAM_ATTR onButtonPressed();
 
-// ISR flags for timer triggers (taken by main loop)
+// ISR-Flags fuer die Timer-Trigger (nimmt die Haupt-Loop ab)
 static volatile bool flagFetchDue = false;
 static volatile bool flagOtaDue = false;
 
@@ -38,11 +38,10 @@ static void IRAM_ATTR onTimer24h();
 static Ticker tickerFetch;
 static Ticker tickerOta;
 
-// Current hardware states
+// Aktueller Hardware-Zustand (LDR)
 static int  ldrEma      = 0;     // EMA-geglätteter LDR-Rohwert (0-1023)
 static bool ldrEmaValid = false; // erster Messwert initialisiert ohne Rampe
 
-static void IRAM_ATTR onButtonPressed();
 static int  ldrFiltered();
 
 // =====================================================================
@@ -158,7 +157,7 @@ ButtonGesture readButtonGesture() {
 }
 
 bool readButtonState() {
-    // Read current GPIO0 state directly
+    // Aktueller GPIO0-Pegel direkt (fuer nicht-ISR-Kontexte, z.B. Schlaf-Wake)
     return digitalRead(PIN_BUTTON) == LOW;
 }
 
@@ -183,12 +182,12 @@ static void IRAM_ATTR onButtonPressed() {
 }
 
 static void IRAM_ATTR onTimer40s() {
-    // Set volatile flag for main loop
+    // 40s-Takt: Flag fuer die Haupt-Loop (EFA-Abruf)
     flagFetchDue = true;
 }
 
 static void IRAM_ATTR onTimer24h() {
-    // Set volatile flag for main loop
+    // 24h-Takt: Flag fuer die Haupt-Loop (OTA-Check)
     flagOtaDue = true;
 }
 

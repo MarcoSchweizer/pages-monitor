@@ -97,8 +97,8 @@ bool lineMatches(const String& line, const char* filter) {
   return false;
 }
 
-bool fetchStation(const StationConfig& station, time_t now,
-                  std::vector<Departure>& outDepartures) {
+// Request-URL fuer eine Station (Verbund-unabhaengige EFA-Parameter)
+String buildRequestUrl(const StationConfig& station) {
   String url = String(EFA_BASE_URL);
   url += "?outputFormat=rapidJSON";
   url += "&type_dm=stop";
@@ -117,7 +117,12 @@ bool fetchStation(const StationConfig& station, time_t now,
     url += "&line_dm=";
     url += station.lineFilter;
   }
+  return url;
+}
 
+// Holt die EFA-Antwort (TLS + HTTP + Streaming-JSON) in doc; setzt lastError
+// und liefert false bei Transport-/Parse-Fehlern
+bool fetchJson(const StationConfig& station, const String& url, JsonDocument& doc) {
   WiFiClientSecure client;
   client.setInsecure();
   // Kleine TLS-Puffer (2048/512, spart ~14 KB Heap) nur setzen, wenn der
@@ -138,15 +143,15 @@ bool fetchStation(const StationConfig& station, time_t now,
   }
 
   const int httpCode = http.GET();
-  const int want = http.getSize();
   Serial.printf("[EFA] %s: HTTP %d, ContentLength=%d, Heap=%u\n",
-                station.shortCode, httpCode, want, ESP.getFreeHeap());
+                station.shortCode, httpCode, http.getSize(), ESP.getFreeHeap());
   if (httpCode != HTTP_CODE_OK) {
     lastError = "HTTP " + String(httpCode);
     http.end();
     return false;
   }
 
+  // Nur benoetigte JSON-Pfade parsen (Heap sparen)
   JsonDocument filter;
   filter["stopEvents"][0]["departureTimePlanned"] = true;
   filter["stopEvents"][0]["departureTimeEstimated"] = true;
@@ -158,7 +163,6 @@ bool fetchStation(const StationConfig& station, time_t now,
   WiFiClient* stream = http.getStreamPtr();
   stream->setTimeout(3000);
 
-  JsonDocument doc;
   const DeserializationError err =
       deserializeJson(doc, *stream, DeserializationOption::Filter(filter));
 
@@ -168,13 +172,18 @@ bool fetchStation(const StationConfig& station, time_t now,
     lastError = String("JSON: ") + err.c_str();
     return false;
   }
+  return true;
+}
 
-  int addedForStation = 0;
-  JsonArray events = doc["stopEvents"].as<JsonArray>();
-  for (JsonObject event : events) {
-    // Maximal 2 Treffer pro Station übernehmen, damit z.B. SI und BH
-    // jeweils sicher mit 2 Fahrten vertreten sind.
-    if (addedForStation >= 2) break;
+// Uebernimmt die gefilterten Abfahrten einer Station in out (max. 2 pro
+// Station, damit z.B. SI und BH jeweils sicher vertreten sind);
+// liefert die Anzahl
+int collectDepartures(const StationConfig& station, time_t now,
+                      const JsonDocument& doc, std::vector<Departure>& out) {
+  int added = 0;
+  JsonArrayConst events = doc["stopEvents"].as<JsonArrayConst>();
+  for (JsonObjectConst event : events) {
+    if (added >= 2) break;
 
     const char* estimated = event["departureTimeEstimated"];
     const char* planned = event["departureTimePlanned"];
@@ -218,8 +227,8 @@ bool fetchStation(const StationConfig& station, time_t now,
       }
     }
     departureEntry.delayMin = delayMin;
-    outDepartures.push_back(departureEntry);
-    ++addedForStation;
+    out.push_back(departureEntry);
+    ++added;
 
     Serial.printf("  [EFA] %-2s %s -> %-16s %lldmin (%+dmin) %s\n",
                   station.shortCode, line.c_str(), destination.c_str(),
@@ -228,8 +237,18 @@ bool fetchStation(const StationConfig& station, time_t now,
   }
 
   Serial.printf("[EFA] %s: %d Abfahrten uebernommen\n", station.shortCode,
-                addedForStation);
+                added);
+  return added;
+}
 
+bool fetchStation(const StationConfig& station, time_t now,
+                  std::vector<Departure>& outDepartures) {
+  const String url = buildRequestUrl(station);
+
+  JsonDocument doc;
+  if (!fetchJson(station, url, doc)) return false;
+
+  collectDepartures(station, now, doc, outDepartures);
   return true;
 }
 

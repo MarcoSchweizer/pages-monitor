@@ -34,7 +34,7 @@ static const uint16_t STARTUP_MELODY[][2] = {
 constexpr size_t STARTUP_MELODY_LEN =
     sizeof(STARTUP_MELODY) / sizeof(STARTUP_MELODY[0]);
 
-// Current audio state (Lautstaerke lebt im AppContext: ctx.volume)
+// Aktueller Audio-Zustand (Lautstaerke lebt im AppContext: ctx.volume)
 static struct {
     bool     melodyActive;
     bool     melodyLoop;    // Muster endlos wiederholen (Alarm) bis audioStop()
