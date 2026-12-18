@@ -14,7 +14,6 @@
 ErrorCode   error = NO_ERR;
 SystemState state;
 AppContext   ctx;
-ButtonGesture pendingGesture = ButtonGesture::NONE;
 
 // Zaehler fuer sichtbare WLAN-Retrys im CONNECTING-State (0 = erster Versuch)
 static uint8_t wifiRetryCount = 0;

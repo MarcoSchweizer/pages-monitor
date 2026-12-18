@@ -19,8 +19,6 @@
 static std::vector<Departure> departures; // letzter Stand (leer bei Fehler)
 static String lastError;
 
-extern ButtonGesture pendingGesture;
-
 namespace {
 
 int64_t daysFromCivil(int y, unsigned m, unsigned d) {
