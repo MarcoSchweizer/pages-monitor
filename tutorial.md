@@ -22,7 +22,8 @@
 - ESP8266 NodeMCU v1.0 (ESP-12E)
 - 1,9″ ST7789-SPI-Display (170×320, Querformat)
 - taktiler Taster (`GPIO0`), passiver Piezo-Buzzer (`GPIO4`), LDR (`A0`)
-- USB-C-Breakout mit 5,1-kΩ-Widerständen auf CC1/CC2
+- USB-C-Breakout (5,1-kΩ-CC-Widerstände bereits onboard; heraus führen
+  nur `VIN`, `D±`, `GND` — nichts zu löten)
 - Schrauben-Set für das 3D-Druck-Gehäuse
 
 **Werkzeug**
@@ -52,8 +53,7 @@
    läuft das Kit später über die externe USB-C-Buchse an `VIN`/`GND`).
    - **Check vor dem Einschalten:** `3V3`/`GND` nirgends vertauscht, Taster
      (`GPIO0`) beim Einschalten nicht gedrückt halten, Display nur mit 3,3 V
-     versorgen, LDR-Teiler auf ≤ 1 V (Peak), USB-C-Breakout mit 5,1 kΩ auf
-     CC1/CC2.
+     versorgen, LDR-Teiler auf ≤ 1 V (Peak).
    - **Bestanden, wenn:** Display ein Testbild zeigt, der Buzzer einen Ton
      ausgibt, der Taster eine sichtbare Reaktion auslöst (LED/Seriell) und
      der LDR-Wert sich mit dem Licht ändert (Seriell-Monitor). _(Bild folgt)_
