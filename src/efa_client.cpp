@@ -120,7 +120,12 @@ bool fetchStation(const StationConfig& station, time_t now,
 
   WiFiClientSecure client;
   client.setInsecure();
-  client.setBufferSizes(2048, 512); // Spart ~14 KB Heap & verhindert große TLS-Staus
+  // Kleine TLS-Puffer (2048/512, spart ~14 KB Heap) nur setzen, wenn der
+  // Server MFLN (RFC 6066) unterstuetzt - sonst bricht der Handshake ab
+  // (gleiches Muster wie ota_manager configureTls)
+  if (client.probeMaxFragmentLength(EFA_HOST, 443, 2048)) {
+    client.setBufferSizes(2048, 512);
+  }
 
   HTTPClient http;
   http.setTimeout(9000);

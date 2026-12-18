@@ -51,6 +51,7 @@ constexpr int TFT_ROTATION   = 1;
 // EFA-API (Verbund) & Haltestellen (VVS)
 // =====================================================================
 constexpr const char* EFA_BASE_URL = "https://www3.vvs.de/mngvvs/XML_DM_REQUEST";
+constexpr const char* EFA_HOST = "www3.vvs.de"; // Host-Anteil der URL (MFLN-Probe)
 
 struct StationConfig {
   const char* stopId;                // EFA-Haltestellen-ID
