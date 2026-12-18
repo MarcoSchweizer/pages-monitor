@@ -142,7 +142,7 @@ Standby) — siehe `docs/gui.md` und
   separaten Interrupt-Pins.
 - Freie Pins für Erweiterungen: `A0` (LDR), `GPIO12/D6` und `GPIO2/D4` (digital).
   `TX(1)`/`RX(3)` nur als Notfall, seriell belegt. Fest belegt: `GPIO0` (Taster),
-  `GPIO4` (Buzzer), `GPIO5` (Display-DC).
+  `GPIO4` (Buzzer), `GPIO5` (Display-BL); DC liegt auf `GPIO16/D0`.
 
 ## Code-Konventionen
 

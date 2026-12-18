@@ -35,21 +35,19 @@
 > 📸 **Bilder folgen später:** Fotos bzw. die IPT-Datei (3D-Modell) werden
 > nachgereicht und hier an den markierten Stellen eingebaut.
 
-1. **Pin-Leisten auf den ESP löten** - zuerst die Stiftleisten auf den
-   NodeMCU v1.0 löten; erleichtert das spätere Stecken/Service. _(Bild folgt)_
-2. **Verdrahtung legen** - Leitungen gemäß Schaltplan sortieren und auf Länge
+1. **Verdrahtung legen** - Leitungen gemäß Schaltplan sortieren und auf Länge
    bringen (Display, Buzzer, Taster, LDR, USB-C-Port). _(Bild folgt)_
-3. **Bauteile ins Gehäuse einkleben** - USB-Port, Taster, LDR und
+2. **Bauteile ins Gehäuse einkleben** - USB-Port, Taster, LDR und
    Lautsprecher (Piezo) in ihre Aussparungen einkleben. _(Bild folgt)_
-4. **Leitungen kürzen** - überstehende Drahtenden auf die nötige Länge kürzen
+3. **Leitungen kürzen** - überstehende Drahtenden auf die nötige Länge kürzen
    (vermeidet Kabelsalat im Gehäuse). _(Bild folgt)_
-5. **Display-Leitungen durch den Mast führen** - die Kabel des Displays vor dem
+4. **Display-Leitungen durch den Mast führen** - die Kabel des Displays vor dem
    Verlöten durch den Mast (pole) fädeln; das Display selbst kommt zuletzt.
    _(Bild folgt)_
-6. **Komponenten verlöten** - alle Anschlüsse (ESP, Display, Buzzer, Taster,
+5. **Komponenten verlöten** - alle Anschlüsse (ESP, Display, Buzzer, Taster,
    LDR, USB-C) verlöten; Polung und LDR-Teiler laut Schaltplan prüfen.
    _(Bild folgt)_
-7. **Erster Einschalt-Test** - Board mit Strom versorgen; die Test-Firmware ist
+6. **Erster Einschalt-Test** - Board mit Strom versorgen; die Test-Firmware ist
    schon aufgespielt. Stromquelle: Micro-USB genügt für den Test (im Gehäuse
    läuft das Kit später über die externe USB-C-Buchse an `VIN`/`GND`).
    - **Check vor dem Einschalten:** `3V3`/`GND` nirgends vertauscht, Taster
@@ -59,13 +57,13 @@
    - **Bestanden, wenn:** Display ein Testbild zeigt, der Buzzer einen Ton
      ausgibt, der Taster eine sichtbare Reaktion auslöst (LED/Seriell) und
      der LDR-Wert sich mit dem Licht ändert (Seriell-Monitor). _(Bild folgt)_
-8. **Bei Erfolg: ausschalten, Display einkleben** - Spannung weg, dann das
+7. **Bei Erfolg: ausschalten, Display einkleben** - Spannung weg, dann das
    Display in seinen Halter einkleben. _(Bild folgt)_
-9. **Display-Halter an den Mast schrauben, Hut aufsetzen** - Oberteil
+8. **Display-Halter an den Mast schrauben, Hut aufsetzen** - Oberteil
    zusammensetzen (Mast + Hut). _(Bild folgt)_
-10. **Mast in den Sockel schrauben, ESP am Sockel festschrauben** - unteres
-    Gehäuseteil montieren. _(Bild folgt)_
-11. **Erneut einschalten (Endkontrolle)** - finaler Funktionstest im fertigen
+9. **Mast in den Sockel schrauben, ESP am Sockel festschrauben** - unteres
+   Gehäuseteil montieren. _(Bild folgt)_
+10. **Erneut einschalten (Endkontrolle)** - finaler Funktionstest im fertigen
     Aufbau. _(Bild folgt)_
 
 ### 1. Setup - Git: Klonen, erster Commit & Branch

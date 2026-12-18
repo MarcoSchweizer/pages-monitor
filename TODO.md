@@ -65,9 +65,10 @@
 - [x] `tutorial.md` als `tutorial.md` angelegt, Formatierung verbessert
       (Schritte als Gliederung, geordnete Listen, konsistente Schreibweise).
 - [x] **Schritt 0 - HW-Setup:** Schritt-für-Schritt-Plan dokumentiert
-      (Pin-Leisten löten → Verdrahtung → Einkleben → Kürzen → Kabel durch den
+      (Verdrahtung → Einkleben → Kürzen → Kabel durch den
       Mast → Komponenten verlöten → Einschalt-Test → Display einkleben → Gehäuse
       schrauben → Endkontrolle). Inhalt basiert auf dem beschriebenen Ablauf.
+      Keine Pin-Leisten: Kabel werden direkt verlötet (Platz im Gehäuse).
 - [x] **Schritt 0 - Lücken geschlossen:** Voraussetzungen ergänzt (Stückliste,
       Werkzeug), Sicherheits-Checkliste vor dem Einschalten (`3V3`/`GND`,
       `GPIO0`-Boot-Verhalten, 3,3 V Display, LDR-Teiler ≤ 1 V, USB-C 5,1 kΩ),
