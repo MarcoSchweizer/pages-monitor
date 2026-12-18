@@ -423,11 +423,12 @@ void renderParamEditorPage(const AppContext& ctx) {
   tft.setTextColor(COL_YELLOW);
   tft.drawString(value, tft.width() / 2, tft.height() / 2 - 10);
 
-  // Bedienhinweise klein + grau
+  // Bedienhinweise klein + grau, unten im sichtbaren Bereich (Rotation 1:
+  // 320 x 170 px - die alte Position y=280/294 lag unterhalb des Panels)
   tft.setTextSize(1);
   tft.setTextColor(COL_GREY);
-  tft.drawString("Kurz: +1   Halten: schnell", tft.width() / 2, 280);
-  tft.drawString("Doppel: zurueck", tft.width() / 2, 294);
+  tft.drawString("Kurz: +1   Halten: schnell", tft.width() / 2, 146);
+  tft.drawString("Doppel: zurueck", tft.width() / 2, 158);
   tft.setTextDatum(lgfx::textdatum::top_left);
 }
 
