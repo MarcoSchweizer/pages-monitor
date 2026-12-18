@@ -47,7 +47,12 @@ void loop() {
 
     case SystemState::CHECK_OTA:
       if (otaCheckAvailable()) state = SystemState::PERFORM_UPDATE;
-      else                     state = SystemState::FETCH_DISPLAY;
+      else {
+        // Pruefung gelaufen (egal ob Update vorhanden): ein aelteres
+        // OTA_ERR aus einem fehlgeschlagenen Update ist entwertet
+        error &= ~OTA_ERR;
+        state = SystemState::FETCH_DISPLAY;
+      }
       break;
 
     case SystemState::PERFORM_UPDATE:
@@ -63,6 +68,7 @@ void loop() {
         displaySetFetching(true);
       }
       if (efaFetchDepartures()) {
+        error &= ~EFA_ERR; // frischer Stand: alten Fetch-Fehler entwerten
         displayApplyBrightness(readLdrRaw(), ctx.brightnessFactor);
         displayRenderActivePage(ctx);
         state = SystemState::IDLE;
