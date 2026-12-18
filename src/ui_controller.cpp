@@ -2,6 +2,7 @@
 #include "display_manager.h"
 #include "gpio.h"
 #include "audio.h"
+#include "menu_item.h"
 #include "settings.h" // settingsSave - Einstellungen überleben den Reboot
 
 // =====================================================================
@@ -202,30 +203,7 @@ static bool handleSoftwareInfoInput(ButtonGesture gesture, AppContext& ctx) {
 // =====================================================================
 
 static void adjustCurrentParameter(MenuItem param, AppContext& ctx) {
-    // Nur aufwaerts mit Wrap ("immer nur runter"-Bedienung); Werte wirken
-    // live (Display/Helligkeit, Alarm, Sleep-Check lesen ctx direkt)
-    switch (param) {
-        case MenuItem::BRIGHTNESS_FACTOR: {
-            // Zehntel als Integer rechnen - vermeidet Float-Drift (0.999...)
-            int tenth = static_cast<int>(ctx.brightnessFactor * 10.0f + 0.5f);
-            tenth = (tenth >= 10) ? 0 : tenth + 1;
-            ctx.brightnessFactor = tenth * 0.1f;
-            break;
-        }
-
-        case MenuItem::ALERT_OFFSET:
-            ctx.alertOffsetMin = (ctx.alertOffsetMin >= 60) ? 0 : ctx.alertOffsetMin + 1;
-            break;
-
-        case MenuItem::VOLUME:
-            ctx.volume = (ctx.volume >= AUDIO_VOLUME_MAX) ? 0 : ctx.volume + 5;
-            break;
-
-        case MenuItem::STANDBY_TIMEOUT:
-            ctx.standbyTimeoutMin = (ctx.standbyTimeoutMin >= 60) ? 1 : ctx.standbyTimeoutMin + 1;
-            break;
-
-        default:
-            break; // EXIT/FIRMWARE_INFO haben keinen editierbaren Wert
-    }
+  // Schrittweite/Wrap steuert die Metadaten-Tabelle (menu_item.h)
+  const MenuItemInfo& info = menuItemInfo(param);
+  if (info.adjust) info.adjust(ctx);
 }

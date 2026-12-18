@@ -5,6 +5,7 @@
 #include "config.h"
 #include "display_manager.h"
 #include "display_figures.h"
+#include "menu_item.h"
 #include "efa_client.h"
 #include "net_manager.h" // wifiGetLocalIp (Firmware-Seite)
 
@@ -280,47 +281,29 @@ static uint8_t lastScrollOff = 0;
 static uint8_t lastSelected  = 255;
 
 void drawMenuRow(const AppContext& ctx, uint8_t itemIdx, int rowY, bool selected) {
-  static const char* LABELS[] = {
-    "Zurueck", "Helligkeit", "Alarmvorlauf", "Lautstaerke", "Standby", "Firmware"
-  };
-
   // Nur diese eine Zeile loeschen (statt fillScreen)
   tft.fillRect(0, rowY, tft.width() - 8, 28, COL_BLACK);
 
-  const uint16_t rowCol = selected ? COL_YELLOW : COL_WHITE;
+  const MenuItem     item    = static_cast<MenuItem>(itemIdx);
+  const MenuItemInfo& info   = menuItemInfo(item);
+  const uint16_t     rowCol  = selected ? COL_YELLOW : COL_WHITE;
   tft.setTextSize(2);
   tft.setTextColor(rowCol);
   tft.setTextDatum(lgfx::textdatum::middle_left);
-  tft.drawString(LABELS[itemIdx], 10, rowY + 14);
+  tft.drawString(info.label, 10, rowY + 14);
 
-  switch (static_cast<MenuItem>(itemIdx)) {
+  switch (item) {
     case MenuItem::EXIT:
       drawBackArrowIcon(tft, tft.width() - 28, rowY + 9, COL_BLACK, rowCol);
-      break;
-    case MenuItem::BRIGHTNESS_FACTOR:
-      tft.setTextDatum(lgfx::textdatum::middle_right);
-      tft.drawString(String(static_cast<int>(ctx.brightnessFactor * 100)) + "%",
-                     tft.width() - 14, rowY + 14);
-      break;
-    case MenuItem::ALERT_OFFSET:
-      tft.setTextDatum(lgfx::textdatum::middle_right);
-      tft.drawString(String(ctx.alertOffsetMin) + " min",
-                     tft.width() - 14, rowY + 14);
-      break;
-    case MenuItem::VOLUME:
-      tft.setTextDatum(lgfx::textdatum::middle_right);
-      tft.drawString(String(ctx.volume) + " %",
-                     tft.width() - 14, rowY + 14);
-      break;
-    case MenuItem::STANDBY_TIMEOUT:
-      tft.setTextDatum(lgfx::textdatum::middle_right);
-      tft.drawString(String(ctx.standbyTimeoutMin) + " min",
-                     tft.width() - 14, rowY + 14);
       break;
     case MenuItem::FIRMWARE_INFO:
       drawSubmenuArrow(tft, tft.width() - 22, rowY + 9, rowCol);
       break;
     default:
+      if (info.valueText) { // Wert rechts, Einheit aus der Metadaten-Tabelle
+        tft.setTextDatum(lgfx::textdatum::middle_right);
+        tft.drawString(info.valueText(ctx), tft.width() - 14, rowY + 14);
+      }
       break;
   }
   tft.setTextDatum(lgfx::textdatum::top_left);
@@ -404,20 +387,14 @@ void renderParamEditorPage(const AppContext& ctx) {
   tft.setTextDatum(lgfx::textdatum::top_left);
 
   // Titel = Parametername; der Cursor ist hier der Menue-Eintrag selbst
-  static const char* NAMES[] =
-      { "", "Helligkeit", "Alarmvorlauf", "Lautstaerke", "Standby", "" };
-  const MenuItem param = ctx.selectedMenuItem;
-  tft.drawString(NAMES[static_cast<uint8_t>(param)], 8, 4);
+  const MenuItem      param = ctx.selectedMenuItem;
+  const MenuItemInfo& info  = menuItemInfo(param);
+  tft.drawString(info.label, 8, 4);
 
   // Wert gross + gelb, mittig
   String value;
-  switch (param) {
-    case MenuItem::BRIGHTNESS_FACTOR: value = String(static_cast<int>(ctx.brightnessFactor * 100)) + "%"; break;
-    case MenuItem::ALERT_OFFSET:      value = String(ctx.alertOffsetMin) + " min";    break;
-    case MenuItem::VOLUME:            value = String(ctx.volume) + " %";             break;
-    case MenuItem::STANDBY_TIMEOUT:   value = String(ctx.standbyTimeoutMin) + " min"; break;
-    default:                          value = "-"; break;
-  }
+  if (info.valueText) value = info.valueText(ctx);
+  else                value = "-";
   tft.setTextDatum(lgfx::textdatum::middle_center);
   tft.setTextSize(4);
   tft.setTextColor(COL_YELLOW);

@@ -1,4 +1,5 @@
 #include "settings.h"
+#include "menu_item.h" // MENU_* Wertebereiche (eine Wahrheitsquelle mit dem Menue)
 #include <LittleFS.h>
 #include <math.h>
 #include <string.h>
@@ -35,9 +36,10 @@ uint32_t calcChecksum(const PersistedSettings& s) {
 bool isValid(const PersistedSettings& s) {
   if (s.magic != SETTINGS_MAGIC) return false;
   if (s.version != SETTINGS_VERSION) return false;
-  if (isnan(s.brightnessFactor) || s.brightnessFactor < 0.0f || s.brightnessFactor > 1.0f) return false;
-  if (s.alertOffsetMin < 0 || s.alertOffsetMin > 60) return false;
-  if (s.standbyTimeoutMin < 1 || s.standbyTimeoutMin > 60) return false;
+  if (isnan(s.brightnessFactor) || s.brightnessFactor < MENU_BRIGHTNESS_MIN ||
+      s.brightnessFactor > MENU_BRIGHTNESS_MAX) return false;
+  if (s.alertOffsetMin < MENU_ALERT_OFFSET_MIN || s.alertOffsetMin > MENU_ALERT_OFFSET_MAX) return false;
+  if (s.standbyTimeoutMin < MENU_STANDBY_MIN || s.standbyTimeoutMin > MENU_STANDBY_MAX) return false;
   // Bis 100 tolerant: als v4 gespeicherte Stände durften bis 100 % gehen;
   // hoehere Werte werden beim Laden auf AUDIO_VOLUME_MAX geklemmt
   if (s.volume > 100) return false;
@@ -108,10 +110,10 @@ void settingsSave(const AppContext& srcCtx) {
   PersistedSettings out{};
   out.magic             = SETTINGS_MAGIC;
   out.version           = SETTINGS_VERSION;
-  out.brightnessFactor  = constrain(srcCtx.brightnessFactor, 0.0f, 1.0f);
-  out.alertOffsetMin    = constrain(srcCtx.alertOffsetMin, 0, 60);
+  out.brightnessFactor  = constrain(srcCtx.brightnessFactor, MENU_BRIGHTNESS_MIN, MENU_BRIGHTNESS_MAX);
+  out.alertOffsetMin    = constrain(srcCtx.alertOffsetMin, MENU_ALERT_OFFSET_MIN, MENU_ALERT_OFFSET_MAX);
   out.alertEnabled      = srcCtx.alertEnabled ? 1 : 0;
-  out.standbyTimeoutMin = constrain(srcCtx.standbyTimeoutMin, 1, 60);
+  out.standbyTimeoutMin = constrain(srcCtx.standbyTimeoutMin, MENU_STANDBY_MIN, MENU_STANDBY_MAX);
   out.volume            = constrain(srcCtx.volume, 0, AUDIO_VOLUME_MAX);
   out.checksum          = calcChecksum(out);
 
