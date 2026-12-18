@@ -94,9 +94,10 @@ Bitmask (uint16_t) with these flags:
 **Main passes context to modules:**
 ```cpp
 // In state machine:
-audioCheckAlarm(ctx);                // Check if alarm should sound
-displayRenderActivePage(ctx);        // Show current UI
-audioUpdate();                        // Advance audio state
+alarmCheck(ctx);                      // Check if alarm should sound (Policy)
+displayRenderActivePage(ctx);         // Show current UI
+audioUpdate();                        // Advance audio state (Ton-Engine)
+alarmUpdate(ctx);                     // Auto-Stop bei erreichter Abfahrt
 ```
 
 **Modules set state in context:**
@@ -114,7 +115,7 @@ void loop() {
     switch (state) {
         case FETCH_DISPLAY:
             if (efaFetchDepartures()) {
-                audioCheckAlarm(ctx);
+                alarmCheck(ctx);
                 displayRenderActivePage(ctx);
                 state = IDLE;
             } else {

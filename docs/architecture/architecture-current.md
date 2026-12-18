@@ -15,10 +15,13 @@ UI-Bediensprache (Gesten, Seiten, Menübaum): siehe [`../gui.md`](../gui.md).
 | **types** | `include/types.h` | - | ErrorCode-Bitmaske, SystemState, Departure, UiPage/MenuItem/ButtonGesture, AppContext |
 | **config** | `include/config.h` | - | Pins, Panel-Geometrie, EFA-Stationen/Filter, NTP/TZ, FIRMWARE_VERSION |
 | **boot_check** | `include/boot_check.h` | `src/boot_check.cpp` | 7-schrittige Boot-Checkliste (tabellengesteuert), liefert Fehler-Bitmaske |
-| **display_manager** | `include/display_manager.h` | `src/display_manager.cpp` | ST7789 via LovyanGFX, Backlight-PWM (PIN_BL), alle 5 Seiten + Status/Error/Checkliste |
-| **display_figures** | `include/display_figures.h` | `src/display_figures.cpp` | 7 prozedurale Icons (Bus, Zug, Settings, WLAN, Buzzer, Firmware/Oster-Figur, Zurück-Pfeil) |
+| **display_manager** | `include/display_manager.h` | `src/display_manager.cpp` | Fassade: ST7789 via LovyanGFX, Backlight-PWM (PIN_BL), Boot-Checkliste, Status-/Fehlerbild, Seiten-Weiche |
+| **display_pages** (intern) | `src/display_pages.h` | `src/display_page_board.cpp`, `display_page_menu.cpp`, `display_page_info.cpp` | Seiten-Renderer (Board, Menü+Param-Editor, Firmware-/Software-Info); Redraw-Marker definiert display_manager |
+| **display_figures** | `include/display_figures.h` | `src/display_figures.cpp` | 8 prozedurale Icons (Bus, Zug, Settings, WLAN, Buzzer, Firmware/Oster-Figur, Zurück-Pfeil, Untermenü-Pfeil) |
 | **gpio** | `include/gpio.h` | `src/gpio.cpp` | Taster-ISR + Gesten-FSM (SHORT/DOUBLE/LONG/LONG_REPEAT), Timer-Flags (40 s/24 h), LDR mit EMA-Filter |
-| **audio** | `include/audio.h` | `src/audio.cpp` | Nicht-blockierende Ton-Engine über `startWaveform` (pro-Pin, Duty = Lautstärke), Alarm-Muster-Loop, Beeps, SoundId-Vokabular (`audioPlaySound`) |
+| **audio** | `include/audio.h` | `src/audio.cpp` | Reine Ton-Engine über `startWaveform` (pro-Pin, Duty = Lautstärke): Beeps, Melodien (einmalig/Loop), SoundId-Vokabular (`audioPlaySound`), `audioStop` |
+| **alarm** | `include/alarm.h` | `src/alarm.cpp` | Alarm-Policy: nächste Abfahrt im Vorlauffenster wählen, Snooze-Ruhefenster, Auto-Stop bei Abfahrt; Ton startet es per `audioPlaySound(SOUND_ALARM)` |
+| **menu_item** | `include/menu_item.h` | `src/menu_item.cpp` | MenuItem-Metadaten-Tabelle (Label, Werttext, Schritt, Bereiche) - eine Wahrheitsquelle für Menü/Param-Editor/Eingabe/Settings |
 | **settings** | `include/settings.h` | `src/settings.cpp` | Persistenz der Einstellungen in LittleFS (magic+version+checksum, atomar via tmp-Datei) |
 | **net_manager** | `include/net_manager.h` | `src/net_manager.cpp` | WiFi-Verbindung/Status/IP, NTP-Zeit (POSIX-TZ), Funk-Modi (MODEM_SLEEP/NONE_SLEEP) |
 | **efa_client** | `include/efa_client.h` | `src/efa_client.cpp` | EFA-Abfragen für alle STATIONS, Streaming-Empfang (StringSink), Linien-/Gleis-Filter |
@@ -47,8 +50,9 @@ FETCH_DISPLAY ──► IDLE ◄──────────────┐
                     └─► FETCH_DISPLAY (ctx.refreshRequested, SHORT auf Board)
 ```
 
-- **IDLE-Priorität:** UI-Geste → Timeout-Check → Alarm → Audio → Helligkeit →
-  erst dann Hintergrund-Tasks (`uiIsBusy()`-Gate).
+- **IDLE-Priorität:** UI-Geste → Timeout-Check → Alarm (`alarmCheck`) → Helligkeit →
+  erst dann Hintergrund-Tasks (`uiIsBusy()`-Gate); `audioUpdate()`/`alarmUpdate()`
+  laufen in JEDEM State am Loop-Anfang.
 - **SYS_ERROR:** Fehlerbild persistiert, nur SHORT startet neu.
 - **BLOCKIERENDE Stellen:** WiFi-Connect (Timeout), NTP-Wait (≤5 s),
   EFA-Fetch (Streaming, Fetch-Limit), OTA-Download, Schlaf-Loop (per Design).
