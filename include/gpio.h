@@ -18,7 +18,7 @@
  * - Attaches the button interrupt (FALLING edge, ISR sets flags only)
  * - LDR (A0) needs no pinMode (fixed ESP8266 ADC, 0-1.0 V)
  * - Buzzer (GPIO4) is owned by the audio module (audioInit)
- * - Backlight (GPIO16) is owned by the display module, not touched here
+ * - Backlight (PIN_BL/GPIO5) is owned by the display module, not touched here
  *
  * @return true if all initializations succeeded
  */
