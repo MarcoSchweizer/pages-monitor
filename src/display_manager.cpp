@@ -179,6 +179,8 @@ void renderBoardPage(const AppContext& ctx) {
   tft.setTextColor(COL_WHITE, HEADER_BG);
   tft.setTextDatum(lgfx::textdatum::middle_right);
   tft.drawString(clock, tft.width() - 8, HEADER_H / 2);
+  
+  tft.setTextSize(1);
 
   // 4) Abfahrts-Bereich: zeilenweise aktualisieren statt fillScreen
   const std::vector<Departure>& deps = efaDepartures();
@@ -198,13 +200,12 @@ void renderBoardPage(const AppContext& ctx) {
 
   for (uint8_t i = 0; i < MAX_DEPARTURES; ++i) {
     const int y = BOARD_ROW_Y0 + i * BOARD_ROW_H;
-    // Nur diese eine Zeile loeschen -> kaum sichtbares Flackern
     tft.fillRect(0, y, tft.width(), BOARD_ROW_H, COL_DFI_BG);
-    if (i < MAX_DEPARTURES - 1) { // Trennlinie, auch wenn die Zeile leer bleibt
+    if (i < MAX_DEPARTURES - 1) {
       tft.drawFastHLine(0, y + BOARD_ROW_H - 1, tft.width(), COL_DFI_DIVIDER);
     }
 
-    if (i >= count) continue; // Alte Zeile leer lassen, falls weniger Abfahrten
+    if (i >= count) continue;
 
     const Departure& d = deps[i];
 
@@ -212,32 +213,31 @@ void renderBoardPage(const AppContext& ctx) {
     const uint16_t badgeCol = isSbahn(d.line) ? COL_S2_RED : COL_BUS_BLUE;
     tft.fillRoundRect(BOARD_BADGE_X, y + BOARD_BADGE_Y,
                       BOARD_BADGE_W, BOARD_BADGE_H, 6, badgeCol);
-    tft.setFont(&fonts::FreeSansBold9pt7b);
+    tft.setFont(&fonts::FreeSansBold12pt7b); // falls Badge zu klein: 9pt7b
     tft.setTextColor(COL_WHITE);
     if (isSbahn(d.line)) {
       tft.setTextDatum(lgfx::textdatum::middle_center);
       tft.drawString(d.line, BOARD_BADGE_X + BOARD_BADGE_W / 2,
-                     y + BOARD_BADGE_Y + BOARD_BADGE_H / 2);
+                     y + BOARD_BADGE_Y + BOARD_BADGE_H / 2 + 1);
     } else {
       tft.setTextDatum(lgfx::textdatum::middle_left);
-      tft.drawString(d.line, BOARD_BADGE_X + 5,
+      tft.drawString(d.line, BOARD_BADGE_X + 6,
                      y + BOARD_BADGE_Y + BOARD_BADGE_H / 2);
-      drawBusIcon(tft, BOARD_BADGE_X + BOARD_BADGE_W - 16,
-                  y + BOARD_BADGE_Y + 5, badgeCol, COL_WHITE);
+      drawBusIcon(tft, BOARD_BADGE_X + BOARD_BADGE_W - 18,
+                  y + BOARD_BADGE_Y + 10, badgeCol, COL_WHITE);
     }
 
-    // 2) Zielhaltestelle (DejaVu9, inkl. ae/oe/ue/SS)
+    // 2) Zielhaltestelle (DejaVu18 -> kraeftiger & inkl. ä/ö/ü/ß)
     tft.setTextDatum(lgfx::textdatum::middle_left);
-    tft.setFont(&fonts::DejaVu9);
+    tft.setFont(&fonts::DejaVu18);
     tft.setTextColor(COL_WHITE);
     drawDestTruncated(d.destination, BOARD_DEST_X, y + BOARD_ROW_H / 2,
                       BOARD_DEST_W);
 
-    // 3) Minuten rechts: Zahl + "min" (Referenz-Layout), Live-Wellen bei
-    //    Echtzeit; Verzoegerung orange/rot hat Vorrang vor Live-Gruen
+    // 3) Minuten rechts: Zahl (12pt Bold) + "min" (9pt Regular)
     long minutes = static_cast<long>(d.departureEpoch - now) / 60;
     if (minutes < 0) minutes = 0;
-    if (minutes > MAX_MINUTES_AHEAD) minutes = MAX_MINUTES_AHEAD; // Anzeige-Cap
+    if (minutes > MAX_MINUTES_AHEAD) minutes = MAX_MINUTES_AHEAD;
     uint16_t timeCol = COL_WHITE;
     if (d.isRealtime) {
       if      (d.delayMin >= DELAY_RED_MIN)    timeCol = COL_RED;
@@ -248,13 +248,13 @@ void renderBoardPage(const AppContext& ctx) {
     tft.setTextColor(timeCol);
     tft.setTextDatum(lgfx::textdatum::bottom_right);
     tft.setFont(&fonts::FreeSans9pt7b);
-    tft.drawString("min", tft.width() - 6, y + BOARD_ROW_H / 2 + 6);
+    tft.drawString("min", tft.width() - 8, y + BOARD_ROW_H / 2 + 11);
 
     char minBuf[4];
     snprintf(minBuf, sizeof(minBuf), "%ld", minutes);
-    tft.setFont(&fonts::FreeSansBold9pt7b);
-    const int numRightX = tft.width() - 34;
-    tft.drawString(minBuf, numRightX, y + BOARD_ROW_H / 2 + 7);
+    tft.setFont(&fonts::FreeSansBold12pt7b);
+    const int numRightX = tft.width() - 42;
+    tft.drawString(minBuf, numRightX, y + BOARD_ROW_H / 2 + 12);
 
     if (d.isRealtime) {
       drawLiveWaves(tft, numRightX - tft.textWidth(minBuf) - 2,
@@ -263,7 +263,7 @@ void renderBoardPage(const AppContext& ctx) {
     tft.setTextDatum(lgfx::textdatum::top_left);
   }
 
-  tft.setFont(&fonts::Font0); // Default-Font zurueck (Menue/Statusseiten)
+  tft.setFont(&fonts::Font0);
   tft.setTextDatum(lgfx::textdatum::top_left);
 }
 
