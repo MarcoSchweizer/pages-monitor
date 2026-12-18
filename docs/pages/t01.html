@@ -48,9 +48,10 @@
 
 <h3>Schaltplan &amp; Pinout</h3>
 <p>
-  Ziel-Hardware ist der <strong>ESP</strong>. Das Display gibt keine Daten aus, 
-  MISO bleibt dadurch frei. Der Display-Reset (RES) liegt am Hardware-<code>RST</code>
-  des Boards.
+  Ziel-Hardware ist der <strong>ESP8266 NodeMCU v1.0</strong>. Das Display
+  sendet keine Daten zurück - MISO bleibt frei (<code>PIN_MISO = -1</code>,
+  dadurch ist GPIO12/D6 für Erweiterungen nutzbar). Der Display-Reset (RES)
+  liegt am Hardware-<code>RST</code> des Boards.
 </p>
 
 <div class="step-media">
