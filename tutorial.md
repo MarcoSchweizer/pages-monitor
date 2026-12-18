@@ -298,191 +298,762 @@ git push --tags
 - [ ] `config.h` selbst ausgefüllt und mit der Lösung verglichen
 - [ ] Commit + Tag `T02_01` gesetzt und gepusht
 
-### 3. HW-Test - GPIO-, Audio-Modul, LDR & Button-Interrupt
+### 3. HW-Test - GPIO-, Audio-Modul, LDR & Button-Gesten
 
-**Ziel:** erste eigene Module (`.h`/`.cpp`) bauen - GPIO-Handling (get/set),
-Audio mit abstrakt benannter Ton-Sequenz - und LDR + Button über `main.cpp`
-verdrahten. Interrupt statt Polling!
+**Ziel:** die ersten zwei echten Module bauen - `gpio` (Hardware-Zugriff,
+Entprellung, Gesten-Erkennung, Timer-Flags) und `audio` (nicht-blockierender
+Ton-Generator). Beide Module bleiben **exakt so** auch in der fertigen
+Firmware - wir schreiben hier nichts "Vereinfachtes", das später weggeworfen
+wird.
 
 **Voraussetzungen**
 - Schritt 2 abgeschlossen (`config.h` mit Pins ausgefüllt)
 - Button an `GPIO0` (INPUT_PULLUP), Buzzer an `GPIO4`, LDR an `A0`
 
-**3.1 GPIO-Modul: `include/gpio.h` + `src/gpio.cpp`**
+**3.1 `config.h` ergänzen: LDR-Kalibrierung**
 
-`gpio.h`:
+Das GPIO-Modul liest den LDR über einen EMA-Filter; die Schwellen dafür (und
+fürs spätere Dimmen) gehören in `config.h`:
+
+```cpp
+// ===== LDR / Helligkeit =====
+constexpr int LDR_ADC_MAX         = 1023;  // 10-Bit-ADC
+constexpr int LDR_DARK_THRESHOLD  = 200;   // unterhalb -> dunkel
+constexpr int LDR_LIGHT_THRESHOLD = 350;   // oberhalb -> hell
+// Noch kein LDR bestueckt? false = Sensor-Reads liefern fest "hell"
+constexpr bool LDR_PRESENT = false;        // nach Anschliessen auf true
+```
+
+> Die Schwellen kalibrierst du in 3.5 mit dem Seriell-Monitor (Wert
+> beobachten, dann eintragen). `LDR_PRESENT = false` erlaubt es, alles ohne
+> Sensor zu entwickeln - die Firmware meldet dann fest "hell".
+
+**3.2 Gemeinsame Typen: `include/types.h` (Teil 1)**
+
+Mehrere Module teilen sich dieselben Typen (Gesten, Sounds, Laufzeit-Kontext).
+Diese Datei wächst mit jedem Schritt mit - hier der erste Teil:
 
 ```cpp
 #pragma once
 #include <Arduino.h>
 
-void gpioInit();
-bool gpioReadButton(); // true = gedrückt
-int  gpioReadLdr();    // 0..1023
-void gpioSetLed(bool on); // Beispiel für „set“ (Onboard-LED, GPIO2)
+// =====================================================================
+// AUDIO-TYPEN
+// =====================================================================
+enum SoundId {
+  SOUND_NONE,
+  SOUND_CLICK,       // kurzer Bestaetigungston
+  SOUND_LONG_ACK,    // langer Bestaetigungston
+  SOUND_ALARM,       // Alarm-Muster (loopt, Steuerung durch das alarm-Modul)
+  SOUND_START        // Start-Melodie beim ersten IDLE-Betreten
+};
+
+// Buzzer-Lautstaerke in % Duty: ueber ~50 % klingt der Piezo nicht lauter
+constexpr uint8_t AUDIO_VOLUME_MAX = 50;
+
+// =====================================================================
+// UI-SEITEN & BUTTON-GESTEN (Anwendungs-Ebene)
+// =====================================================================
+enum class UiPage {
+  MAIN_BOARD,      // Abfahrtsmonitor
+  SETTINGS_MENU,   // Menü-Liste
+  PARAM_EDIT,      // Inline-Bearbeitung des gewählten Parameters
+  FIRMWARE_INFO,   // Version/IP
+  SOFTWARE_INFO    // Easter-Egg-Seite
+};
+
+enum class MenuItem : uint8_t {
+  EXIT = 0,
+  BRIGHTNESS_FACTOR,
+  ALERT_OFFSET,
+  VOLUME,
+  STANDBY_TIMEOUT,
+  FIRMWARE_INFO,
+  COUNT
+};
+
+enum class ButtonGesture {
+  NONE,
+  SHORT_PRESS,
+  DOUBLE_PRESS,
+  LONG_PRESS,
+  LONG_PRESS_REPEAT  // feuert im Halten alle 200 ms (Wert-Ramp im Menü)
+};
+
+// Laufzeit-Kontext: der eine shared State zwischen den Modulen
+struct AppContext {
+  UiPage   currentPage       = UiPage::MAIN_BOARD;
+  MenuItem selectedMenuItem  = MenuItem::EXIT;
+  uint8_t  firmwareCursor    = 0;
+
+  bool     alertEnabled      = false;
+  bool     buzzerRinging     = false;
+  bool     buzzerSnoozed     = false;
+  bool     refreshRequested  = false;  // SHORT auf Board -> manueller Fetch
+
+  float    brightnessFactor  = 1.00f;  // 0.00 .. 1.00 (Schritt +0.10)
+  uint8_t  volume            = 50;     // 0 .. AUDIO_VOLUME_MAX (Schritt +5)
+  uint8_t  alertOffsetMin    = 4;      // 0 .. 60 min Vorlauf
+  uint8_t  standbyTimeoutMin = 5;      // 1 .. 60 min Inaktivitaet
+  uint32_t lastInteractionMs = 0;      // fuer UI-/Sleep-Timeouts
+};
+
+// (Weitere Typen kommen dazu: Departure in Schritt 5,
+//  SystemState & Checklisten-Typen in Schritt 4/7.)
 ```
 
-`gpio.cpp`:
+> Ein paar Felder (`buzzerRinging`, `standbyTimeoutMin`, …) nutzt erst die
+> Referenz-Firmware in späteren Schritten. Wir legen sie jetzt an, damit die
+> Datei nicht ständig umgebaut wird - der Compiler stört sich nicht an
+> ungenutzten Feldern.
+
+**3.3 GPIO-Modul: `include/gpio.h` + `src/gpio.cpp`**
+
+`gpio.h` - die Schnittstelle (so kennt sie auch die Referenz-Firmware):
+
+```cpp
+#pragma once
+#include <Arduino.h>
+#include "types.h"
+#include "config.h" // PIN_* (einzige Wahrheitsquelle, keine extern-Dubletten)
+
+// =====================================================================
+// GPIO & Hardware Abstraction Layer
+//
+// Responsibilities:
+// - Hardware initialization (button, LDR sensor)
+// - Interrupt service routines (button edge, periodic timer flags)
+// - Hardware state polling (button state/gesture, filtered LDR)
+// =====================================================================
+
+/**
+ * Initialize GPIO subsystem
+ * - Configures button (GPIO0) with pull-up (against GND, pressed = LOW)
+ * - Attaches the button interrupt (FALLING edge, ISR sets flags only)
+ * - LDR (A0) needs no pinMode (fixed ESP8266 ADC, 0-1.0 V)
+ * - Buzzer (GPIO4) is owned by the audio module (audioInit)
+ * - Backlight (PIN_BL/GPIO5) is owned by the display module
+ *
+ * @return true if all initializations succeeded
+ */
+bool gpioInit();
+
+/**
+ * Initialize hardware timers
+ * - 40s periodic fetch timer
+ * - 24h OTA check timer
+ */
+void timersInit();
+
+/** Take the periodic fetch flag (read & clear) - set by the 40s timer ISR */
+bool takeFetchDueFlag();
+
+/** Take the OTA-check flag (read & clear) - set by the 24h timer ISR */
+bool takeOtaDueFlag();
+
+/**
+ * Read the current button gesture (non-blocking state machine)
+ * - Debounces the raw pin (BUTTON_DEBOUNCE_MS)
+ * - SHORT_PRESS / DOUBLE_PRESS / LONG_PRESS / LONG_PRESS_REPEAT
+ * - Must be called every loop iteration for correct timing
+ */
+ButtonGesture readButtonGesture();
+
+/** Direct button state check (HIGH/LOW, z. B. fuer Schlaf-Wake) */
+bool readButtonState();
+
+/** Read LDR value in ADC scale (EMA-filtered, 0-1023) */
+int readLdrRaw();
+
+/** Same filtered value as readLdrRaw, mapped to 8 bit (0-255) */
+uint8_t readLdrScaled();
+
+// Constants
+constexpr uint32_t BUTTON_DEBOUNCE_MS    = 40;      // Anti-bounce delay
+constexpr uint32_t BUTTON_LONG_PRESS_MS  = 600;     // Long press threshold
+constexpr uint32_t BUTTON_DOUBLE_PRESS_MS = 500;    // Max between presses
+constexpr uint32_t BUTTON_LONG_REPEAT_MS = 200;     // Wert-Ramp-Intervall
+constexpr uint32_t FETCH_PERIOD_MS       = 40000;   // 40 s between fetches
+constexpr uint32_t OTA_CHECK_PERIOD_MS   = 86400000; // 24 hours
+constexpr uint8_t  LDR_EMA_SHIFT         = 3;       // EMA-Glaettung alpha = 1/8
+```
+
+`gpio.cpp` - die Implementierung in vier Bausteinen:
 
 ```cpp
 #include "gpio.h"
-#include "config.h"
+#include <Arduino.h>
+#include <Ticker.h>
 
-void gpioInit() {
-  pinMode(PIN_BUTTON, INPUT_PULLUP); // GPIO0 gegen GND
-  pinMode(PIN_LED, OUTPUT);          // GPIO2 = Onboard-LED
+// =====================================================================
+// Private Data & State
+// =====================================================================
+
+// ISR-Flags fuer den Taster (AGENTS.md: ISR setzt nur Flags)
+static volatile bool     flagButtonEdge = false;
+static volatile uint32_t pressStartMs   = 0;  // Zeitstempel des rawen Druck-Edges
+
+// Gesten-FSM: nicht-blockierend, wird jede Loop-Iteration abgefragt
+enum class BtnFsm : uint8_t { IDLE, PRESSED, WAIT_SECOND };
+static BtnFsm   btnFsm         = BtnFsm::IDLE;
+static bool     btnLongFired   = false;      // Long-Press dieses Drucks schon gefeuert
+static uint32_t btnPressStart  = 0;
+static uint32_t btnWindowStart = 0;          // Start des Doppelklick-Fensters
+static uint32_t btnLastRepeatMs = 0;         // letzter LONG_PRESS_REPEAT
+static bool     btnRampActive  = false;      // Wert-Ramp laeuft erst nach LONG_PRESS
+
+// Entprellung: roher Pin vs. stabiler Zustand (BUTTON_DEBOUNCE_MS)
+static bool     btnRawLast     = false;
+static bool     btnStable      = false;
+static uint32_t btnRawChangeMs = 0;
+
+static void IRAM_ATTR onButtonPressed();
+
+// ISR-Flags fuer die Timer-Trigger (nimmt die Haupt-Loop ab)
+static volatile bool flagFetchDue = false;
+static volatile bool flagOtaDue = false;
+
+static void IRAM_ATTR onTimer40s();
+static void IRAM_ATTR onTimer24h();
+
+// Ticker-Instanzen (ESP8266-Core-Lib): Callbacks laufen im SYS-Timer-Kontext
+// und setzen deshalb nur volatile Flags
+static Ticker tickerFetch;
+static Ticker tickerOta;
+
+// Aktueller Hardware-Zustand (LDR)
+static int  ldrEma      = 0;     // EMA-geglätteter LDR-Rohwert (0-1023)
+static bool ldrEmaValid = false; // erster Messwert initialisiert ohne Rampe
+
+static int  ldrFiltered();
+
+// =====================================================================
+// Public Functions (High-Level Structure)
+// =====================================================================
+
+bool gpioInit() {
+    // Taster: GPIO0 gegen GND, Pull-up -> gedrueckt = LOW;
+    // Interrupt (FALLING = Druck): ISR setzt nur Flags
+    pinMode(PIN_BUTTON, INPUT_PULLUP);
+    attachInterrupt(digitalPinToInterrupt(PIN_BUTTON), onButtonPressed, FALLING);
+
+    // Buzzer (PIN_BUZZER/GPIO4) gehoert dem Audio-Modul (audioInit).
+    // LDR an A0: Festbelegung des ESP8266 (10 Bit, 0-1,0 V) - kein pinMode
+    // noetig; readLdrRaw()/readLdrScaled() lesen ueber den EMA-Filter.
+
+    // Backlight (PIN_BL) bewusst NICHT anfassen: das Display-Modul besitzt es.
+
+    return true;
 }
 
-bool gpioReadButton() {
-  return digitalRead(PIN_BUTTON) == LOW; // Pull-up: gedrückt = LOW
+void timersInit() {
+    // 40 s: regelmaessiger EFA-Abruf (Flag -> State FETCH_DISPLAY)
+    tickerFetch.attach_ms(FETCH_PERIOD_MS, onTimer40s);
+    // 24 h: taeglicher OTA-Check (Flag -> State CHECK_OTA)
+    tickerOta.attach_ms(OTA_CHECK_PERIOD_MS, onTimer24h);
 }
 
-int gpioReadLdr() {
-  return analogRead(PIN_LDR); // A0, 0..1023
+bool takeFetchDueFlag() {
+    const bool due = flagFetchDue;
+    flagFetchDue = false;
+    return due;
 }
 
-void gpioSetLed(bool on) {
-  digitalWrite(PIN_LED, on ? HIGH : LOW);
+bool takeOtaDueFlag() {
+    const bool due = flagOtaDue;
+    flagOtaDue = false;
+    return due;
+}
+
+ButtonGesture readButtonGesture() {
+    const uint32_t now = millis();
+    ButtonGesture gesture = ButtonGesture::NONE;
+
+    // --- Entprellung: Wechsel gilt erst nach BUTTON_DEBOUNCE_MS stabil ---
+    const bool rawPressed = (digitalRead(PIN_BUTTON) == LOW);
+    if (rawPressed != btnRawLast) {
+        btnRawLast     = rawPressed;
+        btnRawChangeMs = now;
+    }
+    bool stableEdge = false;
+    if (rawPressed != btnStable && (now - btnRawChangeMs) >= BUTTON_DEBOUNCE_MS) {
+        btnStable  = rawPressed;
+        stableEdge = true;
+    }
+
+    // Verwaistes ISR-Flag verwerfen (Druck war kuerzer als die Entprellung)
+    if (btnFsm == BtnFsm::IDLE && !btnStable && !rawPressed && flagButtonEdge) {
+        flagButtonEdge = false;
+    }
+
+    // --- Gesten-FSM auf Basis der stabilen Edges ---
+    if (stableEdge) {
+        if (btnStable) {  // Druck-Edge
+            if (btnFsm == BtnFsm::WAIT_SECOND) {
+                gesture      = ButtonGesture::DOUBLE_PRESS;
+                btnLongFired = true;  // zweiter Druck gilt als konsumiert
+            } else {
+                btnLongFired = false;
+            }
+            btnFsm        = BtnFsm::PRESSED;
+            btnRampActive = false;
+            if (flagButtonEdge) {
+                flagButtonEdge = false;
+                btnPressStart  = pressStartMs;  // echte Haltedauer ab rawem Edge
+            } else {
+                btnPressStart  = now;           // Fallback: kein alter Zeitstempel
+            }
+        } else {          // Release-Edge
+            if (btnFsm == BtnFsm::PRESSED && !btnLongFired) {
+                btnFsm         = BtnFsm::WAIT_SECOND;
+                btnWindowStart = now;
+            } else {
+                btnFsm = BtnFsm::IDLE;  // Release nach Long-Press unterdrueckt
+            }
+        }
+    }
+
+    // Halten: Long-Press feuert einmalig bei Erreichen der Schwelle
+    if (btnFsm == BtnFsm::PRESSED && btnStable && !btnLongFired &&
+        (now - btnPressStart) >= BUTTON_LONG_PRESS_MS) {
+        gesture         = ButtonGesture::LONG_PRESS;
+        btnLongFired    = true;
+        btnRampActive   = true;
+        btnLastRepeatMs = now;
+    }
+
+    // Weiter gehalten nach Long-Press: Wert-Ramp
+    if (btnFsm == BtnFsm::PRESSED && btnStable && btnRampActive &&
+        (now - btnLastRepeatMs) >= BUTTON_LONG_REPEAT_MS) {
+        gesture         = ButtonGesture::LONG_PRESS_REPEAT;
+        btnLastRepeatMs = now;
+    }
+
+    // Doppelklick-Fenster abgelaufen -> einfacher Kurzdruck
+    if (btnFsm == BtnFsm::WAIT_SECOND &&
+        (now - btnWindowStart) >= BUTTON_DOUBLE_PRESS_MS) {
+        gesture = ButtonGesture::SHORT_PRESS;
+        btnFsm  = BtnFsm::IDLE;
+    }
+
+    return gesture;
+}
+
+bool readButtonState() {
+    // Aktueller GPIO0-Pegel direkt (fuer nicht-ISR-Kontexte, z.B. Schlaf-Wake)
+    return digitalRead(PIN_BUTTON) == LOW;
+}
+
+int readLdrRaw() {
+    // LDR in ADC-Skala (0-1023), EMA-geglättet gegen ADC-Rauschen
+    return ldrFiltered();
+}
+
+uint8_t readLdrScaled() {
+    // Derselbe gefilterte Wert wie readLdrRaw, auf 8 Bit skaliert (0-255)
+    return ldrFiltered() >> 2;
+}
+
+// =====================================================================
+// Interrupt Service Routines (Private)
+// =====================================================================
+
+static void IRAM_ATTR onButtonPressed() {
+    // AGENTS.md: ISR moeglichst kurz - nur Flag + Zeitstempel
+    pressStartMs   = millis();
+    flagButtonEdge = true;
+}
+
+static void IRAM_ATTR onTimer40s() {
+    // 40s-Takt: Flag fuer die Haupt-Loop (EFA-Abruf)
+    flagFetchDue = true;
+}
+
+static void IRAM_ATTR onTimer24h() {
+    // 24h-Takt: Flag fuer die Haupt-Loop (OTA-Check)
+    flagOtaDue = true;
+}
+
+// =====================================================================
+// Private Helper Functions
+// =====================================================================
+
+static int ldrFiltered() {
+    if (!LDR_PRESENT) {
+        // Bypass ohne Sensor (config.h): fest "hell" melden
+        return LDR_ADC_MAX;
+    }
+    const int raw = analogRead(PIN_LDR);
+    if (!ldrEmaValid) {
+        ldrEma      = raw;  // erster Wert: keine Einschwing-Rampe von 0
+        ldrEmaValid = true;
+    } else {
+        ldrEma += (raw - ldrEma) / (1 << LDR_EMA_SHIFT); // EMA, alpha = 1/2^N
+    }
+    return ldrEma;
 }
 ```
 
-> Das GPIO-Modul bündelt alles ein/aus-Lesen und -Setzen. „get“ =
-> Zustände lesen, „set“ = Ausgänge schreiben. Dafür braucht es in
-> `config.h` noch `PIN_LED` (GPIO2/D4, Onboard-LED - siehe Schritt 2.4).
+Was hier passiert - die vier Bausteine:
 
-**3.2 Audio-Modul: `include/audio.h` + `src/audio.cpp`**
+- **ISR (`IRAM_ATTR onButtonPressed`):** setzt nur ein Flag + Zeitstempel -
+  niemals `Serial` oder `delay` in der ISR! `IRAM_ATTR` ist Pflicht (der
+  veraltete Name `ICACHE_RAM_ATTR` funktioniert nicht mehr).
+- **Entprellung:** ein Wechsel zählt erst, wenn der rohe Pin für
+  `BUTTON_DEBOUNCE_MS` (40 ms) stabil ist.
+- **Gesten-FSM:** `IDLE → PRESSED → WAIT_SECOND → IDLE`. Kurzdruck wird erst
+  bestätigt, wenn das Doppelklick-Fenster (500 ms) ohne zweiten Druck
+  abläuft; gedrückt halten löst nach 600 ms `LONG_PRESS` aus (danach alle
+  200 ms `LONG_PRESS_REPEAT` als Wert-Ramp).
+- **Timer-Flags:** zwei `Ticker` setzen alle 40 s bzw. 24 h ein `volatile`
+  Flag; die Haupt-Loop nimmt es per `takeFetchDueFlag()`/`takeOtaDueFlag()`
+  ab (read & clear).
 
-Hier leben `tone()`-Wrapper **und** die Ton-Sequenzen. Hauptsache: Der Aufrufer
-nutzt nur den abstrakten Namen, nicht die Noten.
+**3.4 Audio-Modul: `include/audio.h` + `src/audio.cpp`**
 
 `audio.h`:
 
 ```cpp
 #pragma once
 #include <Arduino.h>
+#include "types.h"
 
-void audioInit();
-void audioPlayTone(int frequency, int durationMs);
-void audioPlayButtonTone(); // abstrakter Name
+// =====================================================================
+// Audio Feedback Module (Piezo Buzzer)
+//
+// Responsibilities:
+// - Tone output: beeps, melodies, alarm pattern (pure sound generation)
+// - User interaction feedback (button presses)
+// - Non-blocking playback state machine (audioUpdate)
+// =====================================================================
+
+/** Initialize audio subsystem (GPIO4 fuer PWM-Ton-Ausgabe) */
+bool audioInit();
+
+/**
+ * Update audio state machine
+ * - Handles tone completion, advances through melodies
+ * - Must be called every loop iteration
+ */
+void audioUpdate();
+
+/**
+ * Stop the current tone immediately without touching melody/beep state
+ * - Fuer blockierende Phasen (Fetch/OTA), in denen audioUpdate() nicht laufen kann
+ */
+void audioPauseTone();
+
+/** Stop everything: tone, melody and pending beep */
+void audioStop();
+
+/** Generate a beep for user feedback (non-blocking) */
+void audioPlayBeep(uint16_t frequency, uint32_t duration);
+
+/** Play a melody pattern (array of tone, duration pairs), non-blocking */
+void audioPlayMelody(const uint16_t pattern[][2], size_t length);
+
+/**
+ * Play a named sound from the SoundId vocabulary (types.h)
+ * - SOUND_ALARM loopt bis audioStop() (Steuerung durch das alarm-Modul)
+ */
+void audioPlaySound(SoundId id);
+
+// Audio state constants
+constexpr uint16_t ALERT_FREQ_HIGH    = 2000;  // Hz for warning tones
+constexpr uint16_t ALERT_FREQ_LOW     = 1200;  // Hz for info tones
+constexpr uint16_t AUDIO_BOOT_BEEP_MS = 80;    // kurzer Testton bei audioInit
 ```
 
 `audio.cpp`:
 
 ```cpp
 #include "audio.h"
-#include "config.h"
+#include <Arduino.h>
+#include <core_esp8266_waveform.h> // startWaveform/stopWaveform (pro-Pin-Frequenz)
+#include "config.h"     // PIN_BUZZER
+#include "types.h"
 
-void audioInit() {
-  pinMode(PIN_BUZZER, OUTPUT);
+// Lautstaerke lebt im AppContext (ctx.volume) - das Audio-Modul ist
+// reiner Ton-Generator, die Alarm-Policy liegt spaeter im alarm-Modul
+extern AppContext ctx;
+
+// =====================================================================
+// Private Data & State
+// =====================================================================
+
+// Alarm-Muster: Doppelton + Tiefton + Pause
+static const uint16_t ALARM_PATTERN[][2] = {
+  { ALERT_FREQ_HIGH, 150 },
+  { ALERT_FREQ_HIGH, 150 },
+  { ALERT_FREQ_LOW,  300 },
+  { 0,               400 },  // 0 = Pause
+};
+constexpr size_t ALARM_PATTERN_LEN =
+    sizeof(ALARM_PATTERN) / sizeof(ALARM_PATTERN[0]);
+
+// Start-Melodie: kurze aufsteigende Dreiklang-Fanfare
+static const uint16_t STARTUP_MELODY[][2] = {
+  { 523, 110 },  // C5
+  { 659, 110 },  // E5
+  { 784, 200 },  // G5
+};
+constexpr size_t STARTUP_MELODY_LEN =
+    sizeof(STARTUP_MELODY) / sizeof(STARTUP_MELODY[0]);
+
+// Aktueller Audio-Zustand
+static struct {
+    bool     melodyActive;
+    bool     melodyLoop;    // Muster endlos wiederholen (Alarm) bis audioStop()
+    size_t   melodyIndex;
+    uint32_t noteEndMs;     // Ende der laufenden Note (millis-Basis)
+    uint32_t beepUntilMs;   // 0 = kein Beep aktiv
+} audioState = {
+    .melodyActive = false,
+    .melodyLoop = false,
+    .melodyIndex = 0,
+    .noteEndMs = 0,
+    .beepUntilMs = 0,
+};
+
+// Laufende Melodie (Zeiger auf {Frequenz, Dauer}-Paare)
+static const uint16_t (*activeMelody)[2] = nullptr;
+static size_t activeMelodyLength = 0;
+
+// Laeuft aktuell ein startWaveform-Ton auf dem Buzzer?
+static bool toneActive = false;
+
+// =====================================================================
+// Forward Declarations for Helper Functions
+// =====================================================================
+
+static void startTone(uint16_t frequency);
+static void stopTone();
+static void playNextMelodyNote();
+static void startMelody(const uint16_t pattern[][2], size_t length, bool loop);
+
+// =====================================================================
+// Public Functions (High-Level Structure)
+// =====================================================================
+
+bool audioInit() {
+    // GPIO4 fuer PWM-Ton-Ausgabe (pinMode ist idempotent)
+    pinMode(PIN_BUZZER, OUTPUT);
+    digitalWrite(PIN_BUZZER, LOW);
+    return true;
 }
 
-void audioPlayTone(int frequency, int durationMs) {
-  tone(PIN_BUZZER, frequency, durationMs);
-  delay(durationMs + 10);
-  noTone(PIN_BUZZER);
+void audioUpdate() {
+    const uint32_t now = millis();
+
+    // 1) Beep abgelaufen -> Ton aus (sofern keine Melodie laeuft)
+    if (audioState.beepUntilMs != 0 &&
+        static_cast<int32_t>(now - audioState.beepUntilMs) >= 0) {
+        audioState.beepUntilMs = 0;
+        if (!audioState.melodyActive) stopTone();
+    }
+
+    // 2) Melodie weiterschalten, sobald die aktuelle Note abgelaufen ist;
+    //    einmalige Melodien enden selbst, Loop-Muster (Alarm) laufen bis
+    //    audioStop()
+    if (audioState.melodyActive &&
+        static_cast<int32_t>(now - audioState.noteEndMs) >= 0) {
+        if (audioState.melodyIndex >= activeMelodyLength) {
+            if (audioState.melodyLoop) {
+                audioState.melodyIndex = 0; // Muster von vorn
+                playNextMelodyNote();
+            } else {
+                stopTone();
+                audioState.melodyActive = false;
+            }
+        } else {
+            playNextMelodyNote();
+        }
+    }
 }
 
-// Abstrakter Name - die eigentliche Melodie liegt NUR hier.
-void audioPlayButtonTone() {
-  audioPlayTone(880, 80);   // Bestätigungston
-  delay(60);
-  audioPlayTone(1175, 120); // zweiter Ton
+void audioPauseTone() {
+    // Ton sofort aus, Melodie-/Beep-Zustand bleibt erhalten
+    stopTone();
+}
+
+void audioStop() {
+    // Ton UND Melodie vollstaendig beenden
+    stopTone();
+    audioState.melodyActive = false;
+    audioState.beepUntilMs  = 0;
+}
+
+void audioPlayBeep(uint16_t frequency, uint32_t duration) {
+    if (audioState.melodyActive) return; // laufende Melodie (z.B. Alarm) hat Vorrang
+    audioState.beepUntilMs = millis() + duration;
+    startTone(frequency);
+}
+
+void audioPlayMelody(const uint16_t pattern[][2], size_t length) {
+    startMelody(pattern, length, false);
+}
+
+void audioPlaySound(SoundId id) {
+    // Vokabular aus types.h: eine Stelle, die Sounds definiert
+    switch (id) {
+        case SOUND_CLICK:    audioPlayBeep(ALERT_FREQ_LOW, 50);   break;
+        case SOUND_LONG_ACK: audioPlayBeep(ALERT_FREQ_HIGH, 100); break;
+        case SOUND_ALARM:    startMelody(ALARM_PATTERN, ALARM_PATTERN_LEN, true); break;
+        case SOUND_START:    audioPlayMelody(STARTUP_MELODY, STARTUP_MELODY_LEN); break;
+        default:             break; // SOUND_NONE = still
+    }
+}
+
+// =====================================================================
+// Private Helper Functions
+// =====================================================================
+
+static void startTone(uint16_t frequency) {
+    if (frequency == 0) {
+        stopTone();
+        return;
+    }
+    // Pro-Pin-Waveform statt tone()/analogWrite: Frequenz UND Duty (=
+    // Lautstaerke) pro Pin einstellbar; analogWriteFreq waere global und
+    // wuerde das Backlight-PWM (PIN_BL) mitverstellen.
+    const int vol = constrain(static_cast<int>(ctx.volume), 0, AUDIO_VOLUME_MAX);
+    if (vol == 0) {
+        stopTone();
+        return;
+    }
+
+    const uint32_t periodUs = 1000000UL / frequency;
+    const uint32_t highUs   = (periodUs * static_cast<uint32_t>(vol)) / 100UL;
+    if (highUs == 0 || highUs >= periodUs) {
+        stopTone();
+        return;
+    }
+
+    stopTone();
+    startWaveform(PIN_BUZZER, highUs, periodUs - highUs);
+    toneActive = true;
+}
+
+static void stopTone() {
+    if (toneActive) {
+        stopWaveform(PIN_BUZZER);
+        toneActive = false;
+    }
+    digitalWrite(PIN_BUZZER, LOW);
+}
+
+static void playNextMelodyNote() {
+    if (!audioState.melodyActive ||
+        audioState.melodyIndex >= activeMelodyLength) {
+        return;
+    }
+    const uint16_t* note = activeMelody[audioState.melodyIndex];
+    ++audioState.melodyIndex;
+    if (note[0] == 0) stopTone(); // Pause
+    else              startTone(note[0]);
+    audioState.noteEndMs = millis() + note[1];
+}
+
+static void startMelody(const uint16_t pattern[][2], size_t length, bool loop) {
+    activeMelody            = pattern;
+    activeMelodyLength      = length;
+    audioState.melodyActive = true;
+    audioState.melodyLoop   = loop;
+    audioState.melodyIndex  = 0;
+    playNextMelodyNote();
 }
 ```
 
-**3.3 LDR in `main.cpp` - Seriell-Ausgabe**
+Die zwei wichtigen Ideen:
+
+- **Nicht-blockierend statt `delay()`:** `audioPlaySound()` startet nur; das
+  Weiterschalten der Noten macht `audioUpdate()` in jeder Loop-Iteration.
+  Blokkierende `tone(freq, dur)`-Aufrufe würden den Zustandsautomat in
+  Schritt 7 lahmlegen.
+- **`startWaveform` statt `tone()`:** Frequenz und Duty (= Lautstärke) sind
+  pro Pin einstellbar; die Lautstärke kommt aus `ctx.volume`
+  (`AUDIO_VOLUME_MAX` deckelt bei 50 % - lauter klingt der Piezo nicht).
+
+**3.5 Test in `src/main.cpp` - Gesten, Timer & LDR**
 
 ```cpp
 #include <Arduino.h>
-#include "gpio.h"
-
-void setup() {
-  Serial.begin(115200);
-  gpioInit();
-}
-
-void loop() {
-  int ldr = gpioReadLdr();
-  Serial.printf("LDR: %d\n", ldr); // ändert sich mit dem Licht
-  delay(500);
-}
-```
-
-**3.4 Button-Interrupt - mit Flag statt Seriell in der ISR**
-
-Ein Interrupt ruft eine Funktion bei *Änderung* auf (kein Polling). Wichtig:
-**Die ISR muss kurz sein** - kein `Serial` darin! Stattdessen setzt sie nur ein
-Flag, das in `loop()` abgearbeitet wird.
-
-**3.5 Ton bei Tastendruck über `main.cpp`**
-
-```cpp
-#include <Arduino.h>
-#include "config.h"
+#include "types.h"
 #include "gpio.h"
 #include "audio.h"
 
-volatile bool buttonHit = false; // wird in der ISR gesetzt
-
-void ICACHE_RAM_ATTR onButtonPressed() { // ISR: nur Flag setzen!
-  buttonHit = true;
-}
+AppContext ctx;   // Laufzeit-Kontext (audio liest ctx.volume)
 
 void setup() {
   Serial.begin(115200);
   gpioInit();
+  timersInit();
   audioInit();
-  attachInterrupt(digitalPinToInterrupt(PIN_BUTTON), onButtonPressed, FALLING);
+  Serial.println("[BOOT] HW-Test bereit");
 }
 
 void loop() {
-  int ldr = gpioReadLdr();
-  Serial.printf("LDR: %d\n", ldr);
+  audioUpdate();  // IMMER aufrufen: schaltet Beeps/Melodien weiter
 
-  if (buttonHit) {          // Flag im Hauptprogramm abarbeiten
-    buttonHit = false;
-    Serial.println("Button gedrückt!");
-    audioPlayButtonTone();  // abstrakter Name aus audio.cpp
+  const ButtonGesture g = readButtonGesture();
+  switch (g) {
+    case ButtonGesture::SHORT_PRESS:
+      Serial.println("[BTN] kurz");    audioPlaySound(SOUND_CLICK);    break;
+    case ButtonGesture::DOUBLE_PRESS:
+      Serial.println("[BTN] doppelt"); audioPlaySound(SOUND_START);    break;
+    case ButtonGesture::LONG_PRESS:
+      Serial.println("[BTN] lang");    audioPlaySound(SOUND_LONG_ACK); break;
+    case ButtonGesture::LONG_PRESS_REPEAT:
+      Serial.println("[BTN] Repeat");  break;
+    default: break;
   }
 
-  delay(50);
+  if (takeFetchDueFlag()) Serial.println("[TIMER] 40s-Fetch faellig");
+  if (takeOtaDueFlag())   Serial.println("[TIMER] 24h-OTA faellig"); // erst nach 24 h
+
+  Serial.printf("LDR: %d\n", readLdrRaw());
+  delay(10);
 }
 ```
 
-> **Warum Flag statt Seriell in der ISR?** Die ISR unterbricht den normalen
-> Ablauf; teure Aufrufe (`Serial`, `delay`) können dort stören. Flag setzen →
-> im `loop()` reagieren ist die saubere Lösung.
->
-> **Entprellen (Debouncing):** Ein Taster „prellt" beim Ein-/Ausschalten. Für
-> den Anfang genügt das Flag; sauberes Entprellen kommt in Schritt 7/Level 4.
+Erwartet im Seriell-Monitor:
+- LDR-Wert ändert sich mit dem Licht (bei `LDR_PRESENT = false` konstant 1023)
+- kurzer Druck → „[BTN] kurz" + Klick-Ton (erst nach dem Loslassen, wegen
+  Doppelklick-Fenster)
+- zweiter Druck innerhalb 0,5 s → „[BTN] doppelt" + Fanfare
+- 0,6 s halten → „[BTN] lang" + Bestätigungston
+- alle 40 s → „[TIMER] 40s-Fetch faellig"
 
 **3.6 Commit & Tag**
 
 ```bash
 git add -A
-git commit -m "tutorial: HW-Test - GPIO/Audio-Modul, LDR, Button-Interrupt"
+git commit -m "tutorial: HW-Test - gpio/audio-Module, LDR, Gesten-FSM, Timer-Flags"
 git tag T03_01
 git push
 git push --tags
 ```
 
 **Checkliste „geschafft“**
-- [ ] `gpio.h`/`gpio.cpp` mit get-Funktionen (Button, LDR) angelegt
-- [ ] `audio.h`/`audio.cpp` mit Ton-Funktion + Sequenz (abstrakter Name) angelegt
+- [ ] `types.h` (Teil 1) angelegt: SoundId, ButtonGesture, AppContext
+- [ ] `gpio.h`/`gpio.cpp` mit ISR, Gesten-FSM, EMA-LDR und Ticker-Flags
+- [ ] `audio.h`/`audio.cpp` nicht-blockierend (`audioUpdate()` im Loop)
 - [ ] LDR-Wert erscheint im Seriell-Monitor und ändert sich mit dem Licht
-- [ ] Button-Druck setzt ein Flag (ISR bleibt kurz)
-- [ ] Button-Druck spielt die Ton-Sequenz aus `audio.cpp` ab
+- [ ] Kurz/Doppelt/Lang erzeugen die richtigen Meldungen und Töne
+- [ ] 40-s-Timer-Flag kommt regelmäßig
 - [ ] Commit + Tag `T03_01` gesetzt und gepusht
 
 ### 4. Display - LovyanGFX, Grundfunktionen & statisches Design
 
-**Ziel:** das ST7789-Display (170×320) zum Laufen bringen - Bibliothek
-einbinden, eigenes Display-Modul bauen, Farbtest, Text + Verkehrsmittel-
-Symbole und am Ende eine statische Abfahrtsanzeige.
+**Ziel:** das ST7789-Display (170×320) zum Laufen bringen - Panel-Init,
+Backlight-Dimming, Boot-Checkliste, Status- und Fehlerbilder über das echte
+`display_manager`-Modul, plus die vektorbasierten Symbole aus
+`display_figures`. Auch dieses Modul bleibt 1:1 in der Firmware.
 
 **Voraussetzungen**
-- Schritt 3 abgeschlossen; `config.h` um die Display-Pins erweitert (s. 4.2)
-- Display verdrahtet laut README („Verdrahtung") - SCK/D5, CS/D8, DC/D0, BL/D1 …
+- Schritt 3 abgeschlossen (`gpio` liefert `readLdrRaw()`)
+- Display verdrahtet laut README („Verdrahtung") - SCK/D5, MOSI/D7, CS/D8,
+  DC/D0, BL/D1
 
 **4.1 LovyanGFX in `platformio.ini` einbinden**
 
@@ -497,30 +1068,28 @@ lib_deps =
     lovyan03/LovyanGFX@^1.2.7
 ```
 
-> **Warum LovyanGFX?** Schneller SPI-Treiber für ST7789, gute Fonts,
-> Sprites und Software-Backlight - die Referenz-Firmware nutzt dieselbe
-> Bibliothek, der Lerncode bleibt kompatibel.
+> **Warum LovyanGFX?** Schneller SPI-Treiber für ST7789, gute Fonts, Sprites
+> und Software-Dimming - die Referenz-Firmware nutzt dieselbe Bibliothek.
 
 **4.2 Display-Abschnitt in `config.h` ergänzen**
 
 CS/DC/BL hast du in 2.4 schon eingetragen - hier kommen SPI, Reset und die
-Panel-Geometrie dazu:
+Panel-Geometrie dazu (Werte wie in der Referenz):
 
 ```cpp
 // ===== Display (ST7789 170x320, SPI) =====
 // SPI-Bus (HW-SPI, fest)
 constexpr int PIN_SCK  = 14; // D5 (fest)
 constexpr int PIN_MOSI = 13; // D7 (fest)
-constexpr int PIN_MISO = -1; // kein MISO nötig
-// Steuerleitungen (aus 2.4 übernehmen!)
-constexpr int PIN_DC   = ; // ?? D/C - Lösung: 16 (D0)
-constexpr int PIN_CS   = ; // ?? Chip Select - Lösung: 15 (D8)
-constexpr int PIN_RST  = -1; // RES am HW-RST
-constexpr int PIN_BL   = ; // ?? Backlight - Lösung: 5 (D1, PWM-fähig)
-// GPIO12 nach SPI-Init freigeben (für spätere Nutzung)
-constexpr int PIN_GPIO12_FREE = 12;
+constexpr int PIN_MISO = -1; // nicht beschaltet (kein MISO noetig)
+constexpr int PIN_DC   = 16; // D0 (D/C; digital genuegt - GPIO16 kann kein PWM)
+constexpr int PIN_CS   = 15; // D8
+constexpr int PIN_RST  = -1; // RES am HW-RST (kein eigener GPIO)
+constexpr int PIN_BL   = 5;  // D1 (Backlight; GPIO5 ist PWM-faehig -> Dimmen)
+constexpr int BL_PWM_MAX = 255; // Duty-Skala (analogWriteRange)
+constexpr int PIN_GPIO12_FREE = 12; // D6 (nach SPI-Init freigeben)
 
-// SPI-Takt (8 MHz stabil für Dupont-Verdrahtung)
+// SPI-Takt (8 MHz stabil fuer Dupont-Verdrahtung)
 constexpr int TFT_SPI_FREQ = 8000000;
 
 // Panel-Geometrie (Treiber 240x320, sichtbar 170x320)
@@ -532,35 +1101,98 @@ constexpr int TFT_OFFSET_X   = 35;
 constexpr int TFT_OFFSET_Y   = 0;
 constexpr bool TFT_INVERT    = true;
 constexpr bool TFT_RGB_ORDER = false;
-constexpr int  TFT_ROTATION  = 1; // Querformat
+constexpr int TFT_ROTATION   = 1; // Querformat
 ```
 
-**4.3 Display-Modul: `include/display_manager.h` + `src/display_manager.cpp`**
+**4.3 `types.h` ergänzen (Teil 2): Fehler-Bitmaske & Checkliste**
 
-`display_manager.h`:
+Das Display zeigt Fehler als Bitmaske und die Boot-Prüfung als Checkliste -
+die zugehörigen Typen leben in `types.h`:
 
 ```cpp
-#pragma once
-#include <Arduino.h>
-#include <stdint.h>
-#include "config.h"
+// =====================================================================
+// BITMASKEN FÜR SYSTEMFEHLER (mehrere Fehler gleichzeitig kombinierbar)
+// =====================================================================
+using ErrorCode = uint16_t;
 
-class DisplayManager {
-public:
-  void init();
-  void clear(uint16_t color = COL_BLACK);
-  void fill(uint16_t color);   // Vollbild (Test)
-  void drawString(const char* text, int x, int y,
-                  uint8_t size = 2, uint16_t color = COL_WHITE);
-  void setRotation(int rotation);
-  int width() const;
-  int height() const;
-private:
-  bool _initialized = false;
+enum ErrorFlag : ErrorCode {
+  NO_ERR      = 0,
+  GPIO_ERR    = (1 << 0),
+  DISPLAY_ERR = (1 << 1),
+  WIFI_ERR    = (1 << 2),
+  TIME_ERR    = (1 << 3),
+  OTA_ERR     = (1 << 4),
+  EFA_ERR     = (1 << 5),
+  AUDIO_ERR   = (1 << 6),
+  SYS_ERR     = (1 << 7)
+};
+
+// =====================================================================
+// BOOT-CHECKLISTE (Anzeige-Zustand einer Pruefzeile)
+// =====================================================================
+enum class CheckState : uint8_t {
+  PENDING,  // offener Kreis
+  RUNNING,  // gestrichelter Kreis (aktueller Schritt)
+  PASS,     // gruennes Haken-Symbol
+  FAIL      // rotes X-Symbol
+};
+
+struct CheckItem {
+  const char* label;
+  CheckState  state;
 };
 ```
 
-`display_manager.cpp`:
+**4.4 Display-Modul: `include/display_manager.h`**
+
+Die Palette (alle `COL_*`-Farben) und die Modul-Schnittstelle:
+
+```cpp
+// display_manager.h
+#pragma once
+#include <LovyanGFX.hpp>
+#include "types.h"
+
+// =====================================================================
+// BASIS-FARBEN (RGB565) - Display-Palette
+// =====================================================================
+constexpr uint16_t COL_BLACK    = 0x0000;
+constexpr uint16_t COL_WHITE    = 0xFFFF;
+constexpr uint16_t COL_RED      = 0xF800;
+constexpr uint16_t COL_GREEN    = 0x07E0;
+constexpr uint16_t COL_BLUE     = 0x001F;
+constexpr uint16_t COL_YELLOW   = 0xFFE0;
+constexpr uint16_t COL_ORANGE   = 0xFD20; // Verspaetung ab +3 min
+constexpr uint16_t COL_CYAN     = 0x07FF;
+constexpr uint16_t COL_MAGENTA  = 0xF81F;
+constexpr uint16_t COL_GREY     = 0xC618; // helles Grau (sekundaere Werte)
+constexpr uint16_t COL_HIGHLIGHT = 0x1905; // dunkles Grau (aktive Zeile)
+
+// DFI-Palette des Abfahrts-Boards
+constexpr uint16_t COL_DFI_BG      = 0x18EB; // tiefes DFI-Dunkelblau
+constexpr uint16_t COL_DFI_DIVIDER = 0x5B33; // Trennlinie zwischen Zeilen
+constexpr uint16_t COL_BUS_BLUE    = 0x03B9; // VVS Bus-Blau (Linien-Badge)
+constexpr uint16_t COL_S2_RED      = 0xE8E4; // VVS S-Bahn-Rot (Linien-Badge)
+constexpr uint16_t COL_LIVE_GRN    = 0x6F53; // Echtzeit-Gruen (< 5 min)
+
+// Gemeinsame Kopfzeile der Vollbild-Seiten (Board & Boot-Checkliste)
+constexpr int      HEADER_H  = 22;
+constexpr uint16_t HEADER_BG = 0x1947;
+
+bool displayInit();                                    // SPI + ST7789 + Startbildschirm
+void displaySetPower(bool powerOn);                    // Backlight aus/ein (PIN_BL)
+void displayApplyBrightness(int ldrRaw, float factor); // LDR + Faktor -> PWM-Duty
+void displayRenderActivePage(const AppContext& ctx);   // Seiten-Weiche (Schritt 5)
+void displayShowStatus(const char* title, const char* sub); // Lade-/Statusbild
+void displayShowError(ErrorCode error);                // gesetzte ErrorFlags als Text
+void displayRenderChecklist(const char* title, const CheckItem* items,
+                            uint8_t count, uint8_t activeIndex); // Boot-Checkliste
+void displaySetFetching(bool active);                  // Fetch-Punkt im Header
+
+lgfx::LGFXBase& displayPanel();                        // Zeichenfläche für display_figures
+```
+
+**4.5 `src/display_manager.cpp` - Panel, Backlight, Checkliste, Fehlerbild**
 
 ```cpp
 #include <Arduino.h>
@@ -568,6 +1200,13 @@ private:
 #include <LovyanGFX.hpp>
 #include "config.h"
 #include "display_manager.h"
+#include "display_figures.h"
+
+// =====================================================================
+// Display Manager (ST7789 170x320 via LovyanGFX) - Fassade des Moduls:
+// Panel-Init, Backlight/Dimmen, Boot-Checkliste, Fehlerbild. Die
+// Seiten-Renderer (Abfahrts-Board, Menü) folgen in Schritt 5.
+// =====================================================================
 
 // Panel-Konfiguration (ST7789 170x320) - Werte aus config.h
 class LGFX : public lgfx::LGFX_Device {
@@ -576,199 +1215,443 @@ class LGFX : public lgfx::LGFX_Device {
 public:
   LGFX() {
     auto b = _bus.config();      // SPI-Bus
-    b.pin_sclk    = PIN_SCK;
-    b.pin_mosi    = PIN_MOSI;
-    b.pin_miso    = PIN_MISO;
-    b.pin_dc      = PIN_DC;
-    b.freq_write  = TFT_SPI_FREQ;
+    b.pin_sclk   = PIN_SCK;
+    b.pin_mosi   = PIN_MOSI;
+    b.pin_miso   = PIN_MISO;
+    b.pin_dc     = PIN_DC;
+    b.freq_write = TFT_SPI_FREQ;
     _bus.config(b);
     _panel.setBus(&_bus);
 
     auto p = _panel.config();    // Panel
-    p.pin_cs       = PIN_CS;
-    p.pin_rst      = PIN_RST;
-    p.memory_width = TFT_MEM_WIDTH;
-    p.memory_height= TFT_MEM_HEIGHT;
-    p.panel_width  = TFT_WIDTH;
-    p.panel_height = TFT_HEIGHT;
-    p.offset_x     = TFT_OFFSET_X;
-    p.offset_y     = TFT_OFFSET_Y;
-    p.invert       = TFT_INVERT;
-    p.rgb_order    = TFT_RGB_ORDER;
+    p.pin_cs        = PIN_CS;
+    p.pin_rst       = PIN_RST;
+    p.memory_width  = TFT_MEM_WIDTH;
+    p.memory_height = TFT_MEM_HEIGHT;
+    p.panel_width   = TFT_WIDTH;
+    p.panel_height  = TFT_HEIGHT;
+    p.offset_x      = TFT_OFFSET_X;
+    p.offset_y      = TFT_OFFSET_Y;
+    p.invert        = TFT_INVERT;
+    p.rgb_order     = TFT_RGB_ORDER;
     _panel.config(p);
     setPanel(&_panel);
   }
 };
 LGFX tft;
 
-void DisplayManager::init() {
-  pinMode(PIN_BL, OUTPUT);   // Backlight an
-  digitalWrite(PIN_BL, HIGH);
+// Redraw-Marker der Seiten (Schritt 5; Definitionen stehen schon hier)
+bool    boardDrawnOnce = false;
+bool    menuDrawnOnce  = false;
+uint8_t lastScrollOff  = 0;
+uint8_t lastSelected   = 255;
+bool    fwDrawnOnce    = false;
+uint8_t lastFwCursor   = 255;
+
+// Checklisten-Zustand (Teil-Redraw der Boot-Pruefzeilen)
+static bool       checklistDrawnOnce  = false;
+static uint8_t    lastChecklistActive = 255;
+static uint8_t    lastChecklistCount  = 0;
+static CheckState lastChecklistStates[8]; // reicht fuer bis zu 8 Boot-Checks
+
+bool displayInit() {
+  analogWriteRange(BL_PWM_MAX);       // Duty-Skala fixieren
+  analogWrite(PIN_BL, BL_PWM_MAX);    // Backlight an (Splash hell)
 
   tft.init();
-  pinMode(PIN_GPIO12_FREE, OUTPUT); // GPIO12 nach SPI-Init freigeben
+  pinMode(PIN_GPIO12_FREE, OUTPUT);   // GPIO12 nach SPI-Init freigeben (HW-MISO)
   tft.setRotation(TFT_ROTATION);
+
+  // Startbildschirm (wird vom ersten Render ueberschrieben)
   tft.fillScreen(COL_BLACK);
-  _initialized = true;
+  tft.setTextColor(COL_WHITE);
+  tft.setTextDatum(lgfx::textdatum::middle_center);
+  tft.setTextSize(2);
+  tft.drawString("catch-it", tft.width() / 2, tft.height() / 2);
+
+  checklistDrawnOnce = false;
+  return true;
 }
 
-void DisplayManager::clear(uint16_t color) {
-  if (_initialized) tft.fillScreen(color);
+// =====================================================================
+// Backlight & Dimmen (PIN_BL/GPIO5: PWM via analogWrite)
+// =====================================================================
+static bool blPower    = true;       // displaySetPower-Zustand
+static int  wantedDuty = BL_PWM_MAX; // Ziel-Duty aus displayApplyBrightness
+
+static void blApply() { analogWrite(PIN_BL, blPower ? wantedDuty : 0); }
+
+void displaySetPower(bool powerOn) {
+  if (blPower == powerOn) return;
+  blPower = powerOn;
+  blApply();
 }
 
-void DisplayManager::fill(uint16_t color) {
-  if (_initialized) tft.fillScreen(color);
+void displayApplyBrightness(int ldrRaw, float factor) {
+  // Sanfte Rampe: unter DARK aus, oberhalb LIGHT voll, dazwischen linear.
+  // Der Nutzer-Faktor skaliert das Ergebnis (0.0 = aus, 1.0 = volle Rampe).
+  int duty = 0;
+  if (ldrRaw >= LDR_LIGHT_THRESHOLD) {
+    duty = BL_PWM_MAX;
+  } else if (ldrRaw > LDR_DARK_THRESHOLD) {
+    duty = (ldrRaw - LDR_DARK_THRESHOLD) * BL_PWM_MAX /
+           (LDR_LIGHT_THRESHOLD - LDR_DARK_THRESHOLD);
+  }
+  duty = static_cast<int>(duty * factor);
+
+  if (duty != wantedDuty) {  // nur bei Aenderung schreiben (jede Loop-Iteration)
+    wantedDuty = duty;
+    blApply();
+  }
 }
 
-void DisplayManager::drawString(const char* text, int x, int y,
-                                uint8_t size, uint16_t color) {
-  if (!_initialized) return;
-  tft.setTextSize(size);
-  tft.setTextColor(color);
-  tft.setCursor(x, y);
-  tft.println(text);
+// =====================================================================
+// Statusbilder
+// =====================================================================
+
+void displayShowStatus(const char* title, const char* sub) {
+  checklistDrawnOnce = false;
+  boardDrawnOnce     = false;
+  menuDrawnOnce      = false;
+  fwDrawnOnce        = false;
+  // Lade-/Statusbild: Titel oben, optionale Info-Zeile darunter
+  tft.fillScreen(COL_BLACK);
+  tft.setTextColor(COL_WHITE);
+  tft.setTextSize(2);
+  tft.setTextDatum(lgfx::textdatum::middle_center);
+  tft.drawString(title, tft.width() / 2, tft.height() / 2 - 16);
+  if (sub && sub[0]) {
+    tft.drawString(sub, tft.width() / 2, tft.height() / 2 + 16);
+  }
 }
 
-void DisplayManager::setRotation(int rotation) {
-  if (_initialized) tft.setRotation(rotation);
+// =====================================================================
+// Checklisten-Glyphen (Haken / X / Spinner / offener Kreis)
+// =====================================================================
+static void drawCheckGlyph(lgfx::LGFXBase& g, int cx, int cy, CheckState state) {
+  switch (state) {
+    case CheckState::PASS:
+      g.fillCircle(cx, cy, 6, COL_GREEN);
+      g.drawLine(cx - 3, cy,     cx - 1, cy + 3, COL_WHITE);  // Haken
+      g.drawLine(cx - 1, cy + 3, cx + 4, cy - 3, COL_WHITE);
+      g.drawLine(cx - 3, cy + 1, cx - 1, cy + 4, COL_WHITE);
+      g.drawLine(cx - 1, cy + 4, cx + 4, cy - 2, COL_WHITE);
+      break;
+    case CheckState::FAIL:
+      g.fillCircle(cx, cy, 6, COL_RED);
+      g.drawLine(cx - 3, cy - 3, cx + 3, cy + 3, COL_WHITE);  // X
+      g.drawLine(cx - 3, cy + 3, cx + 3, cy - 3, COL_WHITE);
+      g.drawLine(cx - 4, cy - 3, cx + 2, cy + 3, COL_WHITE);
+      g.drawLine(cx - 4, cy + 3, cx + 2, cy - 3, COL_WHITE);
+      break;
+    case CheckState::RUNNING:
+      for (int a = 0; a < 360; a += 90) {                     // 4 Bogen mit Luecken
+        g.drawArc(cx, cy, 6, 5, a + 10, a + 70, COL_CYAN);
+      }
+      break;
+    case CheckState::PENDING:
+    default:
+      g.drawCircle(cx, cy, 6, COL_BLUE);
+      break;
+  }
 }
 
-int DisplayManager::width()  const { return tft.width();  }
-int DisplayManager::height() const { return tft.height(); }
+static void drawChecklistRow(const CheckItem& item, uint8_t i, bool active) {
+  const int y  = 26 + i * 20;
+  const uint16_t bg = active ? COL_HIGHLIGHT : COL_BLACK;
+
+  tft.fillRect(0, y, tft.width(), 20, bg);
+  drawCheckGlyph(tft, 16, y + 10, item.state);
+
+  tft.setTextSize(2);
+  tft.setTextDatum(lgfx::textdatum::top_left);
+  tft.setTextColor(COL_WHITE, bg);
+  tft.drawString(item.label, 30, y + 2);
+}
+
+void displayRenderChecklist(const char* title, const CheckItem* items,
+                            uint8_t count, uint8_t activeIndex) {
+  if (!checklistDrawnOnce || count != lastChecklistCount) {
+    tft.fillScreen(COL_BLACK);
+
+    // Header-Zeile: erst Hintergrund, dann Text
+    tft.fillRect(0, 0, tft.width(), HEADER_H, HEADER_BG);
+    tft.setTextSize(2);
+    tft.setTextDatum(lgfx::textdatum::middle_left);
+    tft.setTextColor(COL_WHITE, HEADER_BG);
+    tft.drawString(title, 8, HEADER_H / 2);
+
+    // Alle Zeilen sofort zeichnen (inkl. PENDING)
+    for (uint8_t i = 0; i < count; ++i) {
+      drawChecklistRow(items[i], i, i == activeIndex);
+      if (i < 8) lastChecklistStates[i] = items[i].state;
+    }
+
+    checklistDrawnOnce  = true;
+    lastChecklistCount  = count;
+    lastChecklistActive = activeIndex;
+    return;
+  }
+
+  // Danach nur noch geaenderte Zeilen (Icon / Hintergrundmarkierung) updaten
+  for (uint8_t i = 0; i < count; ++i) {
+    const bool stateChanged  = (i < 8 && items[i].state != lastChecklistStates[i]);
+    const bool activeChanged = ((i == activeIndex) != (i == lastChecklistActive));
+    if (stateChanged || activeChanged) {
+      drawChecklistRow(items[i], i, i == activeIndex);
+      if (i < 8) lastChecklistStates[i] = items[i].state;
+    }
+  }
+  lastChecklistActive = activeIndex;
+}
+
+void displayShowError(ErrorCode error) {
+  // Zeichnet nur bei geaenderter Fehlermaske neu
+  static ErrorCode lastShown = 0xFFFF;
+  if (error == lastShown) return;
+  lastShown = error;
+
+  struct FlagText {
+    ErrorCode   flag;
+    const char* text;
+  };
+  static const FlagText FLAGS[] = {
+    { GPIO_ERR,    "GPIO"    },
+    { DISPLAY_ERR, "Display" },
+    { WIFI_ERR,    "WLAN"    },
+    { TIME_ERR,    "Time"    },
+    { OTA_ERR,     "OTA"     },
+    { EFA_ERR,     "EFA"     },
+    { AUDIO_ERR,   "Audio"   },
+    { SYS_ERR,     "System"  },
+  };
+
+  tft.fillScreen(COL_BLACK);
+  tft.setTextColor(COL_WHITE);
+  tft.setTextSize(2);
+  tft.setTextDatum(lgfx::textdatum::top_left);
+  tft.drawString("System Error", 8, 4);
+
+  // Eine Zeile pro gesetztem Flag, rotes X wie in der Boot-Checkliste
+  int y = 30;
+  for (auto& f : FLAGS) {
+    if (!(error & f.flag)) continue;
+    if (y + 22 > tft.height() - 16) break;  // Platz fuer Hinweiszeile
+    drawCheckGlyph(tft, 16, y + 11, CheckState::FAIL);
+    tft.drawString(f.text, 30, y + 3);
+    y += 22;
+  }
+
+  tft.setTextSize(1);
+  tft.drawString("Press button to restart", 8, tft.height() - 12);
+}
+
+lgfx::LGFXBase& displayPanel() { return tft; }
 ```
 
-**4.4 Farbtest in `src/main.cpp` - Farbe wechselt alle 5 s**
+> **In Schritt 5 ergänzen wir genau zwei Dinge** in dieser Datei: oben
+> `#include "display_pages.h"` und die Funktion `displayRenderActivePage()`
+> (die Weiche auf die Seiten-Renderer). Alles andere bleibt unverändert.
 
-```cpp
-#include <Arduino.h>
-#include "config.h"
-#include "display_manager.h"
+Warum die Aufteilung Panel / Backlight / Checkliste?
 
-DisplayManager display;
+- **Panel-Klasse:** alle Hardware-Werte kommen aus `config.h` - im Code
+  stehen keine Magic Numbers.
+- **`displayApplyBrightness()`:** PWM-Rampe zwischen zwei LDR-Schwellen
+  (statt Ein/Aus - gegen Flackern an der Kante) multipliziert mit dem
+  Nutzer-Faktor. Wird nur bei Änderung geschrieben.
+- **Checkliste mit Teil-Redraw:** beim ersten Aufruf komplettes Bild, danach
+  nur geänderte Zeilen - kein Flackern beim Abarbeiten der Boot-Prüfung.
 
-void setup() {
-  Serial.begin(115200);
-  display.init();
-}
+**4.6 Symbole: `include/display_figures.h` + `src/display_figures.cpp`**
 
-void loop() {
-  display.fill(COL_RED);
-  delay(5000);
-  display.fill(COL_BLUE);
-  delay(5000);
-}
-```
-
-> Bestanden, wenn das Display abwechselnd rot und blau zeigt (alle 5 s).
-> Anschließend weiter mit Text + Symbolen.
-
-**4.5 Text & Verkehrsmittel-Symbole: `display_figures.h` + `display_figures.cpp`**
-
-Damit `main.cpp` schlank bleibt, kommen die Zeichen-Helfer (Bus, Bahn) in ein
-eigenes Modul. Die Funktionen zeichnen auf eine beliebige Zeichenfläche
-(`lgfx::LGFX_Base&`) - so funktionieren sie später auch mit dem
-Zeilen-Sprite der Referenz.
+Vektorbasierte Symbole (keine Bitmaps). Die Funktionen zeichnen auf eine
+übergebene Zeichenfläche (`lgfx::LGFXBase&`) - so funktionieren sie auf dem
+Panel und später in den Seiten-Renderern.
 
 `display_figures.h`:
 
 ```cpp
+// display_figures.h
 #pragma once
 #include <LovyanGFX.hpp>
+#include "display_manager.h" // COL_* Display-Palette (Default-Argument fgCol)
 
-void drawBusIcon(lgfx::LGFX_Base& g, int x, int y, uint16_t bgCol);
-void drawTrainIcon(lgfx::LGFX_Base& g, int x, int y, uint16_t bgCol);
+// fgCol = Vordergrundfarbe (Default COL_WHITE), bgCol = Hintergrundfarbe
+// fuer Aussparungen (Fenster, Raeder). Alle Groessen in Pixel.
+
+void drawBusIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t fgCol = COL_WHITE);
+void drawTrainIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t fgCol = COL_WHITE);
+void drawSettingsIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t fgCol = COL_WHITE);
+void drawWifiIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t fgCol = COL_WHITE);
+void drawBuzzerIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t fgCol = COL_WHITE);
+void drawFirmwareIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t fgCol = COL_WHITE);
+void drawBackArrowIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t fgCol = COL_WHITE);
+void drawSubmenuArrowIcon(lgfx::LGFXBase& g, int x, int y, uint16_t fgCol);
 ```
 
 `display_figures.cpp`:
 
 ```cpp
 #include "display_figures.h"
+#include "display_manager.h" // COL_* Display-Palette
 
-void drawBusIcon(lgfx::LGFX_Base& g, int x, int y, uint16_t bgCol) {
-  g.fillRoundRect(x, y, 13, 14, 2, COL_WHITE);  // Bus-Karosserie
-  g.fillRect(x + 2, y + 3, 9, 5, bgCol);        // Fenster
-  g.fillCircle(x + 3, y + 11, 1, bgCol);        // Räder
+void drawBusIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t fgCol) {
+  g.fillRoundRect(x, y, 13, 14, 2, fgCol);  // Bus-Karosserie
+  g.fillRect(x + 2, y + 3, 9, 5, bgCol);    // Fenster
+  g.fillCircle(x + 3, y + 11, 1, bgCol);    // Räder
   g.fillCircle(x + 9, y + 11, 1, bgCol);
 }
 
-void drawTrainIcon(lgfx::LGFX_Base& g, int x, int y, uint16_t bgCol) {
-  g.fillRoundRect(x, y, 15, 10, 2, COL_WHITE);  // Wagenkasten
-  g.fillRect(x + 2, y + 2, 11, 3, bgCol);       // Fensterband
-  g.fillCircle(x + 3, y + 11, 2, bgCol);        // Räder
+void drawTrainIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t fgCol) {
+  g.fillRoundRect(x, y, 15, 10, 2, fgCol);  // Wagenkasten
+  g.fillRect(x + 2, y + 2, 11, 3, bgCol);   // Fensterband
+  g.fillCircle(x + 3, y + 11, 2, bgCol);    // Räder
   g.fillCircle(x + 11, y + 11, 2, bgCol);
+}
+
+void drawSettingsIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t fgCol) {
+  const int cx = x + 11;
+  const int cy = y + 11;
+  // 8 Zaehne im 45°-Raster
+  const int8_t teeth[8][2] = {
+    {  0, -8 }, {  6, -6 }, {  8,  0 }, {  6,  6 },
+    {  0,  8 }, { -6,  6 }, { -8,  0 }, { -6, -6 }
+  };
+  for (auto& t : teeth) {
+    g.fillRect(cx + t[0] - 2, cy + t[1] - 2, 5, 5, fgCol);
+  }
+  g.fillCircle(cx, cy, 7, fgCol);  // Zahnrad-Koerper
+  g.fillCircle(cx, cy, 3, bgCol);  // Bohrung
+}
+
+void drawWifiIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t fgCol) {
+  const int cx = x + 7;
+  const int cy = y + 8;              // Mittelpunkt unten (Punkt), Bogen nach oben
+  g.fillCircle(cx, cy, 1, fgCol);    // Sende-Punkt
+  g.fillArc(cx, cy, 3, 4, 225.0f, 315.0f, fgCol);  // innerer Bogen
+  g.fillArc(cx, cy, 6, 7, 225.0f, 315.0f, fgCol);  // aeusserer Bogen
+}
+
+void drawBuzzerIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t fgCol) {
+  g.fillRect(x, y + 4, 2, 4, fgCol);               // Treiber-Box
+  g.fillTriangle(x + 2, y + 4, x + 2, y + 8, x + 6, y + 1, fgCol);   // Membrane oben
+  g.fillTriangle(x + 2, y + 4, x + 2, y + 8, x + 6, y + 11, fgCol);  // Membrane unten
+  g.fillArc(x + 5, y + 6, 3, 4, 300.0f, 420.0f, fgCol);  // Welle klein
+  g.fillArc(x + 5, y + 6, 6, 7, 300.0f, 420.0f, fgCol);  // Welle gross
+}
+
+void drawFirmwareIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t fgCol) {
+  // Easter-Egg - surprise, surprise (Details siehe Referenz)
+  g.fillEllipse(x + 28, y + 12, 4, 12, fgCol);
+  g.fillEllipse(x + 34, y + 13, 3, 11, fgCol);
+  g.fillCircle(x + 36, y + 26, 9, fgCol);
+  g.fillCircle(x + 39, y + 24, 1, bgCol);
+  g.fillCircle(x + 45, y + 27, 1, bgCol);
+  g.fillEllipse(x + 22, y + 40, 14, 11, fgCol);
+  g.fillEllipse(x + 15, y + 46, 8, 5, fgCol);
+  g.fillRoundRect(x + 18, y + 48, 12, 5, 2, fgCol);
+  g.fillRoundRect(x + 30, y + 43, 6, 10, 2, fgCol);
+  g.fillCircle(x + 7, y + 41, 5, fgCol);
+}
+
+void drawBackArrowIcon(lgfx::LGFXBase& g, int x, int y, uint16_t bgCol, uint16_t fgCol) {
+  // Pfeil nach links (Zurueck): Kopf + Schaft, ca. 14x10 px
+  g.fillTriangle(x + 6, y, x + 6, y + 10, x, y + 5, fgCol);
+  g.fillRect(x + 6, y + 3, 8, 4, fgCol);
+}
+
+void drawSubmenuArrowIcon(lgfx::LGFXBase& g, int x, int y, uint16_t fgCol) {
+  // Untermenü-Pfeil als gefuelltes Dreieck (Default-Font hat kein "►")
+  g.fillTriangle(x, y, x, y + 10, x + 8, y + 5, fgCol);
 }
 ```
 
-Damit `main.cpp` auf die Zeichenfläche kommt, braucht `display_manager.h` einen
-Zugriff auf das Panel - zusätzlich `#include <LovyanGFX.hpp>` oben ergänzen:
-
-```cpp
-#include <LovyanGFX.hpp>   // oben in display_manager.h ergänzen
-
-lgfx::LGFX_Base& displayPanel(); // Zugriff für display_figures
-```
-
-`display_manager.cpp` (ergänzen):
-
-```cpp
-lgfx::LGFX_Base& displayPanel() { return tft; }
-```
-
-**4.6 Statische Abfahrtsanzeige in `main.cpp`**
-
-Jetzt Badge (Linie), Ziel und Minuten als statisches Layout - drei Zeilen:
+**4.7 Test in `src/main.cpp` - Checkliste, Status & Dimmen**
 
 ```cpp
 #include <Arduino.h>
-#include "config.h"
+#include "types.h"
+#include "gpio.h"
 #include "display_manager.h"
 #include "display_figures.h"
 
-DisplayManager display;
+AppContext ctx;   // brightnessFactor steuert das Dimmen mit
 
-struct Row {
-  const char* line; const char* dest; int minutes; bool isTrain;
+CheckItem checks[6] = {
+  { "Display", CheckState::PENDING },
+  { "GPIO",    CheckState::PENDING },
+  { "Audio",   CheckState::PENDING },
+  { "LDR",     CheckState::PENDING },
+  { "Dimmen",  CheckState::PENDING },
+  { "Fertig",  CheckState::PENDING },
 };
-
-void drawRow(int y, const Row& r) {
-  // 1) Linien-Badge links
-  const uint16_t badgeCol = r.isTrain ? COL_RED : COL_BLUE;
-  display.drawString(r.line, 10, y, 2, badgeCol);
-  if (r.isTrain) drawTrainIcon(displayPanel(), 58, y + 2, badgeCol);
-  else           drawBusIcon(displayPanel(), 58, y + 2, badgeCol);
-  // 2) Ziel + 3) Minuten
-  display.drawString(r.dest,    80, y, 2, COL_WHITE);
-  display.drawString(String(r.minutes).c_str(), 260, y, 2, COL_WHITE);
-}
 
 void setup() {
   Serial.begin(115200);
-  display.init();
-  display.clear();
+  gpioInit();
+  displayInit();
 
-  const Row rows[] = {
-    { "74", "Bernhausen", 3,  false },
-    { "S2", "Schorndorf", 12, true  },
-    { "74", "Degerloch",  25, false },
-  };
-  for (int i = 0; i < 3; ++i) drawRow(i * 50, rows[i]);
+  // Checkliste Zeile fuer Zeile abhaken (das echte boot_check macht
+  // das spaeter mit Hardware-Pruefungen statt delay)
+  displayRenderChecklist("catch-it", checks, 6, 0);
+  for (uint8_t i = 0; i < 6; ++i) {
+    checks[i].state = CheckState::RUNNING;
+    displayRenderChecklist("catch-it", checks, 6, i);
+    delay(400);
+    checks[i].state = CheckState::PASS;
+    displayRenderChecklist("catch-it", checks, 6, i);
+    delay(200);
+  }
+  delay(800);
+  displayShowStatus("Display", "LovyanGFX OK");
 }
 
 void loop() {
-  // statisches Bild - später kommt hier die EFA-Aktualisierung hin
+  // Dimmen: LDR + Nutzer-Faktor -> PWM-Duty (Hand draufhalten / Licht an)
+  displayApplyBrightness(readLdrRaw(), ctx.brightnessFactor);
+  delay(20);
 }
 ```
 
-> **Design-Tipp:** Ein komplettes Layout (Badge + Ziel + Minuten) rendert die
-> Referenz in ein Zeilen-Sprite (`renderBoardPage`/`renderActivePage` in
-> `include/display_manager.h`) - das ergibt flackerarmes Scrollen. Das
-> gestalten wir in Schritt 7.
+**4.8 Bonus: statisches Mini-Board (Zeichenfläche + Symbole)**
 
-**4.7 Commit & Tag**
+Ein Vorgeschmack auf das Abfahrts-Board in Schritt 5 - diesmal selbst
+gezeichnet, direkt über `displayPanel()`:
+
+```cpp
+// (in setup() nach displayInit(), statt displayShowStatus:)
+lgfx::LGFXBase& g = displayPanel();
+g.fillScreen(COL_DFI_BG);
+g.fillRect(0, 0, g.width(), HEADER_H, HEADER_BG);
+drawWifiIcon(g, 8, 4, HEADER_BG);
+
+struct Row { const char* line; const char* dest; bool isTrain; };
+const Row rows[2] = { { "74", "Bernhausen", false }, { "S2", "Schorndorf", true } };
+
+for (int i = 0; i < 2; ++i) {
+  const int y = 40 + i * 60;
+  const uint16_t badge = rows[i].isTrain ? COL_S2_RED : COL_BUS_BLUE;
+  g.fillRoundRect(8, y, 40, 24, 6, badge);           // Linien-Badge
+  g.setTextColor(COL_WHITE);
+  g.setTextDatum(lgfx::textdatum::middle_center);
+  g.drawString(rows[i].line, 28, y + 12);
+  g.setTextDatum(lgfx::textdatum::middle_left);
+  g.drawString(rows[i].dest, 56, y + 12);
+  if (rows[i].isTrain) drawTrainIcon(g, 150, y + 5, badge);
+  else                 drawBusIcon(g, 150, y + 5, badge);
+}
+```
+
+> Genau so ein Badge + Ziel + Minuten-Bild rendert ab Schritt 5 das echte
+> Seiten-Modul `display_page_board.cpp` - dann mit echten EFA-Daten,
+> Uhrzeit-Kopfzeile und Live-Färbung.
+
+**4.9 Commit & Tag**
 
 ```bash
 git add -A
-git commit -m "tutorial: Display - LovyanGFX, Farbtest, Symbole, statisches Board"
+git commit -m "tutorial: Display - display_manager (Panel/Dimmen/Checkliste), display_figures"
 git tag T04_01
 git push
 git push --tags
@@ -777,17 +1660,20 @@ git push --tags
 **Checkliste „geschafft“**
 - [ ] LovyanGFX in `platformio.ini` eingebunden
 - [ ] Display-Abschnitt in `config.h` ergänzt, Pins selbst eingetragen
-- [ ] `display_manager.h/.cpp` mit Grundfunktionen compiliert und läuft
-- [ ] Farbtest: Display wechselt alle 5 s die Farbe
-- [ ] Text + Bus-/Bahn-Symbole sichtbar (`display_figures`)
-- [ ] Statische Abfahrtsanzeige (Badge/Ziel/Minuten) sichtbar
+- [ ] `types.h` (Teil 2): ErrorCode-Bitmaske + Checklisten-Typen
+- [ ] `display_manager.h/.cpp` compiliert; Startbildschirm sichtbar
+- [ ] Checkliste läuft Zeile für Zeile durch (Teil-Redraw, kein Flackern)
+- [ ] Dimmen: LDR abdecken → Backlight dunkelt ab (`displayApplyBrightness`)
+- [ ] Mini-Board mit Badge + Symbol sichtbar
 - [ ] Commit + Tag `T04_01` gesetzt und gepusht
 
-### 5. EFA - Echte Abfahrten abrufen
+### 5. EFA - Echte Abfahrten abrufen & anzeigen
 
-**Ziel:** WLAN-Zugang einrichten (`secrets.h`), die Haltestellen-IDs am PC
-ermitteln, per HTTPS echte Abfahrten holen, lokal filtern und im
-Seriell-Monitor ausgeben.
+**Ziel:** WLAN-Zugang einrichten (`secrets.h`), Haltestellen-IDs am PC
+ermitteln, per HTTPS echte Abfahrten holen - und sie auf dem Display als
+Abfahrts-Board zeigen. Neu sind die Module `net_manager` (WLAN + NTP) und
+`efa_client` (EFA-API) sowie der erste Seiten-Renderer
+(`display_page_board.cpp`).
 
 **Voraussetzungen**
 - Schritt 4 abgeschlossen; Board hat WLAN in der Nähe
@@ -795,7 +1681,7 @@ Seriell-Monitor ausgeben.
 
 **5.1 `secrets.h` anlegen & `.gitignore` prüfen**
 
-Die Zugangsdaten (WLAN, später OTA-Token) kommen in eine **ignorierte** Datei:
+Die Zugangsdaten (WLAN, später OTA-Zugang) kommen in eine **ignorierte** Datei:
 
 ```cmd
 copy include\secrets.example.h include\secrets.h
@@ -824,66 +1710,175 @@ lib_deps =
 (`ESP8266HTTPClient` und `WiFiClientSecure` sind im Arduino-Core enthalten,
 kein Extra-Paket nötig.)
 
-**5.3 Gemeinsames WLAN-Modul: `include/net_manager.h` + `src/net_manager.cpp`**
+**5.3 WLAN-Modul: `include/net_manager.h` + `src/net_manager.cpp`**
 
-WLAN braucht auch OTA (Schritt 6) - deshalb legen wir den Verbindungs-Code in
-ein **eigenes Modul** statt in `main.cpp`. Der Name `NetManager` ist
-absichtlich gewählt (Namenskonflikt-Vermeidung mit Arduino-Core, s. AGENTS.md).
+WLAN braucht auch OTA (Schritt 6) und den Standby (Referenz) - deshalb lebt
+der Verbindungs-Code in einem eigenen Modul. Die Funktionen sind **frei**
+(keine Klasse nötig - die Referenz nutzt genau diese Signaturen):
 
 `net_manager.h`:
 
 ```cpp
 #pragma once
 #include <Arduino.h>
+#include <ESP8266WiFi.h>
+#include <time.h>
 
-class NetManager {
-public:
-  bool connectWifi(unsigned long timeoutMs = 15000);
-  bool isConnected() const;
-};
+// =====================================================================
+// Network Manager Module
+//
+// Responsibilities:
+// - WiFi connection management (station mode, credentials aus secrets.h)
+// - Network connectivity checking
+// - Time synchronization (NTP, POSIX-TZ)
+// =====================================================================
+
+/**
+ * Connect to WiFi network
+ * - Blocks until connection established or timeout
+ * - @param outIp Optional: receives the assigned IP on success
+ */
+bool wifiConnect(unsigned long timeoutMs, IPAddress* outIp = nullptr);
+
+/** Check WiFi connection status (live read, no ping) */
+bool wifiIsConnected();
+
+/**
+ * Synchronize system time with NTP server
+ * - Configures POSIX time zone (DST rules) + servers from config.h
+ * - Waits up to NTP_SYNC_TIMEOUT_S for a plausible time
+ */
+bool timeSync();
+
+/** true after a successful timeSync(); SNTP haelt die Zeit frisch */
+bool isTimeSynced();
+
+/** Enter low-power WiFi mode (MODEM_SLEEP) - fuer Display-aus-Phasen */
+void wifiEnterLowPowerMode();
+
+/** Exit low-power WiFi mode (volle Funk-Bereitschaft) */
+void wifiExitLowPowerMode();
+
+/** Get the current station IP address (0.0.0.0 wenn nicht verbunden) */
+IPAddress wifiGetLocalIp();
+
+// Constants
+constexpr uint8_t WIFI_CONNECT_TIMEOUT_S = 30;  // Seconds to wait for WiFi
+constexpr uint8_t NTP_SYNC_TIMEOUT_S = 5;       // Maximum NTP sync wait
+constexpr time_t TIME_VALID_THRESHOLD = 1600000000; // ~Sep 2020: plausibel
 ```
 
 `net_manager.cpp`:
 
 ```cpp
 #include "net_manager.h"
-#include "secrets.h"
+#include "config.h" // NTP_SERVER_*, TZ_INFO
 #include <ESP8266WiFi.h>
+#include <time.h>
+#include "secrets.h" // WIFI_SSID/WIFI_PASSWORD
 
-bool NetManager::connectWifi(unsigned long timeoutMs) {
-  WiFi.mode(WIFI_STA);
-  WiFi.persistent(false);
-  WiFi.setAutoReconnect(true);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+// =====================================================================
+// Private Data & State
+// =====================================================================
 
-  const unsigned long start = millis();
-  while (WiFi.status() != WL_CONNECTED && (millis() - start) < timeoutMs) {
-    delay(250);
-  }
-  if (WiFi.status() != WL_CONNECTED) {
-    Serial.println("WLAN: keine Verbindung");
-    return false;
-  }
-  Serial.println("WLAN verbunden: " + WiFi.localIP().toString());
-  return true;
+static bool timeSynced = false; // true nach erfolgreicher timeSync()
+
+// =====================================================================
+// Public Functions (High-Level Structure)
+// =====================================================================
+
+bool wifiConnect(unsigned long timeoutMs, IPAddress* outIp) {
+    // Blockierender Aufbau mit Timeout. Statusanzeige (IP) uebernimmt
+    // main, nicht dieses Modul.
+    WiFi.mode(WIFI_STA);
+    WiFi.persistent(false);
+    WiFi.setSleepMode(WIFI_NONE_SLEEP);
+    WiFi.setAutoReconnect(true);
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+
+    const unsigned long start = millis();
+    while (WiFi.status() != WL_CONNECTED && (millis() - start) < timeoutMs) {
+        delay(250);
+    }
+    if (WiFi.status() != WL_CONNECTED) {
+        return false;
+    }
+
+    if (outIp) *outIp = WiFi.localIP();
+    return true;
 }
 
-bool NetManager::isConnected() const {
-  return WiFi.status() == WL_CONNECTED;
+bool wifiIsConnected() {
+    // Live-Status
+    return WiFi.status() == WL_CONNECTED;
+}
+
+bool timeSync() {
+    // Bereits synchron? SNTP haelt die Zeit im Hintergrund aktuell
+    time_t now = time(nullptr);
+    if (timeSynced && now > TIME_VALID_THRESHOLD) {
+        return true;
+    }
+
+    // POSIX-TZ (DST-Regeln) + NTP-Server; SNTP synchronisiert asynchron
+    configTime(TZ_INFO, NTP_SERVER_1, NTP_SERVER_2, nullptr);
+
+    // Blockierend warten, bis die Zeit plausibel ist (max. NTP_SYNC_TIMEOUT_S)
+    const unsigned long start = millis();
+    now = time(nullptr);
+    while (now <= TIME_VALID_THRESHOLD && (millis() - start) < NTP_SYNC_TIMEOUT_S * 1000UL) {
+        delay(250);
+        now = time(nullptr);
+    }
+
+    timeSynced = (now > TIME_VALID_THRESHOLD);
+    return timeSynced;
+}
+
+bool isTimeSynced() {
+    return timeSynced;
+}
+
+void wifiEnterLowPowerMode() {
+    // MODEM_SLEEP: Radio schlafen zwischen DTIM-Beacons, Assoziation bleibt.
+    // (WIFI_LIGHT_SLEEP ist auf dem ESP8266 unzuverlaessig - bewusst nicht
+    // verwendet.)
+    WiFi.setSleepMode(WIFI_MODEM_SLEEP);
+}
+
+void wifiExitLowPowerMode() {
+    // Volle Funk-Bereitschaft (Zustand wie in wifiConnect aufgebaut)
+    WiFi.setSleepMode(WIFI_NONE_SLEEP);
+}
+
+IPAddress wifiGetLocalIp() {
+    // 0.0.0.0 solange nicht verbunden
+    return WiFi.localIP();
 }
 ```
 
-**5.3b Vorabtest in `main.cpp`**
+> Der ESP8266 hat **keine Uhr** - `timeSync()` konfiguriert SNTP mit
+> POSIX-Zeitzone (`TZ_INFO`, Sommerzeit automatisch) und wartet blockierend,
+> bis die Zeit plausibel ist. Ohne die Systemzeit kann `efa_client` keine
+> „Minuten bis Abfahrt" rechnen - deshalb prüft es später selbst
+> `isTimeSynced()`.
+
+Vorabtest in `src/main.cpp`:
 
 ```cpp
 #include <Arduino.h>
 #include "net_manager.h"
 
-NetManager net;
-
 void setup() {
   Serial.begin(115200);
-  net.connectWifi();
+  IPAddress ip;
+  if (wifiConnect(WIFI_CONNECT_TIMEOUT_S * 1000, &ip) && timeSync()) {
+    Serial.println("WLAN verbunden: " + ip.toString());
+    const time_t now = time(nullptr);
+    Serial.printf("Systemzeit: %s", ctime(&now));
+  } else {
+    Serial.println("WLAN/NTP fehlgeschlagen");
+  }
 }
 
 void loop() {
@@ -891,7 +1886,7 @@ void loop() {
 }
 ```
 
-Bestanden, wenn „WLAN verbunden: 192.168.…" im Monitor erscheint.
+Bestanden, wenn IP + aktuelle Uhrzeit im Monitor erscheinen.
 
 **5.4 Haltestellen-IDs am PC ermitteln (Windows)**
 
@@ -912,213 +1907,530 @@ Sielmingen, Kantstraße   stopId=5002033   id=de:08116:2033
 > `STATIONS[]`-Eintrag - hier `"5002033"` für „Sielmingen, Kantstraße". Die
 > `id` (DHID) ist die moderne Form; die Firmware nutzt die `stopId`.
 
-`STATIONS[]` in `include/config.h` (z. B. eine Haltestelle):
+**5.5 EFA-Abschnitt in `include/config.h`**
+
+Der komplette EFA-Abschnitt wie in der Referenz - Haltestellen, Linien und
+Richtungen sind **Daten**, nicht Code:
 
 ```cpp
+// ===== EFA-API (Verbund) & Haltestellen (VVS) =====
+constexpr const char* EFA_BASE_URL = "https://www3.vvs.de/mngvvs/XML_DM_REQUEST";
+constexpr const char* EFA_HOST = "www3.vvs.de"; // Host-Anteil (MFLN-Probe)
+
+struct StationConfig {
+  const char* stopId;                // EFA-Haltestellen-ID
+  const char* shortCode;             // Kürzel auf dem Display
+  const char* lineFilter;            // "74", "S2", "S*", "" = alle Linien
+  const char* const* destinationAny; // nullptr-terminierte Ziel-Teilstrings
+  const char* platformFilter;        // "Gleis 1" oder "" = alle
+};
+
+// 1. Sielmingen Kantstr. -> Bernhausen / Degerloch (Linie 74)
+const char* const DIR_DEGERLOCH[]  = { "Bernhausen", "Degerloch", nullptr };
+
+// 2. Bernhausen Bahnhof -> Stuttgart / Waiblingen / Schorndorf (S2)
+const char* const DIR_SCHORNDORF[] = {
+  "Schorndorf", "Waiblingen", "Endersbach", nullptr
+};
+
 const StationConfig STATIONS[] = {
-  // stopId     Kurz  Linie  Ziel(e)                Plattform
-  { "5002033",  "SI", "74", DIR_DEGERLOCH, "" }, // Sielmingen, Kantstraße
+  // stopId           Kurz  Linie  Ziel(e)          Plattform
+  { "5002033",       "SI", "74", DIR_DEGERLOCH,  "" }, // Sielmingen, Kantstr.
+  { "de:08116:2006", "BH", "S2", DIR_SCHORNDORF, "" }, // Bernhausen, Bahnhof
 };
+
+constexpr size_t NUM_STATIONS = sizeof(STATIONS) / sizeof(STATIONS[0]);
+
+// Anzeige & Abfrage-Parameter
+constexpr int  MAX_DEPARTURES    = 3;  // 3 Zeilen a 48 px unter der Kopfzeile
+constexpr int  FETCH_LIMIT       = 6;
+constexpr int  MAX_MINUTES_AHEAD = 90;
+
+// Minuten-Hervorhebung auf dem Board
+constexpr int DELAY_ORANGE_MIN = 3; // ab +3 min orange
+constexpr int DELAY_RED_MIN    = 5; // ab +5 min rot
+constexpr int LIVE_SOON_MIN    = 5; // ab 5 min vor Abfahrt gruen
+
+// ===== ZEIT (NTP & Zeitzone) =====
+constexpr const char* NTP_SERVER_1 = "pool.ntp.org";
+constexpr const char* NTP_SERVER_2 = "de.pool.ntp.org";
+// POSIX-TZ Deutschland: MEZ/MESZ, Sommerzeit automatisch
+constexpr const char* TZ_INFO = "CET-1CEST,M3.5.0,M10.5.0/3";
 ```
 
-**5.4b Abfahrt-Endpunkt & Fair Use**
+> **Anderer Verbund?** Nur diese Zeilen ändern: `EFA_BASE_URL`/`EFA_HOST`
+> (z. B. KVV: `https://www.kvv.de/...`) und `STATIONS[]`. Der Rest des Codes
+> bleibt identisch.
 
-- Der Such-Endpunkt oben heißt `XML_STOPFINDER_REQUEST` (Haltestelle **finden**).
-  Abfahrten holt der **`XML_DM_REQUEST`** - der steht in `config.h` schon als
-  `EFA_BASE_URL` (z. B. VVS: `https://www3.vvs.de/mngvvs/XML_DM_REQUEST`).
-- Der Client (5.5) setzt `limit=FETCH_LIMIT` und `name_dm=<stopId>`. Die
-  **Richtung filtert er lokal** über `STATIONS[].lineFilter` und
-  `destinationAny` - EFA liefert die Haltestellen-Richtung oft unzuverlässig
-  (siehe ADR001), die lokale Prüfung ist deshalb verlässlicher.
-- `FETCH_LIMIT` klein halten (Projektwert `6`): Die Antwort muss unter ~30 KB
-  bleiben (der ESP8266 hat nur ~40 KB nutzbaren SRAM). Angezeigt werden
-  maximal `MAX_DEPARTURES` (`4`) Abfahrten.
-- **Fair Use:** Die EFA-Schnittstelle ist inoffiziell. Das Abfrage-Intervall
-  von **40 s** (`FETCH_PERIOD_MS`) nicht unterbieten, den User-Agent im Code
-  setzen und nur die nötigen Haltestellen abfragen - nicht die API mit
-  Requests überfluten.
+**Fair Use:** Die EFA-Schnittstelle ist inoffiziell. Das Abfrage-Intervall von
+**40 s** (`FETCH_PERIOD_MS` in `gpio.h`) nicht unterbieten, den User-Agent im
+Code setzen und nur die nötigen Haltestellen abfragen. `FETCH_LIMIT` klein
+halten (Wert `6`): Die Antwort muss unter ~30 KB bleiben (der ESP8266 hat nur
+~40 KB nutzbaren SRAM).
 
-**5.4c Systemzeit per NTP (für Minuten)**
+**5.6 `types.h` ergänzen (Teil 3): `Departure`**
 
-Der ESP8266 hat **keine Uhr** - die Systemzeit muss nach dem WLAN-Verbinden
-per NTP geholt werden. Für die Seriell-Ausgabe in 5.5 noch nicht zwingend,
-aber Schritt 7 (Minuten im Board) braucht sie. Also jetzt schon einbauen:
+Der Datentyp, den `efa_client` füllt und das Board rendert:
 
 ```cpp
-// Nach erfolgreichem WLAN (im setup bzw. nach net.connectWifi()):
-configTime(0, 0, "pool.ntp.org", "time.nist.gov");
-
-// Optional: bis zu 10 s auf eine gültige Systemzeit warten:
-const unsigned long start = millis();
-while (time(nullptr) < 1700000000 && (millis() - start) < 10000) {
-  delay(250);
-}
-const time_t now = time(nullptr);
-Serial.printf("Systemzeit: %s", ctime(&now));
-```
-
-> `configTime()` ist im ESP8266-Kern enthalten - keine Bibliothek nötig.
-> Im Seriell-Monitor sollte die aktuelle Uhrzeit erscheinen.
-
-**5.5 EFA-Client (vereinfacht): `include/efa_client.h` + `src/efa_client.cpp`**
-
-`efa_client.h`:
-
-```cpp
-#pragma once
-#include <Arduino.h>
-#include <vector>
-#include "config.h"
-
+// =====================================================================
+// EFA-DATENTYP (geteilt zwischen efa_client & display_manager)
+// =====================================================================
 struct Departure {
-  String line;        // z. B. "74"
-  String destination; // z. B. "Bernhausen Bahnhof"
-  String stationCode; // z. B. "SI"
-  String platform;    // z. B. "Gleis 1" oder ""
-};
-
-class EfaClient {
-public:
-  bool fetchDepartures(std::vector<Departure>& out);
-  const String& lastError() const { return _lastError; }
-private:
-  String _lastError;
+  String line;
+  String destination;
+  String stationCode;
+  String platform;
+  time_t departureEpoch;
+  bool   isRealtime;
+  int16_t delayMin = 0;   // Echtzeit-Verspaetung in min (negativ = frueher)
 };
 ```
 
-`efa_client.cpp`:
+**5.7 EFA-Client: `include/efa_client.h` + `src/efa_client.cpp`**
+
+Dieses eine Modul ist der schwerste Brocken des Kits - TLS-Handshake,
+MFLN-Probe, HTTP-Streaming, JSON-Filter, ISO-8601-Zeitparsing und die
+lokalen Filter. **Du tippst es nicht selbst:** Kopiere beide Dateien 1:1 aus
+dem `solution`-Branch der Kit-Vorlage in dein Projekt. Konfigurieren (5.5)
+und benutzen lernst du hier; verstehen kannst du danach:
+
+`include/efa_client.h` - die komplette Schnittstelle (3 Funktionen!):
 
 ```cpp
-#include "efa_client.h"
-#include <ArduinoJson.h>
-#include <ESP8266HTTPClient.h>
-#include <WiFiClientSecure.h>
+// efa_client.h
+#pragma once
+#include <vector>
 
-static bool lineMatches(const String& line, const char* filter) {
-  if (!filter || !*filter) return true;
-  return line.equalsIgnoreCase(filter);
-}
+#include "types.h"
 
-static bool destinationMatches(const String& dest, const char* const* any) {
-  if (!any || !any[0]) return true;
-  String d = dest; d.toLowerCase();
-  for (const char* const* p = any; *p; ++p) {
-    if (d.indexOf(String(*p).toLowerCase()) >= 0) return true;
-  }
-  return false;
-}
+bool efaInit();                                 // Stationen/Filter aus config.h prüfen
+bool efaFetchDepartures();                      // alle STATIONS abfragen & sortieren
+const std::vector<Departure>& efaDepartures();  // letzter Stand (leer bei Fehler)
+```
 
-bool EfaClient::fetchDepartures(std::vector<Departure>& out) {
-  out.clear();
-  WiFiClientSecure client;
-  client.setInsecure();               // kein CA-Pinning (Hinweis: s. README)
-  client.setBufferSizes(2048, 512);   // spart Heap
+Was in `src/efa_client.cpp` passiert - die vier Bausteine (Auszüge):
 
+*1) Request-URL je Station* - Verbund-unabhängige EFA-Parameter, `line_dm`
+hilft der API bei konkreten Linien:
+
+```cpp
+String buildRequestUrl(const StationConfig& station) {
   String url = String(EFA_BASE_URL);
-  url += "?outputFormat=rapidJSON&type_dm=stop&mode=direct&useRealtime=1";
-  url += "&limit=" + String(FETCH_LIMIT);
-  url += "&name_dm=" + String(STATIONS[0].stopId);
+  url += "?outputFormat=rapidJSON";
+  url += "&type_dm=stop";
+  url += "&mode=direct";
+  url += "&useRealtime=1";
+  url += "&limit=";
+  url += String(FETCH_LIMIT);
+  url += "&name_dm=";
+  url += station.stopId;
+
+  if (station.lineFilter && *station.lineFilter &&
+      strchr(station.lineFilter, '*') == nullptr &&
+      strlen(station.lineFilter) > 1) {
+    url += "&line_dm=";
+    url += station.lineFilter;
+  }
+  return url;
+}
+```
+
+*2) Abruf: TLS mit MFLN-Probe + Streaming-JSON* - die kleinen TLS-Puffer
+(2048/512) sparen ~14 KB Heap, funktionieren aber nur, wenn der Server MFLN
+(RFC 6066) unterstützt - deshalb erst **messen**, dann setzen. Und: die
+Antwort wird **direkt aus dem Stream** deserialisiert (`getString()` über TLS
+bricht auf dem ESP8266 bei großen Antworten ab!):
+
+```cpp
+bool fetchJson(const StationConfig& station, const String& url, JsonDocument& doc) {
+  WiFiClientSecure client;
+  client.setInsecure();
+  if (client.probeMaxFragmentLength(EFA_HOST, 443, 2048)) {
+    client.setBufferSizes(2048, 512);   // nur nach erfolgreicher MFLN-Probe!
+  }
 
   HTTPClient http;
   http.setTimeout(9000);
+  http.setReuse(false);
   http.setUserAgent("catch-it-esp8266/1.2");
-  if (!http.begin(client, url)) { _lastError = "HTTP begin fehlgeschlagen"; return false; }
 
-  const int code = http.GET();
-  if (code != HTTP_CODE_OK) { _lastError = "HTTP " + String(code); http.end(); return false; }
+  if (!http.begin(client, url)) { lastError = "HTTP begin fehlgeschlagen"; return false; }
 
-  // WICHTIG: kein getString()/getStream() über TLS (bricht auf dem ESP8266 ab,
-  // siehe AGENTS.md) - Antwort chunked über readBytes() lesen. Die Referenz-
-  // Firmware nutzt stattdessen writeToStream() mit einem eigenen StringSink-
-  // Stream (siehe src/efa_client.cpp) - Hauptsache: nie getString() über TLS.
-  String body;
-  body.reserve(http.getSize() > 0 ? http.getSize() + 1 : 4096);
-  WiFiClient* stream = http.getStreamPtr();
-  stream->setTimeout(1500);
-  uint8_t buf[512];
-  while (stream->available() || client.connected()) {
-    const size_t n = stream->readBytes(buf, sizeof(buf));
-    if (n > 0) body.concat(reinterpret_cast<const char*>(buf), n);
-    else if (!client.connected()) break;
-    yield();
-  }
-  http.end();
+  const int httpCode = http.GET();
+  if (httpCode != HTTP_CODE_OK) { lastError = "HTTP " + String(httpCode); http.end(); return false; }
 
-  if (body.length() == 0) { _lastError = "Leere Antwort"; return false; }
-
-  JsonDocument filter;                       // nur benötigte Felder einlesen
+  JsonDocument filter;               // nur benoetigte JSON-Pfade parsen (Heap sparen)
+  filter["stopEvents"][0]["departureTimePlanned"] = true;
+  filter["stopEvents"][0]["departureTimeEstimated"] = true;
+  filter["stopEvents"][0]["isRealtimeControlled"] = true;
   filter["stopEvents"][0]["transportation"]["number"] = true;
   filter["stopEvents"][0]["transportation"]["destination"]["name"] = true;
   filter["stopEvents"][0]["location"]["properties"]["platformName"] = true;
 
-  JsonDocument doc;
+  WiFiClient* stream = http.getStreamPtr();
+  stream->setTimeout(3000);
+
   const DeserializationError err =
-      deserializeJson(doc, body, DeserializationOption::Filter(filter));
-  body = String();                           // RAM sofort freigeben
-  if (err) { _lastError = String("JSON: ") + err.c_str(); return false; }
+      deserializeJson(doc, *stream, DeserializationOption::Filter(filter));
 
-  int taken = 0;
-  for (JsonObject event : doc["stopEvents"].as<JsonArray>()) {
-    if (taken >= MAX_DEPARTURES) break;
-
-    String line = event["transportation"]["number"] | "?";
-    String destination = event["transportation"]["destination"]["name"] | "?";
-    String platform = event["location"]["properties"]["platformName"] | "";
-
-    // lokaler Filter: Linie + Ziel (EFA ignoriert direction_dm, s. ADR001)
-    if (!lineMatches(line, STATIONS[0].lineFilter)) continue;
-    if (!destinationMatches(destination, STATIONS[0].destinationAny)) continue;
-
-    out.push_back({ line, destination, STATIONS[0].shortCode, platform });
-    ++taken;
-  }
+  http.end();
+  if (err) { lastError = String("JSON: ") + err.c_str(); return false; }
   return true;
 }
 ```
 
-**5.6 `main.cpp`: Abruf, Erfolgsmeldung, Filter & Seriell-Ausgabe**
+*3) Lokale Filter & Mapping* - pro Station maximal 2 Abfahrten, gefiltert
+nach Zeitfenster (±30 s … `MAX_MINUTES_AHEAD`), Linie (`lineMatches`,
+unterstützt `S*`-Wildcards), Ziel (`destinationAny`, Teilstring-Abgleich) und
+optional Plattform. Aus `departureTimeEstimated` − `departureTimePlanned`
+wird die `delayMin`-Verspätung gerechnet; ISO-Zeitstempel parst
+`parseIsoUtc` (inkl. Julian-Day-Algorithmus `daysFromCivil` - Zeitzonen-
+Offsets stecken im Zeitstempel).
+
+*4) Sortieren & Kürzen* - `efaFetchDepartures()` fragt alle `STATIONS[]` ab,
+sortiert nach `departureEpoch` aufsteigend und kürzt auf `MAX_DEPARTURES`:
 
 ```cpp
-#include <Arduino.h>
-#include <vector>
-#include "net_manager.h"
-#include "efa_client.h"
+bool efaFetchDepartures() {
+  departures.clear();
+  lastError = "";
 
-NetManager net;
-EfaClient efa;
-
-void setup() {
-  Serial.begin(115200);
-  net.connectWifi();
-}
-
-void loop() {
-  if (!net.isConnected()) {
-    Serial.println("Kein WLAN");
-    delay(5000);
-    return;
+  if (!isTimeSynced() || time(nullptr) < TIME_VALID_THRESHOLD) {
+    lastError = "Systemzeit noch nicht synchron";
+    return false;
   }
-
-  std::vector<Departure> deps;
-  if (efa.fetchDepartures(deps)) {                       // JSON geladen?
-    Serial.printf("Geladen: %zu Abfahrten\n", deps.size());
-    for (const Departure& d : deps) {                    // gefilterte Zeilen
-      Serial.printf("  [%s] Linie %s -> %s (%s)\n",
-                    d.stationCode.c_str(), d.line.c_str(),
-                    d.destination.c_str(), d.platform.c_str());
-    }
-  } else {
-    Serial.println("Fehler: " + efa.lastError());
+  // ... alle STATIONS[i] via fetchStation() abfragen ...
+  std::sort(all.begin(), all.end(), [](const Departure& a, const Departure& b) {
+    return a.departureEpoch < b.departureEpoch;
+  });
+  if (all.size() > static_cast<size_t>(MAX_DEPARTURES)) {
+    all.resize(MAX_DEPARTURES);
   }
-  delay(FETCH_PERIOD_MS);
+  departures.swap(all);
+  return true;
 }
 ```
 
-**5.7 Commit & Tag**
+**5.8 Das Abfahrts-Board: `src/display_pages.h` + `src/display_page_board.cpp`**
+
+Jetzt die erste echte **Seite**. Der Display-Split der Referenz: eine interne
+Header-Datei `src/display_pages.h` (liegt bewusst in `src/`, gehört nicht zur
+Modul-Oberfläche) deklariert die Seiten-Renderer und die Redraw-Marker:
+
+```cpp
+// display_pages.h - INTERNER Header des display-Moduls (liegt in src/)
+#pragma once
+#include "types.h"
+
+// Redraw-Marker (Definition in display_manager.cpp)
+extern bool    boardDrawnOnce; // BOARD: Vollbild inkl. Header beim ersten Betreten
+extern bool    menuDrawnOnce;  // SETTINGS_MENU
+extern uint8_t lastScrollOff;  // SETTINGS_MENU: Scroll-Fenster-Offset
+extern uint8_t lastSelected;   // SETTINGS_MENU: Cursor-Position
+extern bool    fwDrawnOnce;    // FIRMWARE_INFO
+extern uint8_t lastFwCursor;   // FIRMWARE_INFO: 0=Zurueck, 1=Software
+
+void renderBoardPage(const AppContext& ctx);
+void renderMenuPage(const AppContext& ctx);        // Schritt 7 (Referenz)
+void renderParamEditorPage(const AppContext& ctx); // Schritt 7 (Referenz)
+void renderFirmwarePage(const AppContext& ctx);    // Schritt 7 (Referenz)
+void renderSoftwareInfoPage();                     // Schritt 7 (Referenz)
+```
+
+`src/display_page_board.cpp` - das DFI-Design: Badge, Ziel, Minuten mit
+Live-Färbung (orange/rot ab Verspätungsschwelle, grün kurz vor Abfahrt):
+
+```cpp
+#include <Arduino.h>
+#include "display_manager.h"
+#include "display_figures.h"
+#include "display_pages.h"
+#include "config.h"     // MAX_DEPARTURES, MAX_MINUTES_AHEAD, DELAY_*/LIVE_SOON_MIN
+#include "efa_client.h" // efaDepartures - Zeilen des Boards
+#include <time.h>
+
+// =====================================================================
+// Seite: Abfahrts-Board (DFI-Design)
+// =====================================================================
+
+namespace {
+
+constexpr int BOARD_ROW_Y0  = 26;   // erste Abfahrtszeile unter der Kopfzeile
+constexpr int BOARD_ROW_H   = 48;   // 3 Zeilen: 26 + 3*48 = 170 (Displayhoehe)
+constexpr int BOARD_BADGE_X = 8;    // Linien-Badge (abgerundet, Referenz-Design)
+constexpr int BOARD_BADGE_Y = 12;   // Badge-Rand innerhalb der Zeile
+constexpr int BOARD_BADGE_W = 40;
+constexpr int BOARD_BADGE_H = 24;
+constexpr int BOARD_DEST_X  = 56;   // Ziel hinter dem Badge
+constexpr int BOARD_DEST_W  = 200;  // Zielbreite bis zu den Live-Wellen
+
+constexpr int FETCH_DOT_X = 52;     // rechts neben dem Buzzer-Icon
+constexpr int FETCH_DOT_Y = 11;     // vertikal mittig in 22px Header
+constexpr int FETCH_DOT_R = 4;      // Radius des Punktes
+
+bool isSbahn(const String& line) {
+  return line.length() > 0 && (line[0] == 'S' || line[0] == 's');
+}
+
+void drawDestTruncated(lgfx::LGFXBase& tft, const String& dest, int x, int y, int maxW) {
+  // DejaVu18: an der tatsaechlichen Breite kuerzen, ".." markiert den Schnitt
+  String shown = dest;
+  if (tft.textWidth(shown) > maxW) {
+    while (shown.length() > 1 && tft.textWidth(shown + "..") > maxW) {
+      shown.remove(shown.length() - 1);
+    }
+    shown += "..";
+  }
+  tft.drawString(shown, x, y);
+}
+
+void drawLiveWaves(lgfx::LGFXBase& g, int cx, int cy, uint16_t col) {
+  // Drei Bogen nach oben links (Referenz-Design): Echtzeit-Daten vorhanden
+  g.drawArc(cx, cy, 2, 3, 180, 270, col);
+  g.drawArc(cx, cy, 4, 5, 180, 270, col);
+  g.drawArc(cx, cy, 6, 7, 180, 270, col);
+}
+
+// Eine Abfahrtszeile: Linien-Badge, Ziel, Minutenzahl (Live-Farbe + Wellen)
+void drawBoardRow(lgfx::LGFXBase& tft, const Departure& d, time_t now, int y) {
+  // 1) Linien-Badge (S-Bahn rot, Bus blau) mit weisser Liniennummer
+  const uint16_t badgeCol = isSbahn(d.line) ? COL_S2_RED : COL_BUS_BLUE;
+  tft.fillRoundRect(BOARD_BADGE_X, y + BOARD_BADGE_Y,
+                    BOARD_BADGE_W, BOARD_BADGE_H, 6, badgeCol);
+  tft.setFont(&fonts::FreeSansBold12pt7b);
+  tft.setTextColor(COL_WHITE);
+  if (isSbahn(d.line)) {
+    tft.setTextDatum(lgfx::textdatum::middle_center);
+    tft.drawString(d.line, BOARD_BADGE_X + BOARD_BADGE_W / 2,
+                   y + BOARD_BADGE_Y + BOARD_BADGE_H / 2 + 1);
+  } else {
+    tft.setTextDatum(lgfx::textdatum::middle_left);
+    tft.drawString(d.line, BOARD_BADGE_X + 6,
+                   y + BOARD_BADGE_Y + BOARD_BADGE_H / 2);
+    drawBusIcon(tft, BOARD_BADGE_X + BOARD_BADGE_W - 18,
+                y + BOARD_BADGE_Y + 10, badgeCol, COL_WHITE);
+  }
+
+  // 2) Zielhaltestelle (DejaVu18 -> kraeftiger & inkl. ä/ö/ü/ß)
+  tft.setTextDatum(lgfx::textdatum::middle_left);
+  tft.setFont(&fonts::DejaVu18);
+  tft.setTextColor(COL_WHITE);
+  drawDestTruncated(tft, d.destination, BOARD_DEST_X, y + BOARD_ROW_H / 2,
+                    BOARD_DEST_W);
+
+  // 3) Minuten rechts: Zahl (12pt Bold) + "min" (9pt Regular)
+  long minutes = static_cast<long>(d.departureEpoch - now) / 60;
+  if (minutes < 0) minutes = 0;
+  if (minutes > MAX_MINUTES_AHEAD) minutes = MAX_MINUTES_AHEAD;
+  uint16_t timeCol = COL_WHITE;
+  if (d.isRealtime) {
+    if      (d.delayMin >= DELAY_RED_MIN)    timeCol = COL_RED;
+    else if (d.delayMin >= DELAY_ORANGE_MIN) timeCol = COL_ORANGE;
+    else if (minutes <= LIVE_SOON_MIN)       timeCol = COL_LIVE_GRN;
+    else                                     timeCol = COL_YELLOW;
+  }
+  tft.setTextColor(timeCol);
+  tft.setTextDatum(lgfx::textdatum::bottom_right);
+  tft.setFont(&fonts::FreeSans9pt7b);
+  tft.drawString("min", tft.width() - 8, y + BOARD_ROW_H / 2 + 11);
+
+  char minBuf[4];
+  snprintf(minBuf, sizeof(minBuf), "%ld", minutes);
+  tft.setFont(&fonts::FreeSansBold12pt7b);
+  const int numRightX = tft.width() - 42;
+  tft.drawString(minBuf, numRightX, y + BOARD_ROW_H / 2 + 12);
+
+  if (d.isRealtime) {
+    drawLiveWaves(tft, numRightX - tft.textWidth(minBuf) - 2,
+                  y + BOARD_ROW_H / 2 - 2, timeCol);
+  }
+  tft.setTextDatum(lgfx::textdatum::top_left);
+}
+
+} // namespace
+
+static bool lastAlertEnabled = true; // Buzzer-Icon nur bei Aenderung neu zeichnen
+
+void renderBoardPage(const AppContext& ctx) {
+  lgfx::LGFXBase& tft = displayPanel();
+  const time_t now = time(nullptr);
+  char clock[6] = "";
+  strftime(clock, sizeof(clock), "%H:%M", localtime(&now));
+
+  // 1) Vollbild + statische Header-Elemente nur beim ersten Betreten
+  if (!boardDrawnOnce) {
+    tft.fillScreen(COL_DFI_BG);
+    tft.fillRect(0, 0, tft.width(), HEADER_H, HEADER_BG);
+    drawWifiIcon(tft, 8, 4, HEADER_BG);
+    boardDrawnOnce = true;
+    lastAlertEnabled = !ctx.alertEnabled; // erzwingt einmaliges Buzzer-Icon
+  }
+
+  // 2) Buzzer-Icon nur neu zeichnen, wenn sich alertEnabled geaendert hat
+  if (ctx.alertEnabled != lastAlertEnabled) {
+    tft.fillRect(26, 2, 18, 18, HEADER_BG);
+    drawBuzzerIcon(tft, 28, 3, HEADER_BG, ctx.alertEnabled ? COL_WHITE : COL_GREY);
+    if (!ctx.alertEnabled) {
+      tft.fillTriangle(28, 16, 31, 16, 41, 4, COL_GREY);
+      tft.fillTriangle(28, 16, 38, 4, 41, 4, COL_GREY);
+    }
+    lastAlertEnabled = ctx.alertEnabled;
+  }
+
+  // Gruenen Fetch-Punkt im Header wieder entfernen
+  tft.fillCircle(FETCH_DOT_X, FETCH_DOT_Y, FETCH_DOT_R, HEADER_BG);
+
+  // 3) Uhrzeit aktualisieren (Hintergrundfarbe -> kein fillRect noetig)
+  tft.setTextSize(2);
+  tft.setTextColor(COL_WHITE, HEADER_BG);
+  tft.setTextDatum(lgfx::textdatum::middle_right);
+  tft.drawString(clock, tft.width() - 8, HEADER_H / 2);
+  tft.setTextSize(1);
+
+  // 4) Abfahrts-Bereich: zeilenweise aktualisieren statt fillScreen
+  const std::vector<Departure>& deps = efaDepartures();
+  if (deps.empty()) {
+    tft.fillRect(0, BOARD_ROW_Y0, tft.width(), tft.height() - BOARD_ROW_Y0, COL_DFI_BG);
+    tft.setTextDatum(lgfx::textdatum::middle_center);
+    tft.setFont(&fonts::DejaVu18);
+    tft.setTextColor(COL_RED);
+    tft.drawString("Keine Abfahrten", tft.width() / 2, tft.height() / 2 + 10);
+    tft.setFont(&fonts::Font0);
+    tft.setTextDatum(lgfx::textdatum::top_left);
+    return;
+  }
+
+  const uint8_t count = deps.size() > MAX_DEPARTURES ? MAX_DEPARTURES : deps.size();
+  tft.setTextDatum(lgfx::textdatum::top_left);
+
+  for (uint8_t i = 0; i < MAX_DEPARTURES; ++i) {
+    const int y = BOARD_ROW_Y0 + i * BOARD_ROW_H;
+    tft.fillRect(0, y, tft.width(), BOARD_ROW_H, COL_DFI_BG);
+    if (i < MAX_DEPARTURES - 1) {
+      tft.drawFastHLine(0, y + BOARD_ROW_H - 1, tft.width(), COL_DFI_DIVIDER);
+    }
+    if (i < count) drawBoardRow(tft, deps[i], now, y);
+  }
+
+  tft.setFont(&fonts::Font0);
+  tft.setTextDatum(lgfx::textdatum::top_left);
+}
+
+void displaySetFetching(bool active) {
+  // Gruener Punkt im Header waehrend des Fetches (nur wenn das Board
+  // ueberhaupt gezeichnet ist)
+  if (!boardDrawnOnce) return;
+
+  lgfx::LGFXBase& tft = displayPanel();
+  if (active) {
+    tft.fillCircle(FETCH_DOT_X, FETCH_DOT_Y, FETCH_DOT_R, COL_GREEN);
+  } else {
+    tft.fillCircle(FETCH_DOT_X, FETCH_DOT_Y, FETCH_DOT_R, HEADER_BG);
+  }
+}
+```
+
+**5.9 `display_manager.cpp` ergänzen: die Seiten-Weiche**
+
+Zwei Ergänzungen (das war in 4.5 angekündigt):
+
+```cpp
+// oben, neben den anderen Includes:
+#include "display_pages.h" // Seiten-Renderer + Redraw-Marker
+
+// neu, nach displayShowStatus():
+void displayRenderActivePage(const AppContext& ctx) {
+  checklistDrawnOnce = false;
+  if (ctx.currentPage != UiPage::MAIN_BOARD) boardDrawnOnce = false;
+  switch (ctx.currentPage) {
+    case UiPage::MAIN_BOARD:
+    default:
+      renderBoardPage(ctx);
+      break;
+  }
+  // Die Menue-/Info-Faelle (SETTINGS_MENU/PARAM_EDIT/FIRMWARE_INFO/
+  // SOFTWARE_INFO) kommen mit ui_controller + menu_item dazu (7.6) -
+  // die Referenz schaltet dort auf renderMenuPage/renderParamEditorPage/
+  // renderFirmwarePage/renderSoftwareInfoPage.
+}
+```
+
+> Die vier Menü-/Info-Seiten baut die Referenz (`solution`-Branch) mit
+> `ui_controller` + `menu_item` - das ist Level-4-Stoff (siehe Schritt 7).
+> Für den Aufruf hier reicht der Board-Fall: `ctx.currentPage` steht auf
+> `MAIN_BOARD`.
+
+**5.10 Test in `src/main.cpp` - Abfahrten auf dem Display**
+
+```cpp
+#include <Arduino.h>
+#include "types.h"
+#include "gpio.h"
+#include "audio.h"
+#include "display_manager.h"
+#include "net_manager.h"
+#include "efa_client.h"
+
+AppContext ctx;   // currentPage steht auf MAIN_BOARD (Default)
+ErrorCode  error = NO_ERR;
+
+bool fetchAndRender() {
+  audioPauseTone();                          // blockierende Phase: Ton aus
+  if (ctx.currentPage == UiPage::MAIN_BOARD) displaySetFetching(true);
+
+  if (efaFetchDepartures()) {
+    error &= ~EFA_ERR;                       // frischer Stand: alten Fehler entwerten
+    displaySetFetching(false);
+    displayApplyBrightness(readLdrRaw(), ctx.brightnessFactor);
+    displayRenderActivePage(ctx);
+    return true;
+  }
+  displaySetFetching(false);
+  error |= EFA_ERR;
+  return false;
+}
+
+void setup() {
+  Serial.begin(115200);
+  gpioInit();
+  timersInit();
+  audioInit();
+  displayInit();
+
+  displayShowStatus("WLAN", "verbinde...");
+  IPAddress ip;
+  if (wifiConnect(WIFI_CONNECT_TIMEOUT_S * 1000, &ip) && timeSync()) {
+    const String ipStr = ip.toString();
+    displayShowStatus("WLAN", ipStr.c_str());
+  } else {
+    displayShowStatus("WLAN", "fehlgeschlagen");
+  }
+
+  fetchAndRender();  // erster Abruf direkt nach dem Verbinden
+}
+
+void loop() {
+  audioUpdate();
+  displayApplyBrightness(readLdrRaw(), ctx.brightnessFactor);
+
+  if (takeFetchDueFlag()) {  // alle 40 s (Ticker-Flag aus gpio)
+    fetchAndRender();
+  }
+  delay(10);
+}
+```
+
+Erwartet: Startbildschirm → WLAN-Status mit IP → das Abfahrts-Board mit
+echten Abfahrten (Uhrzeit oben rechts, grüner Punkt während des Fetches,
+Minuten in Gelb/Grün/Orange/Rot je nach Echtzeit-Lage), Aktualisierung alle
+40 s.
+
+**5.11 Commit & Tag**
 
 ```bash
 git add -A
-git commit -m "tutorial: EFA - secrets, Stopfinder, JSON-Fetch & Filter"
+git commit -m "tutorial: EFA - net_manager, efa_client (Referenz), Abfahrts-Board"
 git tag T05_01
 git push
 git push --tags
@@ -1127,32 +2439,30 @@ git push --tags
 **Checkliste „geschafft“**
 - [ ] `secrets.h` aus Vorlage erstellt, WLAN eingetragen, nicht committet
 - [ ] ArduinoJson in `platformio.ini` ergänzt
-- [ ] WLAN-Modul `net_manager.h/.cpp` angelegt; WLAN verbindet („WLAN verbunden: …")
-- [ ] Haltestellen-ID per PowerShell ermittelt und in `config.h` eingetragen
-- [ ] Systemzeit per NTP synchronisiert („Systemzeit: …")
-- [ ] JSON wird geladen („Geladen: n Abfahrten") und gefilterte Zeilen erscheinen
+- [ ] `net_manager` angelegt; WLAN verbindet, NTP-Zeit stimmt
+- [ ] Haltestellen-IDs per PowerShell ermittelt, `STATIONS[]` in `config.h` gefüllt
+- [ ] `efa_client` aus der Referenz übernommen; Abfahrten erscheinen im Monitor
+- [ ] `display_page_board.cpp` rendert das Board mit Echtzeit-Färbung
+- [ ] Board aktualisiert sich alle 40 s (grüner Fetch-Punkt sichtbar)
 - [ ] Commit + Tag `T05_01` gesetzt und gepusht
 
-### 6. OTA - Automatische Updates (GitHub Actions + Over-the-Air)
+### 6. OTA - Automatische Updates (CI + Over-the-Air)
 
-**Ziel:** die Firmware **ohne USB-Kabel** aktualisieren. GitHub baut bei jedem
-Push eine neue Firmware (Actions-Workflow) und veröffentlicht sie als Release.
-Der ESP prüft regelmäßig auf eine neue Version und aktualisiert sich selbst.
+**Ziel:** die Firmware **ohne USB-Kabel** aktualisieren. Die CI baut bei jedem
+Push eine neue Firmware und veröffentlicht sie; der ESP prüft regelmäßig auf
+eine neue Version und aktualisiert sich selbst. Das Modul `ota_manager` nutzt
+die echten Funktionen `otaCheckAvailable()` / `otaPerformUpdate()`.
 
-> OTA steht bewusst **vor** Schritt 7: Sobald der Workflow läuft, bleibt das
-> Gehäuse zu - alle weiteren Änderungen (auch aus Schritt 7) landen per
-> Pull Request + Pipeline auf dem Board und nie wieder per USB-Kabel.
-
-> **Hinweis (Prototyp):** Der aktuelle Prototyp läuft noch auf dem KIT-GitLab
-> (`.gitlab-ci.yml`, GitLab-Package-Registry). Diese Anleitung beschreibt den
-> Zielstand für das Kit: **GitHub Actions** bauen, **GitHub Releases** liefern
-> die Firmware. Für ein öffentliches Repo braucht der ESP für den
-> OTA-Download **keine** Zugangsdaten - `DEPLOY_USER`/`DEPLOY_TOKEN` entfallen.
+> **Hinweis (Prototyp):** Der aktuelle Prototyp lädt aus der
+> **GitLab-Package-Registry** (`.gitlab-ci.yml`, `GITLAB_HOST`/`PROJECT_ID` in
+> `secrets.h`). Diese Anleitung beschreibt den Zielstand für das Kit: **GitHub
+> Actions** baut, **GitHub Releases** liefern die Firmware - der einzige
+> Code-Unterschied ist die URL (siehe 6.4). Für ein öffentliches Repo braucht
+> der ESP für den OTA-Download **keine** Zugangsdaten.
 
 **Voraussetzungen**
-- Schritt 5 abgeschlossen (`net_manager.h/.cpp`, WLAN läuft)
+- Schritt 5 abgeschlossen (`net_manager` läuft)
 - GitHub-Repo mit `main`-Branch im Zugriff
-- `secrets.h` hat Platz für die WLAN-Zugangsdaten (s. u.)
 
 **6.1 WLAN-Secrets in GitHub hinterlegen** _(Bild folgt)_
 
@@ -1250,203 +2560,254 @@ oder **Rules → Rulesets**:
 2. Optional: **Require approvals**, damit ein zweiter Blick draufwirft.
 
 Warum? Ohne Schutz könnte jemand direkt auf `main` schieben - übers
-`Pull-Request`-Tor kommen nur geprüfte Änderungen durch. Für öffentliche
-Repos ist der Branch-Schutz kostenlos; auf dem Free-Plan privater Repos fehlt
-er - dann die Disziplin „nie direkt auf `main` pushen" beibehalten.
+`Pull-Request`-Tor kommen nur geprüfte Änderungen durch.
 
 > Ab jetzt läuft der normale Workflow: eigenen Branch anlegen, Änderungen
 > committen, **Pull Request** auf `main` erstellen, erst nach Review mergen.
 
-**6.4 OTA-Handler: `include/ota_manager.h` + `src/ota_manager.cpp`**
+**6.4 OTA-Modul: `include/ota_manager.h` + `src/ota_manager.cpp`**
+
+Zwei freie Funktionen - der Zustandsautomat (Schritt 7) entscheidet, wann
+geprüft wird, das Modul nur noch **wie**:
 
 `ota_manager.h`:
 
 ```cpp
+// ota_manager.h
 #pragma once
-#include <Arduino.h>
 
-class OtaManager {
-public:
-  // Ein Check: Remote-Version laden, vergleichen, ggf. per WiFi flashen.
-  bool checkAndApply();
-  const String& lastError() const { return _lastError; }
-private:
-  String registryUrl(const char* file) const;
-  bool remoteVersionIsNewer(const String& remote) const;
-  String _lastError;
-};
+bool otaCheckAvailable();   // true = Update verfügbar (Registry)
+void otaPerformUpdate();    // flasht & rebootet; kehrt bei Fehler zurück
 ```
 
-`ota_manager.cpp`:
+`ota_manager.cpp` - der Prüflauf (Version holen + Semver-Vergleich) und der
+Flash-Vorgang sind getrennt:
 
 ```cpp
 #include "ota_manager.h"
 #include "config.h"
+#include "net_manager.h" // wifiIsConnected - Verbindungsstatus gehoert zum NetManager
+#include "secrets.h"     // Registry-Zugang (siehe unten)
 
 #include <ESP8266HTTPClient.h>
 #include <ESP8266httpUpdate.h>
 #include <WiFiClientSecure.h>
 
-// Stabile URL ins aktuelle GitHub Release: releases/latest/download/<datei>
-String OtaManager::registryUrl(const char* file) const {
-  return "https://github.com/" + String(OTA_REPO) +
-         "/releases/latest/download/" + file;
+// =====================================================================
+// OTA Manager (Package-Registry)
+// =====================================================================
+
+static String lastError;
+
+namespace {
+
+// URL ins aktuelle Release - HIER unterscheiden sich Prototyp und Kit:
+//
+//   Prototyp (GitLab Package Registry):
+String registryUrl(const char* file) {
+  String url = "https://" + String(GITLAB_HOST) +
+               "/api/v4/projects/" + String(PROJECT_ID) +
+               "/packages/generic/" + OTA_PACKAGE + "/latest/" + file;
+  return url;
+}
+//
+//   Kit-Ziel (GitHub Releases) - stattdessen:
+//   "https://github.com/" + OTA_REPO + "/releases/latest/download/" + file
+//   (OTA_REPO = "owner/repo" aus config.h; setAuthorization entfaellt)
+
+// Kleine TLS-Puffer (2048/512) sparten auf dem ESP8266 ~14 KB Heap -
+// funktionieren aber nur, wenn der Server MFLN (RFC 6066) unterstuetzt.
+void configureTls(WiFiClientSecure& client) {
+  if (client.probeMaxFragmentLength(GITLAB_HOST, 443, 2048)) {
+    client.setBufferSizes(2048, 512);
+  }
+  client.setInsecure(); // Hobby-Projekt; CA-Pinning spaeter ergaenzen.
 }
 
-bool OtaManager::remoteVersionIsNewer(const String& remote) const {
-  int rMaj = 0, rMin = 0, rPat = 0;
-  int mMaj = 0, mMin = 0, mPat = 0;
-  sscanf(remote.c_str(), "%d.%d.%d", &rMaj, &rMin, &rPat);
-  sscanf(FIRMWARE_VERSION, "%d.%d.%d", &mMaj, &mMin, &mPat);
-  if (rMaj != mMaj) return rMaj > mMaj;
-  if (rMin != mMin) return rMin > mMin;
-  return rPat > mPat;
+bool parseSemver(const String& version, int& major, int& minor, int& patch) {
+  major = minor = patch = 0;
+  return sscanf(version.c_str(), "%d.%d.%d", &major, &minor, &patch) >= 1;
 }
 
-bool OtaManager::checkAndApply() {
-  _lastError = "";
+bool remoteVersionIsNewer(const String& remote, const String& current) {
+  int remoteMajor = 0, remoteMinor = 0, remotePatch = 0;
+  int currentMajor = 0, currentMinor = 0, currentPatch = 0;
 
+  if (!parseSemver(remote, remoteMajor, remoteMinor, remotePatch)) return false;
+  parseSemver(current, currentMajor, currentMinor, currentPatch);
+
+  if (remoteMajor != currentMajor) return remoteMajor > currentMajor;
+  if (remoteMinor != currentMinor) return remoteMinor > currentMinor;
+  return remotePatch > currentPatch;
+}
+
+String fetchRemoteVersion() {
   WiFiClientSecure client;
-  client.setBufferSizes(2048, 512);
-  client.setInsecure();
+  configureTls(client);
 
-  // 1) kleine version.txt holen und vergleichen
-  // "latest/download" leitet weiter -> Redirects strikt folgen
   HTTPClient http;
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   http.setTimeout(9000);
-  if (!http.begin(client, registryUrl("version.txt"))) {
-    _lastError = "HTTP begin fehlgeschlagen"; return false;
-  }
-  const int code = http.GET();
-  if (code != HTTP_CODE_OK) {
-    _lastError = "Versionscheck HTTP " + String(code);
-    http.end(); return false;
-  }
-  String remote = http.getString();
-  http.end();
-  remote.trim();
+  http.setAuthorization(DEPLOY_USER, DEPLOY_TOKEN); // GitLab-Registry; GitHub-Release: entfaellt
 
-  if (!remoteVersionIsNewer(remote)) {
-    Serial.printf("[OTA] aktuell (%s = %s)\n", FIRMWARE_VERSION, remote.c_str());
+  if (!http.begin(client, registryUrl("version.txt"))) {
+    lastError = "HTTP begin fehlgeschlagen";
+    return "";
+  }
+
+  const int httpCode = http.GET();
+  if (httpCode != HTTP_CODE_OK) {
+    lastError = "Versionscheck HTTP " + String(httpCode);
+    http.end();
+    return "";
+  }
+
+  String remoteVersion = http.getString();
+  remoteVersion.trim();
+  http.end();
+  return remoteVersion;
+}
+
+} // namespace
+
+bool otaCheckAvailable() {
+  lastError = "";
+
+  if (!wifiIsConnected()) {
+    lastError = "Kein WLAN";
     return false;
   }
 
-  Serial.printf("[OTA] Update %s -> %s\n", FIRMWARE_VERSION, remote.c_str());
+  const String remoteVersion = fetchRemoteVersion();
+  if (remoteVersion.length() == 0) {
+    Serial.printf("[OTA] %s\n", lastError.c_str());
+    return false;
+  }
 
-  // 2) neue Firmware herunterladen und flashen
+  if (!remoteVersionIsNewer(remoteVersion, FIRMWARE_VERSION)) {
+    Serial.printf("[OTA] aktuell (%s = %s)\n", FIRMWARE_VERSION,
+                  remoteVersion.c_str());
+    return false;
+  }
+
+  Serial.printf("[OTA] Update %s -> %s verfuegbar\n", FIRMWARE_VERSION,
+                remoteVersion.c_str());
+  return true;
+}
+
+void otaPerformUpdate() {
+  lastError = "";
+
   WiFiClientSecure binClient;
-  binClient.setBufferSizes(2048, 512);
-  binClient.setInsecure();
+  configureTls(binClient);
 
   HTTPClient httpBin;
   httpBin.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   httpBin.setTimeout(30000);
+  httpBin.setAuthorization(DEPLOY_USER, DEPLOY_TOKEN); // GitHub-Release: entfaellt
+
   if (!httpBin.begin(binClient, registryUrl("firmware.bin"))) {
-    _lastError = "Firmware-Download nicht moeglich"; return false;
+    lastError = "Firmware-Download nicht moeglich";
+    Serial.printf("[OTA] %s\n", lastError.c_str());
+    return;
   }
 
   ESP8266HTTPUpdate updater;
-  updater.rebootOnUpdate(true); // Reboot nach Erfolg
+  updater.rebootOnUpdate(true);
+
   const HTTPUpdateResult result = updater.update(httpBin);
   httpBin.end();
 
   if (result == HTTP_UPDATE_FAILED) {
-    _lastError = updater.getLastErrorString();
-    Serial.printf("[OTA] fehlgeschlagen: %s\n", _lastError.c_str());
-    return false;
+    lastError = updater.getLastErrorString();
+    Serial.printf("[OTA] fehlgeschlagen (%d): %s\n", updater.getLastError(),
+                  lastError.c_str());
   }
-  return true;
+  // rebootOnUpdate(true): bei Erfolg kommt hierher keine Rueckkehr mehr.
 }
 ```
 
-**6.5 `main.cpp`: alle 5 min prüfen (später 24 h)**
+Dazu in `include/secrets.h` (bzw. `secrets.example.h` als Vorlage) den
+Registry-Zugang - bei der GitLab-Variante des Prototyps:
+
+```cpp
+#define GITLAB_HOST   "..."
+#define PROJECT_ID    "..."
+#define DEPLOY_USER   "..."
+#define DEPLOY_TOKEN  "..."
+```
+
+> Für das **GitHub-Kit-Ziel** entfallen alle vier Zeilen: `latest/download`
+> eines öffentlichen Releases braucht keinen Token. Dann genügt in
+> `config.h` eine Konstante `OTA_REPO = "owner/repo"` und die URL-Variante
+> aus dem Kommentar oben.
+
+**6.5 Test in `src/main.cpp` - alle 5 min prüfen (Testphase)**
 
 ```cpp
 #include <Arduino.h>
+#include "config.h"
 #include "net_manager.h"
 #include "ota_manager.h"
 
-NetManager net;
-OtaManager ota;
-
-unsigned long lastOtaCheck = 0;
-
 void setup() {
   Serial.begin(115200);
-  net.connectWifi();
+  IPAddress ip;
+  wifiConnect(WIFI_CONNECT_TIMEOUT_S * 1000, &ip);
+  timeSync();
   Serial.printf("Firmware-Version: %s\n", FIRMWARE_VERSION);
 }
 
 void loop() {
-  // Start mit 5 min (Testen!), später auf 24 h erhöhen (s. config.h)
-  if (millis() - lastOtaCheck >= OTA_CHECK_PERIOD_MS) {
-    lastOtaCheck = millis();
-    if (net.isConnected()) {
-      Serial.println("[OTA] Pruefe auf Update …");
-      ota.checkAndApply();
+  static unsigned long lastCheck = 0;
+  // Testphase: alle 5 Minuten (spaeter uebernimmt das der 24h-Ticker aus gpio)
+  if (millis() - lastCheck >= 5UL * 60UL * 1000UL) {
+    lastCheck = millis();
+    if (wifiIsConnected() && otaCheckAvailable()) {
+      otaPerformUpdate();  // flasht & rebootet bei Erfolg
     }
   }
   delay(1000);
 }
 ```
 
-In `include/config.h` anlegen - **erst kurz zum Testen, dann der finale Takt**:
-
-```cpp
-// ── OTA (GitHub Releases) ────────────────────────────────────
-constexpr const char* OTA_REPO = "DEIN-NAME/catch-it";   // owner/repo
-
-// ── Testphase: alle 5 Minuten prüfen (siehe 6.6) …
-constexpr unsigned long OTA_CHECK_PERIOD_MS = 5UL * 60UL * 1000UL;
-```
-
-Final (so steht es auch in der Referenz-Firmware - drei Konstanten):
-
-```cpp
-constexpr unsigned long OTA_INITIAL_DELAY_MS  = 60UL * 1000UL;                 // nach Boot warten
-constexpr unsigned long OTA_CHECK_PERIOD_MS = 24UL * 60UL * 60UL * 1000UL;   // danach täglich
-constexpr unsigned long OTA_RETRY_MS          = 5UL * 60UL * 1000UL;           // nach Fehlversuch
-```
-
-> `OTA_REPO` ersetzt im Zielstand `GITLAB_HOST`/`PROJECT_ID`/`OTA_PACKAGE` -
-> der Prototyp-Code nutzt dafür noch die GitLab-Package-Registry. Der Wert muss
-> zur Repo-URL passen (`owner/repo`), sonst findet der ESP kein Release.
-> So bleibt der ESP im 24-h-Rhythmus, versucht es nach einem Fehlschlag aber
-> `OTA_RETRY_MS` (5 min) später erneut. Solange du in 6.6 testest, reicht das
-> 5-Minuten-Intervall - du musst nicht bis zum nächsten Tag warten.
+> In der Referenz übernimmt die Taktung der 24-h-`Ticker` aus
+> `timersInit()`: `takeOtaDueFlag()` wird `true`, der Zustandsautomat
+> (Schritt 7) geht in den State `CHECK_OTA` - genau diese Struktur bauen wir
+> als Nächstes. Für den Test hier reicht der `millis()`-Vergleich, damit du
+> nicht bis zum nächsten Tag warten musst.
 
 **6.6 Test: Workflow + automatisches Update**
 
 1. `FIRMWARE_VERSION` in `include/config.h` erhöhen - suche die Zeile
-   `#define FIRMWARE_VERSION "0.1.0"` (im OTA-Abschnitt von `config.h`) und
-   setze z. B. `"0.2.0"`. Nur eine höhere Semver-Nummer löst den OTA-Trigger
-   aus!
+   `#define FIRMWARE_VERSION "1.2.0"` und setze z. B. `"1.3.0"`. Nur eine
+   höhere Semver-Nummer löst den OTA-Trigger aus!
 2. Änderung über einen Pull Request auf `main` mergen (6.3!) → Workflow läuft.
 3. Im **Actions**-Tab wird der Run grün; unter **Releases** erscheint
-   `v0.2.0` mit `firmware.bin` + `version.txt`.
+   `v1.3.0` mit `firmware.bin` + `version.txt`.
 4. Auf dem Board im Seriell-Monitor beobachten:
 
 ```
 [OTA] Pruefe auf Update …
-[OTA] aktuell (0.1.0 = 0.1.0)      ← nichts Neues
+[OTA] aktuell (1.2.0 = 1.2.0)      ← nichts Neues
 … (Firmware erscheint als Release auf GitHub)
-[OTA] Update 0.1.0 -> 0.2.0        ← lädt & flasht, Reboot
-Firmware-Version: 0.2.0            ← nach dem Neustart
+[OTA] Update 1.2.0 -> 1.3.0 verfuegbar
+[OTA] (flash & reboot)             ← ladet & flasht, Reboot
+Firmware-Version: 1.3.0            ← nach dem Neustart
 ```
 
 So weiß man über die Seriell-Ausgabe, ob das Update durchlief.
 
 > **Achtung Partitionen:** Der OTA-Bereich ändert die Partitionstabelle
 > **nicht**. Beim Wechsel von `default.csv` auf `min_spiffs.csv` einmalig per
-> USB flashen (siehe README). Downgrades sind bewusst nicht möglich (Semver-
-> Vergleich).
+> USB flashen (siehe README). Downgrades sind bewusst nicht möglich
+> (Semver-Vergleich).
 
 **6.7 Commit & Tag**
 
 ```bash
 git add -A
-git commit -m "tutorial: OTA - CI (GitHub Actions), Releases, OtaManager"
+git commit -m "tutorial: OTA - CI, Releases, ota_manager (check/perform)"
 git tag T06_01
 git push
 git push --tags
@@ -1456,306 +2817,432 @@ git push --tags
 - [ ] WLAN-Secrets (`WIFI_SSID`, `WIFI_PASSWORD`) als Repository secrets angelegt
 - [ ] `.github/workflows/build.yml` angelegt; Workflow baut + veröffentlicht Release mit `firmware.bin`/`version.txt`
 - [ ] Branch-Schutz für `main` (kein Direkt-Push, nur Pull Requests)
-- [ ] `ota_manager.h/.cpp` compiliert; Nutzung über `net_manager`
+- [ ] `ota_manager.h/.cpp` compiliert; `otaCheckAvailable()`/`otaPerformUpdate()` in Nutzung
 - [ ] Update-Test: Version erhöhen → Workflow → serielle Meldung mit neuer Versionsnummer
 - [ ] Commit + Tag `T06_01` gesetzt und gepusht
 
 ### 7. Kombinieren - Zustandsautomat & Gesamtsystem
 
 **Ziel:** alle Module in einem **nicht-blockierenden Zustandsautomat**
-zusammenführen: alle 40 s Abfahrten holen und anzeigen, alle 24 h per OTA auf
-neue Firmware prüfen - plus Ereignisse (Button, LDR) sauber eingebunden.
+zusammenführen. In drei Etappen:
+
+1. **Werkzeugkasten** - die Highlevel-Funktionen aller Module auf einen Blick
+2. **Skelett** - der Automat läuft erst nur mit `Serial.print` und
+   Tasterdruck als Transition
+3. **Verdrahten** - die echten Funktionen wandern State für State in die
+   Handler
 
 **Voraussetzungen**
-- Steps 2-6 umgesetzt: `gpio`/`audio`/`net_manager`/`display_manager`/
-  `display_figures`/`efa_client`/`ota_manager`
+- Schritte 2-6 umgesetzt: `gpio`/`audio`/`display_manager`/`display_figures`/
+  `net_manager`/`efa_client`/`ota_manager`
 - WLAN + Haltestellen laufen (Schritt 5), OTA-Pipeline steht (Schritt 6)
 
-**7.1 Erst nachdenken: welche Zustände?** _(Bild: State-Diagramm folgt)_
+**7.1 Der Werkzeugkasten: Highlevel-Funktionen aller Module**
+
+Bevor der Automat gebaut wird: Das ist die komplette API, die jetzt existiert.
+Der Zustandsautomat ruft **nur diese Funktionen** - er selbst enthält keine
+Hardware-Details mehr.
+
+| Modul | Funktion | Aufgabe |
+| :--- | :--- | :--- |
+| `gpio` | `gpioInit()` / `timersInit()` | Taster + Interrupt, 40-s-/24-h-Ticker |
+| | `readButtonGesture()` | Entprellt: SHORT / DOUBLE / LONG / LONG_REPEAT |
+| | `readLdrRaw()` / `readLdrScaled()` | EMA-geglätteter LDR-Wert |
+| | `takeFetchDueFlag()` / `takeOtaDueFlag()` | Timer-Flags abholen (read & clear) |
+| `audio` | `audioInit()` / `audioUpdate()` | Ton-Engine; `audioUpdate()` in **jedem** State rufen |
+| | `audioPlaySound(id)` | Klick / Bestätigung / Alarm-Loop / Start-Melodie |
+| | `audioPauseTone()` / `audioStop()` | Ton aus für blockierende Phasen / ganz aus |
+| `display_manager` | `displayInit()` | Panel + Backlight + Startbildschirm |
+| | `displayRenderActivePage(ctx)` | Seiten-Weiche (Board, später Menü/Firmware) |
+| | `displayShowStatus(t, sub)` | Lade-/Statusbild (WLAN, OTA …) |
+| | `displayShowError(error)` | Fehlerbitmaske als Fehlerbild |
+| | `displayApplyBrightness(ldr, f)` | LDR + Nutzer-Faktor → PWM-Duty |
+| | `displaySetFetching(active)` | grüner Fetch-Punkt im Board-Header |
+| `net_manager` | `wifiConnect(ms, &ip)` / `wifiIsConnected()` | WLAN aufbauen / Status |
+| | `timeSync()` / `isTimeSynced()` | NTP + POSIX-Zeitzone |
+| `efa_client` | `efaInit()` | Stationen/Filter aus `config.h` prüfen |
+| | `efaFetchDepartures()` | alle Stationen abfragen, filtern, sortieren |
+| | `efaDepartures()` | letzter Stand (`std::vector<Departure>`) |
+| `ota_manager` | `otaCheckAvailable()` | gibt es eine neuere Version? |
+| | `otaPerformUpdate()` | herunterladen, flashen, rebooten |
+
+Dazu der gemeinsame Laufzeit-Zustand: die **globale `AppContext ctx`**
+(Seite, Einstellungen, Alarm-Flags) und die **`ErrorCode error`-Bitmaske** -
+beide leben in `main.cpp`, Module bekommen `ctx` als Parameter bzw. lesen
+`ctx.volume` per `extern`.
+
+> Die Referenz ergänzt sechs weitere Module (`boot_check`, `ui_controller`,
+> `settings`, `alarm`, `sleep_manager`, `menu_item`) - deren Funktionen lernen
+> wir in 7.5 kennen. Der Automat unten läuft auch ohne sie.
+
+**7.2 Erst nachdenken: welche Zustände?** _(Bild: State-Diagramm folgt)_
 
 Nicht jede „Aktion" ist ein Zustand - und die Liste ist offen zum Diskutieren:
 
 | Kandidat | State oder Aktion? | Begründung |
 | :--- | :--- | :--- |
-| `init` | **State** (einmalig) | Hardware, Display, Audio, NetManager vorbereiten |
-| `connect_wifi` | **State** | WLAN kann dauerhaft weg sein → echte Rückkehrpfade nötig |
-| `check_for_update` | **State** | nur alle 24 h; eigener Takt |
-| `perform_update` (Download+Flashen) | **Aktion** | gehört zu `check_for_update`; bei Erfolg rebootet das Board |
-| `check_departures` | **State** | alle 40 s; blockiert kurz (TLS-Puffer) |
-| `render` | **Aktion** | nach dem Fetch, gehört zu `check_departures` |
-| `idle` | **State** | Standardzustand: wartet auf Timer/Events |
-| `dim_brightness` | **Aktion** | im `idle` periodisch (LDR), kein eigener State |
-| `reconnect` | optionaler State | sauberer Rückweg von überall zu `connect_wifi` |
+| `INIT` | **State** (einmalig) | Hardware prüfen; Fehler können früh zu SYS_ERROR führen |
+| `CONNECTING` | **State** | WLAN kann dauerhaft weg sein → Retry-Pfad nötig |
+| `CHECK_OTA` | **State** | nur alle 24 h; eigener Takt (Ticker-Flag) |
+| `PERFORM_UPDATE` | **State** | Download + Flashen; bei Erfolg rebootet das Board |
+| `FETCH_DISPLAY` | **State** | alle 40 s; blockiert kurz (TLS-Puffer) |
+| `render` | **Aktion** | nach dem Fetch, gehört zu `FETCH_DISPLAY` |
+| `IDLE` | **State** | Standardzustand: Gesten, Dimmen, Takte abfragen |
+| `dim_brightness` | **Aktion** | im `IDLE` periodisch (LDR), kein eigener State |
+| `LIGHT_SLEEP` | **State** | Referenz: Nacht + dunkel + inaktiv |
+| `SYS_ERROR` | **State** | Fehlerbild + Neustart per Taster |
 
 > Es gibt bewusst **keine** parallelen Zustände: EFA- und OTA-Verkehr nutzen
 > beide TLS-Puffer (ESP8266 hat nur ~40 KB Heap) - nie gleichzeitig.
 > Blockieren nur der Fetch/Update, die `loop()` bleibt sonst nicht-blockierend.
 
-> **Stand im Referenz-Code:** dort sind es **acht** States (`INIT`,
-> `CHECK_OTA`, `PERFORM_UPDATE`, `FETCH_DISPLAY`, `IDLE`, `LIGHT_SLEEP`,
-> `CONNECTING`, `SYS_ERROR`) plus Module, die dieses Tutorial bewusst erst
-> später (oder gar nicht) einbaut: `boot_check` (Fehler-Bitmaske),
-> `ui_controller` (Menü/Gesten), `settings` (LittleFS-Persistenz),
-> `sleep_manager` (Standby). Details:
-> `docs/architecture/architecture-current.md`.
+**7.3 `types.h` ergänzen (Teil 4): `SystemState`**
 
-**7.2 Zustandsautomat: `src/main.cpp`**
+```cpp
+// =====================================================================
+// HAUPT-ZUSTANDSAUTOMAT (System-Ebene)
+// =====================================================================
+enum class SystemState {
+  INIT,
+  CHECK_OTA,
+  PERFORM_UPDATE,
+  FETCH_DISPLAY,
+  IDLE,
+  LIGHT_SLEEP,
+  CONNECTING,
+  SYS_ERROR
+};
+```
+
+**7.4 Skelett: der Automat mit `Serial.print` only**
+
+Erst die Struktur - **jeder State ist eine eigene Funktion** (`run*()`), der
+`switch` in `loop()` ist nur die Weiche. Als Verhalten genügt: Meldung im
+Monitor, Tasterdruck im `IDLE` löst den Fetch-State aus:
 
 ```cpp
 #include <Arduino.h>
-#include <time.h>
-#include <vector>
-
-#include "config.h"
-#include "net_manager.h"
-#include "efa_client.h"
-#include "ota_manager.h"
-#include "display_manager.h"
+#include "types.h"
 #include "gpio.h"
-#include "audio.h"
 
-DisplayManager display;
-EfaClient      efa;
-OtaManager     ota;
-NetManager     net;
+// System-Globale
+ErrorCode   error = NO_ERR;
+SystemState state = SystemState::INIT;
+AppContext  ctx;
 
-enum class State { Init, ConnectWifi, CheckUpdate, Fetch, Idle };
-State state = State::Init;
-
-unsigned long lastFetchMs    = 0;
-unsigned long lastOtaCheckMs = 0;
-bool          otaInitialDone = false;
-
-void gotoState(State s) {
-  Serial.printf("[STATE] %d -> %d\n", static_cast<int>(state), static_cast<int>(s));
-  state = s;
-}
+// ---- State-Handler (eine Funktion pro State) ----
+static void runInit();
+static void runCheckOta();
+static void runPerformUpdate();
+static void runFetchDisplay();
+static void runIdle();
+static void runLightSleep();
+static void runConnecting();
+static void runSysError();
 
 void setup() {
   Serial.begin(115200);
-  Serial.printf("[BOOT] catch-it %s\n", FIRMWARE_VERSION);
-
-  pinMode(PIN_BUTTON, INPUT_PULLUP);
-  display.init();
-  audioInit();
-
-  gotoState(State::Init);
+  Serial.println("[BOOT] catch-it Skelett");
+  state = SystemState::INIT;
 }
 
 void loop() {
-  const unsigned long now = millis();
-
   switch (state) {
-    case State::Init: {
-      display.clear();
-      display.drawString("catch-it", 40, 60, 3, COL_CYAN);
-      display.drawString("Start ...", 40, 110, 2, COL_WHITE);
-      gotoState(State::ConnectWifi);
-      break;
-    }
-
-    case State::ConnectWifi: {
-      if (net.connectWifi(10000)) {           // 10 s Timeout
-        gotoState(State::CheckUpdate);
-      } else {
-        display.drawString("Kein WLAN", 40, 150, 2, COL_RED);
-        delay(5000);                          // später erneut versuchen
-      }
-      break;
-    }
-
-    case State::CheckUpdate: {
-      // erster Check direkt nach Boot, danach nur alle 24 h
-      const bool due = !otaInitialDone || (now - lastOtaCheckMs >= OTA_CHECK_PERIOD_MS);
-      if (due) {
-        lastOtaCheckMs = now;
-        otaInitialDone = true;
-        Serial.printf("[OTA] Pruefe auf Update … (Heap=%u)\n", ESP.getFreeHeap());
-        ota.checkAndApply();                  // Aktion! rebootet bei Erfolg
-      }
-      gotoState(State::Fetch);
-      break;
-    }
-
-    case State::Fetch: {
-      if (now - lastFetchMs >= FETCH_PERIOD_MS) {  // alle 40 s
-        lastFetchMs = now;
-        // Departure -> DeparureItem und Board zeichnen (wie in 7.3)
-      }
-      gotoState(State::Idle);
-      break;
-    }
-
-    case State::Idle: {
-      // 1) Abfahrten fällig?
-      if (now - lastFetchMs >= FETCH_PERIOD_MS) gotoState(State::Fetch);
-      // 2) OTA-Check fällig (24 h)?
-      if (now - lastOtaCheckMs >= OTA_CHECK_PERIOD_MS) gotoState(State::CheckUpdate);
-      // 3) Ereignisse: LDR-Dimmen (7.5), Button (7.6) - nicht-blockierend
-      delay(50);
-      break;
-    }
+    case SystemState::INIT:           runInit();           break;
+    case SystemState::CHECK_OTA:      runCheckOta();       break;
+    case SystemState::PERFORM_UPDATE: runPerformUpdate();  break;
+    case SystemState::FETCH_DISPLAY:  runFetchDisplay();   break;
+    case SystemState::IDLE:           runIdle();           break;
+    case SystemState::LIGHT_SLEEP:    runLightSleep();     break;
+    case SystemState::CONNECTING:     runConnecting();     break;
+    case SystemState::SYS_ERROR:
+    default:                          runSysError();       break;
   }
+}
+
+// --- Skelett: nur Meldungen + Folgestate setzen ---
+static void runInit()          { Serial.println("[STATE] INIT");           state = SystemState::CONNECTING; }
+static void runConnecting()    { Serial.println("[STATE] CONNECTING");     state = SystemState::CHECK_OTA;  }
+static void runCheckOta()      { Serial.println("[STATE] CHECK_OTA");      state = SystemState::FETCH_DISPLAY; }
+static void runPerformUpdate() { Serial.println("[STATE] PERFORM_UPDATE"); state = SystemState::IDLE;  }
+static void runFetchDisplay()  { Serial.println("[STATE] FETCH_DISPLAY (blockiert ca. 9 s beim echten Fetch)"); state = SystemState::IDLE; }
+static void runLightSleep()    { Serial.println("[STATE] LIGHT_SLEEP");    state = SystemState::IDLE;  }
+static void runSysError()      { Serial.println("[STATE] SYS_ERROR");      state = SystemState::INIT;  }
+
+static void runIdle() {
+  Serial.println("[STATE] IDLE - SHORT druecken fuer Fetch");
+  if (readButtonGesture() == ButtonGesture::SHORT_PRESS) {
+    state = SystemState::FETCH_DISPLAY;   // Tasterdruck als Transition
+  }
+  delay(200);
 }
 ```
 
-> **Warum kein `delay(FETCH_PERIOD_MS)`?** Dann würde der Button nie
-> abgefragt und das Dimmen nie laufen. Der Zustandsautomat fragt in `Idle`
+> **Warum eine Funktion pro State?** Der `switch` bleibt auf einen Blick
+> lesbar (das ist die State-Map), und jeder Handler kann für sich entwickelt
+> und getestet werden - genau so baut die Referenz es (`runInit()`,
+> `runIdle()`, … in `src/main.cpp`).
+>
+> **Warum kein `delay(FETCH_PERIOD_MS)`?** Dann würde der Taster nie
+> abgefragt und das Dimmen nie laufen. Der Automat fragt in `IDLE`
 > regelmäßig ab, **ob** etwas fällig ist - so bleibt alles nebenläufig.
 
-**7.3 Abfahrten anzeigen (Departure → Board)**
+**7.5 Verdrahten: die echten Funktionen in die Handler**
 
-Der Fetch muss die `Departure`-Liste in `DepartureItem`s umwandeln
-(wie in der Referenz-`main.cpp`):
+Jetzt kommt das Zusammenbauen. Der komplette `src/main.cpp` - so sieht er
+auch in der Referenz aus (dort zusätzlich die Module aus 7.6):
 
 ```cpp
-std::vector<Departure> lastDeps;                 // bleibt global, Zeiger!
-DepartureItem          items[MAX_DEPARTURES];
-uint8_t                itemCount = 0;
+#include <Arduino.h>
+#include "types.h"
+#include "gpio.h"
+#include "audio.h"
+#include "display_manager.h"
+#include "net_manager.h"
+#include "ota_manager.h"
+#include "efa_client.h"
 
-void fetchAndRender() {
-  if (!efa.fetchDepartures(lastDeps)) {
-    display.drawString("Keine Abfahrten", 40, 150, 2, COL_RED);
+// =====================================================================
+// System-Globale (einziger geteilter Zustand neben AppContext)
+// =====================================================================
+
+ErrorCode   error = NO_ERR;             // Fehler-Bitmaske (wird verODERt)
+SystemState state = SystemState::INIT;
+AppContext  ctx;                        // audio liest ctx.volume per extern
+
+// Zaehler fuer sichtbare WLAN-Retrys im CONNECTING-State (0 = erster Versuch)
+static uint8_t wifiRetryCount = 0;
+
+// Start-Melodie nur einmal, beim ersten IDLE-Betreten
+static bool startupJinglePlayed = false;
+
+// =====================================================================
+// Forward Declarations for State Handlers (eine Funktion pro State)
+// =====================================================================
+
+static void runInit();
+static void runCheckOta();
+static void runPerformUpdate();
+static void runFetchDisplay();
+static void runIdle();
+static void runLightSleep();
+static void runConnecting();
+static void runSysError();
+static bool takeBackgroundState(SystemState& next);
+
+void setup() {
+  Serial.begin(115200);
+
+  timersInit();                    // 40-s- + 24-h-Ticker (gpio)
+  state = SystemState::INIT;       // Hardware-Init passiert IM State INIT
+}
+
+void loop() {
+  // Audio in JEDEM State (nicht-blockierend): der Boot-Beep endet so
+  // nach 80 ms auch waehrend INIT/CHECK_OTA, und Tone stocken nirgends.
+  // In blockierenden Calls (Fetch/OTA) laeuft es bewusst nicht - davor
+  // pausiert audioPauseTone() den Ton.
+  audioUpdate();
+
+  switch (state) {
+    case SystemState::INIT:           runInit();           break;
+    case SystemState::CHECK_OTA:      runCheckOta();       break;
+    case SystemState::PERFORM_UPDATE: runPerformUpdate();  break;
+    case SystemState::FETCH_DISPLAY:  runFetchDisplay();   break;
+    case SystemState::IDLE:           runIdle();           break;
+    case SystemState::LIGHT_SLEEP:    runLightSleep();     break;
+    case SystemState::CONNECTING:     runConnecting();     break;
+    case SystemState::SYS_ERROR:
+    default:                          runSysError();       break;
+  }
+}
+
+// =====================================================================
+// State Handlers
+// =====================================================================
+
+static void runInit() {
+  // Hardware-Init mit Fehlerpfad. Die Referenz delegiert das an
+  // bootCheckRun() und zeigt dabei die Checkliste aus Schritt 4.
+  if (!displayInit()) error |= DISPLAY_ERR;
+  if (!gpioInit())    error |= GPIO_ERR;
+  if (!audioInit())   error |= AUDIO_ERR;
+  if (!efaInit())     error |= SYS_ERR;   // STATIONS-Konfiguration pruefen
+
+  if (error & (GPIO_ERR | DISPLAY_ERR | SYS_ERR)) state = SystemState::SYS_ERROR;
+  else                                            state = SystemState::CONNECTING;
+}
+
+static void runConnecting() {
+  IPAddress ip;
+  displayShowStatus("WLAN", "verbinde...");
+  if (wifiConnect(WIFI_CONNECT_TIMEOUT_S * 1000, &ip) && timeSync()) {
+    error &= ~WIFI_ERR;
+    wifiRetryCount = 0;
+    const String ipStr = ip.toString();
+    displayShowStatus("WLAN", ipStr.c_str());
+    state = SystemState::CHECK_OTA;
+  } else {
+    // Fehlversuch sichtbar halten (mit Versuchsnummer), dann erneut
+    error |= WIFI_ERR;
+    ++wifiRetryCount;
+    const String msg = "fehlgeschlagen (" + String(wifiRetryCount) + ")";
+    displayShowStatus("WLAN", msg.c_str());
+    delay(2000); // bewusst blockierend: Fehlerbild soll lesbar bleiben
+  }
+}
+
+static void runCheckOta() {
+  if (otaCheckAvailable()) {
+    state = SystemState::PERFORM_UPDATE;
     return;
   }
-  time_t now = 0;
-  time(&now);                                    // NTP-Zeit (s. u.)
-  itemCount = 0;
-  for (size_t i = 0; i < lastDeps.size() && itemCount < MAX_DEPARTURES; ++i) {
-    const Departure& d = lastDeps[i];
-    const bool sbahn = d.line.length() > 0 && (d.line[0] == 'S' || d.line[0] == 's');
-    items[itemCount++] = DepartureItem{
-        d.line.c_str(),
-        d.destination.c_str(),
-        static_cast<int>((d.departureEpoch - now) / 60), // Minuten
-        d.isRealtime,
-        sbahn};
+  // Pruefung gelaufen (egal ob Update vorhanden): ein aelteres
+  // OTA_ERR aus einem fehlgeschlagenen Update ist entwertet
+  error &= ~OTA_ERR;
+  state = SystemState::FETCH_DISPLAY;
+}
+
+static void runPerformUpdate() {
+  displayShowStatus("OTA", "Update wird heruntergeladen");
+  otaPerformUpdate();
+  error |= OTA_ERR; // nur bei Fehler erreicht - Erfolg rebootet in ota_manager
+  state = SystemState::IDLE;
+}
+
+static void runFetchDisplay() {
+  audioPauseTone(); // blockierende Phase: Ton aus, Zustand bleibt erhalten
+  if (ctx.currentPage == UiPage::MAIN_BOARD) {
+    displaySetFetching(true);
   }
-  display.clear();
-  display.renderBoard(items, itemCount);
+
+  if (efaFetchDepartures()) {
+    error &= ~EFA_ERR; // frischer Stand: alten Fetch-Fehler entwerten
+    displayApplyBrightness(readLdrRaw(), ctx.brightnessFactor);
+    displayRenderActivePage(ctx);
+  } else {
+    displaySetFetching(false);
+    error |= EFA_ERR;
+  }
+  state = SystemState::IDLE;
+}
+
+static void runIdle() {
+  // Start-Melodie nur einmal, beim ersten IDLE-Betreten: audioUpdate
+  // schaltet dort die Noten weiter - in den blockierenden Boot-States
+  // (OTA-Check, Fetch) wuerde die Melodie stocken
+  if (!startupJinglePlayed) {
+    startupJinglePlayed = true;
+    audioPlaySound(SOUND_START);
+  }
+
+  // 1) Eingabe & Anzeige (Referenz: handleUiInput + alarmCheck hier)
+  const ButtonGesture gesture = readButtonGesture();
+  if (gesture == ButtonGesture::SHORT_PRESS) {
+    audioPlaySound(SOUND_CLICK);
+    ctx.refreshRequested = true;   // manueller Daten-Refresh (Board)
+  }
+  displayApplyBrightness(readLdrRaw(), ctx.brightnessFactor);
+
+  // 2) Hintergrund-Tasks nur starten, wenn die UI frei ist
+  //    (Referenz: Gate via uiIsBusy(ctx))
+  SystemState next;
+  if (takeBackgroundState(next)) state = next;
+}
+
+static void runLightSleep() {
+  // Referenz: enterLightSleep() - blockiert bis Tasterdruck, 06:00 oder
+  // Raumlicht. Ohne das sleep_manager-Modul bleibt der State ein Platzhalter.
+  Serial.println("[SLEEP] Platzhalter - Referenz: enterLightSleep()");
+  delay(1000);
+  state = SystemState::FETCH_DISPLAY;
+}
+
+static void runSysError() {
+  // Fehlerbild bleibt stehen (displayShowError zeichnet nur bei
+  // Aenderung neu); Kurzdruck startet das Kit neu
+  displayShowError(error);
+  if (readButtonGesture() == ButtonGesture::SHORT_PRESS) ESP.restart();
+}
+
+// =====================================================================
+// Private Helper Functions
+// =====================================================================
+
+// Waehlt den naechsten Hintergrund-State oder bleibt in IDLE
+static bool takeBackgroundState(SystemState& next) {
+  // Reihenfolge: manueller Refresh vor periodischen Takten vor Schlaf
+  if (ctx.refreshRequested) {         // SHORT auf Board: manueller Daten-Refresh
+    ctx.refreshRequested = false;
+    next = wifiIsConnected() ? SystemState::FETCH_DISPLAY
+                             : SystemState::CONNECTING;
+    return true;
+  }
+  if (!wifiIsConnected()) {           // WLAN verloren -> neu verbinden
+    next = SystemState::CONNECTING;
+    return true;
+  }
+  if (takeOtaDueFlag()) {             // 24h-Takt: OTA-Check
+    next = SystemState::CHECK_OTA;
+    return true;
+  }
+  if (takeFetchDueFlag()) {           // 40s-Takt: EFA-Abruf
+    next = SystemState::FETCH_DISPLAY;
+    return true;
+  }
+  // Referenz ergaenzt hier: shouldEnterLightSleep(ctx) -> LIGHT_SLEEP
+  return false; // nichts faellig -> in IDLE bleiben
 }
 ```
 
-Damit `departureEpoch`/`isRealtime` gefüllt sind, wird in `ConnectWifi` die
-**Systemzeit per NTP** synchronisiert (die Referenz nutzt den vollständigen
-`efa_client.h`, der die Zeiten schon parst):
+Was jetzt auf dem Board passiert - und warum die Reihenfolge stimmt:
 
-```cpp
-// nach erfolgreichem WLAN, im State ConnectWifi:
-configTime(0, 0, "pool.ntp.org", "time.nist.gov");
-const unsigned long start = millis();
-while (time(nullptr) < 1700000000 && (millis() - start) < 10000) delay(250);
-```
+- **`setup()` macht fast nichts** - die Hardware-Init läuft im State `INIT`,
+  damit Fehler (Bitmaske!) sauber zu `SYS_ERROR` führen und die Checkliste
+  (Referenz) anzeigen kann.
+- **`audioUpdate()` oben in `loop()`**, vor dem `switch` - der Ton läuft in
+  jedem State weiter; nur die blockierenden Phasen pausieren ihn explizit
+  (`audioPauseTone()`).
+- **Taktung über Ticker-Flags:** `timersInit()` startet die 40-s-/24-h-Ticker;
+  `takeBackgroundState()` fragt die Flags ab - die Priorität ist dokumentiert:
+  manueller Refresh → WLAN-Check → OTA → Fetch → (Referenz: Schlaf).
+- **Fehler werden verODERt** (`error |= …`) und bei Erfolg gezielt entwertet
+  (`error &= ~EFA_ERR`) - so weiß `SYS_ERROR` immer, was wirklich kaputt ist.
 
-> Wenn dein vereinfachter EFA-Client aus Schritt 5 noch keine
-> `departureEpoch`/`isRealtime` liefert, übernimm für diesen Schritt den
-> vollständigen Client aus `include/efa_client.h` (Referenz) - er parst die
-> Zeiten bereits.
+**7.6 Ausblick: die Referenz-Module (Level 3/4)**
 
-**7.4 Taktung: 40 s Abfahrten, 24 h Updates**
+Der Automat oben läuft komplett. Die Referenz (`solution`-Branch) ergänzt
+sechs Module - die Verdrahtungspunkte sind genau markiert:
 
-Finale Werte der Referenz-Firmware - die leben in `include/gpio.h` und werden
-dort per `Ticker` als Flags gesetzt (der `loop()` fragt nur ab):
+| Modul | Funktionen | Verdrahtung im Automat |
+| :--- | :--- | :--- |
+| `boot_check` | `bootCheckRun()` | `runInit()`: prüft Display/GPIO/Audio/Dateisystem/WLAN/Zeit und rendert dabei die Checkliste aus Schritt 4 |
+| `settings` | `settingsInit()` / `settingsSave(ctx)` / `settingsResetDefaults(ctx)` | `runInit()`: Einstellungen laden; Speichern nach Menü-Änderungen (LittleFS, Version+Checksumme) |
+| `ui_controller` | `pollButtonGesture()` / `handleUiInput(gesture, ctx)` / `checkUiTimeout(ctx)` / `uiIsBusy(ctx)` | `runIdle()`: Gesten → Seiten (Menü, Param-Edit, Firmware-Info), 5-min-Auto-Rückkehr, `uiIsBusy` als Gate vor Hintergrund-Tasks |
+| `alarm` | `alarmCheck(ctx)` / `alarmUpdate(ctx)` / `alarmSnooze(ctx)` | `runIdle()`: `alarmCheck`; `loop()`: `alarmUpdate(ctx)` neben `audioUpdate()`; Snooze per Gesten (Bediensprache: `docs/gui.md`) |
+| `sleep_manager` | `shouldEnterLightSleep(ctx)` / `enterLightSleep()` | `takeBackgroundState()`: letzte Priorität; `runLightSleep()`: `enterLightSleep()` + `ctx.lastInteractionMs = millis()` |
+| `menu_item` | `menuItemInfo(item)` | Metadaten-Tabelle (Label/Wert/Schritt) für Menü-Renderer, Eingabe und Persistenz - eine Änderung an einem Parameter = eine Stelle |
 
-```cpp
-constexpr uint32_t FETCH_PERIOD_MS     = 40000UL;    // Abfahrten (Ticker-Flag)
-constexpr uint32_t OTA_CHECK_PERIOD_MS = 86400000UL; // 24 h (Ticker-Flag)
-```
-
-> Ablauf in der Referenz: erster OTA-Check direkt nach dem Boot (State
-> `CHECK_OTA`), danach alle 24 h; ein fehlgeschlagener Check wartet bis zum
-> nächsten Tages-Takt. Die Abfahrten kommen alle 40 s. Unser Lern-Automat
-> oben behält die Werte in `config.h` und fragt per `millis()` ab -
-> funktional gleichwertig, nur ohne Ticker.
-
-Optional: **einmal täglich neu starten** (im `CheckUpdate`-State), um
-Heap-Fragmentierung zu vermeiden:
-
-```cpp
-// nach dem OTA-Check - nur wenn kein Update nötig war:
-ESP.restart();   // setzt alle Timer zurück, RAM ist frisch
-```
-
-**7.5 LDR-Dimming (Nachtmodus, Level 3)** - Konzept
-
-BL liegt auf GPIO5 (D1) und ist PWM-fähig - `analogWrite` dimmt das
-Backlight stufenlos. Im `Idle`-State periodisch (z. B. alle 5 s) den LDR
-lesen und den Duty als Rampe zwischen zwei Schwellen setzen:
-
-```cpp
-constexpr int LDR_DARK_THRESHOLD  = 200;  // unterhalb → aus
-constexpr int LDR_LIGHT_THRESHOLD = 350;  // oberhalb → voll
-constexpr int BL_PWM_MAX          = 255;  // analogWriteRange
-
-void updateBrightness() {
-  const int ldr = analogRead(PIN_LDR);              // 0..1023
-  int duty = 0;                                     // unter DARK: aus
-  if (ldr >= LDR_LIGHT_THRESHOLD) {
-    duty = BL_PWM_MAX;                              // oberhalb LIGHT: voll
-  } else if (ldr > LDR_DARK_THRESHOLD) {
-    duty = (ldr - LDR_DARK_THRESHOLD) * BL_PWM_MAX /
-           (LDR_LIGHT_THRESHOLD - LDR_DARK_THRESHOLD); // dazwischen: Rampe
-  }
-  display.applyBrightness(duty * brightnessFactor); // Nutzer-Faktor 0.0..1.0
-}
-```
-
-> **Warum eine Rampe statt Ein/Aus?** Beim binären Schalten bräuchte man
-> Hysterese gegen Flackern an der Kante. Mit PWM ändert sich die Helligkeit
-> kontinuierlich - ein LDR-Wert an der Kante verschiebt den Duty nur um
-> wenige Stufen, kein sichtbares Flackern. Dafür liegt DC auf GPIO16 (D0):
-> digital genügt dort, PWM kann der Pin ohnehin nicht.
-
-**7.6 Button & Einstellungen (Level 4) - Ausblick, später per KI**
-
-**Nicht-blockierendes Entprellen (`millis()` statt `delay`) - schon jetzt
-relevant:** Der Zustandsautomat darf nie blockieren; das simple `delay(250)`
-aus Schritt 3 ist nur für den Mini-Test okay. Skizze (wie `pollButton()` in
-der Referenz-`main.cpp`):
-
-```cpp
-constexpr unsigned long DEBOUNCE_MS = 30;    // in config.h
-
-bool lastRaw = HIGH;                 // INPUT_PULLUP: losgelassen = HIGH
-unsigned long lastChangeMs = 0;
-
-void pollButton() {                  // im Idle-State aufrufen
-  const bool raw = digitalRead(PIN_BUTTON);
-  const unsigned long now = millis();
-  if (raw != lastRaw && (now - lastChangeMs) >= DEBOUNCE_MS) {
-    lastChangeMs = now;
-    lastRaw = raw;
-    if (!raw) { /* kurzer Druck: sofortige Abfrage / Snooze */ }
-  }
-  // Doppeltipp & Long-Press (Level 4): die Zeit zwischen den Flanken mit
-  // millis() messen und daraus Tastenzustände (single/double/hold) ableiten.
-}
-```
-
-Der eigentliche Funktionsumfang bleibt bewusst **unscharf** (wird später mit
-AI-Unterstützung umgesetzt, du implementierst ihn aktuell nicht selbst):
-
-- **kurzer Druck:** Snooze - Piezer-Ton für X min unterdrücken
-- **Doppeltipp:** Ton Ein/Aus; Anzeige nur bei Änderung auf dem Display
-- **langer Druck (hold):** Einstellungen betreten/verlassen
-- in den Einstellungen z. B.: **Alarmzeit vor Abfahrt** (wie viele Minuten
-  vorher piepen), ggf. Helligkeit
+Damit sind die Gesten-Level komplett: **SHORT** = Board-Refresh/Scrollen,
+**DOUBLE** = auswählen bzw. Alarm an/aus auf dem Board, **LONG** = Menü
+auf/zu, **LONG_REPEAT** = Wert-Ramp im Param-Edit.
 
 **7.7 Commit & Tag**
 
 ```bash
 git add -A
-git commit -m "tutorial: Kombinieren - Zustandsautomat, 40s/24h-Takt, Dimmen"
+git commit -m "tutorial: Kombinieren - Zustandsautomat (Skelett -> echte Funktionen)"
 git tag T07_01
 git push
 git push --tags
 ```
 
 **Checkliste „geschafft“**
-- [ ] Zustände diskutiert & Zustandsautomat in `main.cpp` läuft
-- [ ] Abfahrten alle 40 s aktualisiert (`FETCH_PERIOD_MS`)
-- [ ] OTA-Check alle 24 h (erster Check direkt nach dem Boot)
-- [ ] NTP-Zeit synchron, Minuten stimmen im Board
-- [ ] LDR-Dimming (Konzept) eingebaut bzw. als Level-3-Aufgabe notiert
-- [ ] Button-Indikationen (Snooze/Doppeltipp/Hold) als Level-4-Ausblick notiert
+- [ ] Werkzeugkasten (7.1) gelesen - alle Funktionen zugeordnet
+- [ ] Zustände diskutiert (7.2) & `SystemState` in `types.h` ergänzt
+- [ ] Skelett-Automat (7.4) lief: State-Meldungen im Monitor, SHORT löst Fetch-State aus
+- [ ] Echter Automat (7.5): Boot → WLAN → OTA-Check → Board mit Abfahrten
+- [ ] SHORT im IDLE löst einen manuellen Refresh aus (mit Klick-Ton)
+- [ ] Fehlerpfad: WLAN aus → „fehlgeschlagen (n)" → Automat versucht erneut
+- [ ] Ausblick (7.6): Referenz-Module + Verdrahtungspunkte bekannt
 - [ ] Commit + Tag `T07_01` gesetzt und gepusht
